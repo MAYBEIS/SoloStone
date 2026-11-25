@@ -27,6 +27,10 @@ internal static class RushSilenceChecks
         try { NativeUIProjection.ValidateSelection(deck.Id, deck.Hero, changed, new Dictionary<string, int>()); }
         catch (InvalidOperationException) { rejected = true; }
         Check(rejected, "altered loaner rejected");
+        // The playability fixture includes one Past card outside the Standard set: the gate must answer by format.
+        cards.Add(Cards.FromId("GVG_058"));
+        Check(!SabberStoneCore.CardSets.Client.StandardSets.CollectibleIds.Contains("GVG_058"),
+            "premise: the playability fixture card is outside the Standard set");
         foreach (var card in cards)
         {
             bool standard = SabberStoneCore.CardSets.Client.StandardSets.CollectibleIds.Contains(card.Id);
