@@ -55,6 +55,9 @@ internal static partial class NativeUIProbe
     private static string transactionFacts = "none", liveGrantProof = "none";
     private static string[] receipt;
     private static bool active, ready, attempted, replayArmed, replayRunning, massBoosterFed, doneAcknowledged, sceneWaiting, auditingOriginal, auditingEffective;
+    // The format the published displayable-set list was gated for; a runtime format switch re-gates it.
+    private static bool displayableSetsReady;
+    private static FormatType displayableSetsFor;
 #if STANDARD_PROOF
     private static bool proofAuditPassed;
 #endif
@@ -977,21 +980,40 @@ internal static partial class NativeUIProbe
         return "record only; Battlegrounds metadata is outside the isolated legacy match and pack policy";
     }
 
-    private static void AddSupportedDisplayableSets(CollectionManager manager, Dictionary<string, int> owned)
-    {
-        var displayable = manager.GetDisplayableCardSets();
-        var supportedIds = NativeUIProjection.Supported.Concat(Profile.OwnedCards.Where(card => card.Count > 0
+    private static string[] SupportedDisplayableIds() => NativeUIProjection.Supported.Concat(Profile.OwnedCards.Where(card => card.Count > 0
             && NativeUIProjection.IsNativeCollectible(card.Id, Profile)).Select(card => card.Id))
-            .Concat(LocalProfile.IsWildAdmittedCardIds()).Distinct().OrderBy(id => id).ToArray();
-        var supportedSets = supportedIds.Select(id => DefLoader.Get().GetEntityDef(id)).Where(def => def != null).Select(def => def.GetCardSet());
-        // The set list follows the same format gate as card collectibility (:984): a Wild-only set is listed under
-        // Wild only, so the Standard picker never shows a set whose every card is non-collectible there.
-        var union = NativeUIProjection.FormatGatedDisplayableSets(LocalDeckFormat == FormatType.FT_WILD,
-                NativeUIProjection.DisplayableSetIds(displayable.Concat(supportedSets).Select(set => (int)set), Profile.OwnedCards),
-                NativeUIProjection.WildOnlyDisplayableSets(supportedIds, Profile))
+        .Concat(LocalProfile.IsWildAdmittedCardIds()).Distinct().OrderBy(id => id).ToArray();
+
+    // The set list follows the same format gate as card collectibility (:984): a Wild-only set is listed under Wild
+    // only, so the Standard picker never shows a set whose every card is non-collectible there.
+    private static void ApplyDisplayableSets(List<TAG_CARD_SET> displayable, string[] supportedIds)
+    {
+        var supportedSets = supportedIds.Select(id => DefLoader.Get().GetEntityDef(id)).Where(def => def != null)
+            .Select(def => def.GetCardSet()).Select(set => (int)set);
+        var union = NativeUIProjection.RefreshedDisplayableSets(LocalDeckFormat == FormatType.FT_WILD,
+                displayable.Select(set => (int)set), supportedSets, Profile, supportedIds)
             .Select(set => (TAG_CARD_SET)set).ToList();
         displayable.Clear();
         displayable.AddRange(union);
+    }
+
+    // The list published at bootstrap is a snapshot: the picker and the collection's set filter switch Standard/Wild
+    // at runtime (NativeFormatLock), and the list must follow the format now in force. A no-op when it already does.
+    internal static void RefreshDisplayableSets()
+    {
+        if (!displayableSetsReady || displayableSetsFor == LocalDeckFormat || CollectionManager.Get() == null) return;
+        ApplyDisplayableSets(CollectionManager.Get().GetDisplayableCardSets(), SupportedDisplayableIds());
+        displayableSetsFor = LocalDeckFormat;
+        log.LogInfo("NATIVE_UI displayable sets refreshed for " + LocalDeckFormat);
+    }
+
+    private static void AddSupportedDisplayableSets(CollectionManager manager, Dictionary<string, int> owned)
+    {
+        var displayable = manager.GetDisplayableCardSets();
+        var supportedIds = SupportedDisplayableIds();
+        ApplyDisplayableSets(displayable, supportedIds);
+        displayableSetsReady = true;
+        displayableSetsFor = LocalDeckFormat;
         var wild = new HashSet<TAG_CARD_SET>(GameUtils.GetAllWildPlayableSets());
         // Local decks are Standard or Wild (LocalDeckFormat): without server set-rotation timings no set is rotated offline.
         // The Wild pool's Past cards are listed here but never owned (the pool grants them at deck start), so the owned-card

@@ -583,6 +583,34 @@ internal static class WildStartChecks
         finally { Directory.Delete(root, true); }
     }
 
+    // The native set list is published once and re-gated when the format switches at runtime: a set the Standard
+    // gate dropped has to come back when the same list is re-gated for Wild, and drop again on the way back.
+    internal static void WildStart_SetTableFollowsFormatAtRuntime()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "hs-wildstart-" + Guid.NewGuid());
+        Directory.CreateDirectory(root);
+        try
+        {
+            using (var profile = new LocalProfile(Path.Combine(root, "sets.xml")))
+            {
+                var pastSet = (int)SabberStoneCore.Model.Cards.FromId(PastSideCard).Set;
+                var standardSet = (int)SabberStoneCore.Model.Cards.FromId("EX1_008").Set;
+                var supportedIds = new[] { PastSideCard, "EX1_008" };
+                var supportedSets = new[] { standardSet, pastSet };
+                var standard = NativeUIProjection.RefreshedDisplayableSets(false, supportedSets, supportedSets, profile, supportedIds).ToArray();
+                Check(!standard.Contains(pastSet), "premise: a Standard table hides the Wild-only set");
+                Check(standard.Contains(standardSet), "premise: a Standard table keeps the Standard set");
+                var wild = NativeUIProjection.RefreshedDisplayableSets(true, standard, supportedSets, profile, supportedIds).ToArray();
+                Check(wild.Contains(pastSet), "switching to Wild lists the set the Standard snapshot hid");
+                Check(wild.Contains(standardSet), "switching to Wild keeps the Standard sets");
+                var back = NativeUIProjection.RefreshedDisplayableSets(false, wild, supportedSets, profile, supportedIds).ToArray();
+                Check(!back.Contains(pastSet), "switching back to Standard hides the Wild-only set again");
+                Check(back.Contains(standardSet), "switching back to Standard keeps the Standard set");
+            }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     internal static void Run()
     {
         WildStart_WildDeckSideboardPastCardStarts();
@@ -605,5 +633,6 @@ internal static class WildStartChecks
         WildStart_PastCardStaysOwnedUnderStandardPicker();
         WildStart_PastCardCollectibleOnlyUnderWildFormat();
         WildStart_PastSetsShownOnlyUnderWildFormat();
+        WildStart_SetTableFollowsFormatAtRuntime();
     }
 }

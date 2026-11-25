@@ -97,6 +97,14 @@ internal static class NativeUIProjection
             .Select(group => group.Key).Distinct();
     internal static IEnumerable<int> FormatGatedDisplayableSets(bool wild, IEnumerable<int> sets, IEnumerable<int> wildOnlySets) =>
         wild ? sets : sets.Where(set => !wildOnlySets.Contains(set));
+    // The native set list is a snapshot taken when the collection is first published, and the picker and the
+    // collection's set filter switch Standard/Wild at runtime. Re-gate the list currently shown for the live format:
+    // the sets every supported card belongs to stay part of the input, so a set the Standard gate dropped comes back
+    // under Wild. Bootstrap and every runtime switch run this same entry point.
+    internal static IEnumerable<int> RefreshedDisplayableSets(bool wild, IEnumerable<int> shown, IEnumerable<int> supportedSets,
+            LocalProfile profile, IEnumerable<string> supportedIds) =>
+        FormatGatedDisplayableSets(wild, DisplayableSetIds(shown.Concat(supportedSets), profile.OwnedCards),
+            WildOnlyDisplayableSets(supportedIds, profile));
     internal static IReadOnlyDictionary<string, int> CoreGrantCounts(IReadOnlyDictionary<string, int> owned,
         Func<string, int> nativeCount)
     {

@@ -57,7 +57,8 @@ internal static class NativeFormatLock
         geometryCollidersField = AccessTools.Field(typeof(Clickable), "m_geometryColliders")
             ?? throw new MissingFieldException("Clickable", "m_geometryColliders");
         harmony.Patch(Required(typeof(Options), "SetFormatType", new[] { typeof(FormatType) }),
-            prefix: new HarmonyMethod(typeof(NativeFormatLock), nameof(StandardFormat)));
+            prefix: new HarmonyMethod(typeof(NativeFormatLock), nameof(StandardFormat)),
+            postfix: new HarmonyMethod(typeof(NativeFormatLock), nameof(FormatTypeApplied)));
         harmony.Patch(Required(typeof(DeckPickerTrayDisplay), "SwitchFormatTypeAndRankedPlayMode", new[] { typeof(VisualsFormatType) }),
             prefix: new HarmonyMethod(typeof(NativeFormatLock), nameof(StandardMode)),
             finalizer: new HarmonyMethod(typeof(NativeFormatLock), nameof(StandardModeDone)));
@@ -77,6 +78,15 @@ internal static class NativeFormatLock
         if (__0 == FormatType.FT_STANDARD || __0 == FormatType.FT_WILD) return;
         log?.LogInfo("NATIVE_FORMAT options " + __0 + " kept " + NativeUIProbe.LocalDeckFormat);
         __0 = NativeUIProbe.LocalDeckFormat;
+    }
+
+    // The collection's set list is a snapshot of the format it was built for, so setting the format re-gates it.
+    // A failure leaves the old list and must not break the switch itself.
+    private static void FormatTypeApplied()
+    {
+        if (!NativeUIProbe.IsolatedLaunch) return;
+        try { NativeUIProbe.RefreshDisplayableSets(); }
+        catch (Exception error) { log?.LogWarning("NATIVE_FORMAT displayable sets not refreshed: " + error.Message); }
     }
 
     private static void StandardMode(ref VisualsFormatType __0)
@@ -135,6 +145,10 @@ internal static class NativeFormatLock
             }
         }
         catch (Exception error) { log?.LogWarning("NATIVE_FORMAT mode not remembered: " + error.Message); }
+        // The picker switch normally reaches Options.SetFormatType, but re-gate here too in case its native body
+        // does not: RefreshDisplayableSets is idempotent while the format matches the snapshot.
+        try { NativeUIProbe.RefreshDisplayableSets(); }
+        catch (Exception error) { log?.LogWarning("NATIVE_FORMAT displayable sets not refreshed: " + error.Message); }
     }
 
     // Options.SetInRankedPlayMode: inside a picker switch the requested mode is adopted; every other caller (the deck
