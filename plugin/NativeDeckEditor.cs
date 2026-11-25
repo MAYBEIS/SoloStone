@@ -30,10 +30,13 @@ internal static partial class NativeUIProbe
     }
 
     // Wild decks own their admitted cards at deck start; the native collection still reports zero copies for them.
-    private static bool LocalWildOwnsCard(string __0, TAG_PREMIUM __1, ref bool __result)
+    // The gate reads the deck being edited as well as the picker: a saved Wild deck keeps its Past cards owned after
+    // the picker is flipped back to Standard (NativeUIProjection.WildOwnsCardInDeck holds LocalProfile's wildDeck rule).
+    private static bool LocalWildOwnsCard(CollectionDeck __instance, string __0, TAG_PREMIUM __1, ref bool __result)
     {
-        if (!active || __1 != TAG_PREMIUM.NORMAL || LocalDeckFormat != FormatType.FT_WILD) return true;
-        if (!NativeUIProjection.WildOwnsCard(__0)) return true;
+        if (!active || __1 != TAG_PREMIUM.NORMAL) return true;
+        string[] deckCards = __instance == null ? null : __instance.GetCardsWithCardID().ToArray();
+        if (!NativeUIProjection.WildOwnsCardInDeck(LocalDeckFormat == FormatType.FT_WILD, deckCards, __0)) return true;
         __result = true;
         return false;
     }

@@ -167,6 +167,13 @@ internal static class NativeUIProjection
     // let them into a Wild deck even though CollectionManager reports zero copies. The format gate lives in the caller.
     internal static bool WildOwnsCard(string cardId) => LocalProfile.IsWildAdmittedCard(cardId);
 
+    // The native editor's ownership gate follows the deck being edited, not only the picker, with the same wildDeck
+    // rule as LocalProfile (PrefersWild || deck holds a Wild-admitted card; :1310, :1399, :1449, :2069). A saved Wild
+    // deck stays Wild after the picker is flipped back to Standard, so its Past cards must not be reported missing;
+    // the picker's Wild choice still opens the first Past card of a deck that holds none yet.
+    internal static bool WildOwnsCardInDeck(bool wildFormat, IEnumerable<string> deckCards, string cardId) =>
+        (wildFormat || (deckCards != null && deckCards.Any(LocalProfile.IsWildAdmittedCard))) && WildOwnsCard(cardId);
+
     // Retail caps the native deck tray at 27 decks (DeckTrayDeckListContent 27 slots + 2 spare sections, picker pages
     // are dynamic). SoloStone raises the tray to NativeDeckLimit (NativeDeckLimits transpiles the native literals).
     // CreateTraySections instantiates its TraySection prefab in a loop bounded only by the shifted section literal, and
