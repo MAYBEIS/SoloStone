@@ -539,6 +539,8 @@ internal static class WildStartChecks
                     "a Wild deck being edited under a Standard picker keeps its Past card listed");
                 Check(NativeUIProjection.IsNativeCollectibleInEditedDeck(PastCard, profile, true, () => null),
                     "the Wild picker opens the first Past card of a deck that holds none yet");
+                Check(NativeUIProjection.IsNativeCollectible("EX1_287", profile),
+                    "premise: the Standard fixture stays collectible under Standard");
                 Check(NativeUIProjection.IsNativeCollectible("EX1_287", profile)
                     == NativeUIProjection.IsNativeCollectible("EX1_287", profile, true),
                     "the format must not change a card that is not Wild-admitted: EX1_287");
