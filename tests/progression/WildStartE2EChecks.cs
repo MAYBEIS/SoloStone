@@ -32,13 +32,21 @@ internal static class WildStartE2EChecks
     }
 
     // The start path can only refuse through IsDeckComplete, so that must answer false before the refusal below means anything.
-    private static void CheckStartRefused(LocalProfile profile, LocalCustomDeck saved, string expected)
+    // The refusal keeps its sentence and then names the cards the collection still misses.
+    private static void CheckStartRefused(LocalProfile profile, LocalCustomDeck saved, string expected, string missingCard)
     {
         Check(!profile.IsDeckComplete(saved.Id), "premise: IsDeckComplete must refuse the deck before ValidateStart");
         var resolved = profile.ResolveCustomDeck();
         Check(resolved != null, "premise: the saved deck resolves");
         try { NativeUIProjection.ValidateStart(profile, "custom:" + saved.Id, resolved, true); }
-        catch (InvalidOperationException error) when (error.Message == expected) { return; }
+        catch (InvalidOperationException error)
+        {
+            Check(error.Message.StartsWith(expected, StringComparison.Ordinal),
+                "the refusal must keep its incomplete sentence: " + error.Message);
+            Check(error.Message.Contains(missingCard, StringComparison.Ordinal),
+                "the refusal must name the missing copies " + missingCard + ": " + error.Message);
+            return;
+        }
         throw new Exception("ValidateStart must refuse with: " + expected);
     }
 
@@ -88,7 +96,7 @@ internal static class WildStartE2EChecks
                 Check(OwnershipRefused(profile, saved, false), "an unowned Standard card still refuses the ownership step");
                 Check(OwnershipRefused(profile, saved, true), "the Wild channel does not own an unowned Standard card");
                 Check(!profile.IsDeckComplete(saved.Id), "a Standard deck with an unowned card must stay incomplete");
-                CheckStartRefused(profile, saved, IncompleteRefusal);
+                CheckStartRefused(profile, saved, IncompleteRefusal, UnownedStandardCard);
             }
         }
         finally { Directory.Delete(root, true); }
@@ -175,9 +183,33 @@ internal static class WildStartE2EChecks
         finally { Directory.Delete(root, true); }
     }
 
+    // A missing deck must name the copies it lacks, not only say it is incomplete: the player has to know what to craft.
+    // The mage fixture puts two copies of its first card, so swapping in an unowned card costs exactly two slots.
+    internal static void WildStartE2E_RefusalListsMissingCards()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "hs-wildstart-e2e-" + Guid.NewGuid());
+        Directory.CreateDirectory(root);
+        try
+        {
+            string path = Path.Combine(root, "missing-detail.xml");
+            using (var profile = new LocalProfile(path))
+            {
+                profile.SaveDeck("Missing detail", "HERO_08", StandardCards());
+                var saved = profile.CustomDeck;
+                Check(saved != null, "premise: the deck with the unowned card saved");
+                Check(!profile.IsDeckComplete(saved.Id), "premise: the unowned card makes the deck incomplete");
+                int missing = LocalCrafting.MissingDeckSlots(saved, profile.OwnedCount);
+                Check(missing > 0, "premise: the plain ledger charges the unowned copies");
+                CheckStartRefused(profile, saved, IncompleteRefusal, UnownedStandardCard + " ×" + missing);
+            }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     internal static void Run()
     {
         WildStartE2E_PastCardDeckStarts();
+        WildStartE2E_RefusalListsMissingCards();
         WildStartE2E_StandardDeckStillRefused();
         WildStartE2E_WildGateOwnsPastCardsOnly();
         WildStartE2E_MissingSlotCountUsesWildChannel();
