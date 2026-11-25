@@ -482,6 +482,35 @@ internal static class WildStartChecks
         using (var file = File.Create(path)) new XmlSerializer(typeof(LocalProfileData)).Serialize(file, data);
     }
 
+
+    // The native editor's ownership gate must follow the deck being edited, not only the picker: a Wild deck
+    // the player saved stays Wild after the picker is flipped back to Standard, so its Past cards must not be
+    // reported missing. Same wildDeck rule as LocalProfile (MissingDeckSlotCount / save validation): the picker's
+    // Wild choice OR the deck itself holding a Wild-admitted card. A Standard deck keeps native ownership.
+    internal static void WildStart_PastCardStaysOwnedUnderStandardPicker()
+    {
+        Check(LocalProfile.IsWildAdmittedCard(PastCard), "premise: the main-deck fixture is Wild-admitted");
+        Check(LocalProfile.IsWildAdmittedCard(PastSideCard), "premise: the gate fixture is Wild-admitted");
+        Check(!LocalProfile.IsWildAdmittedCard("EX1_287"), "premise: the Standard fixture is not Wild-admitted");
+        var wildDeck = LocalDecks.Get("mage").CardIds;
+        wildDeck[0] = PastCard;
+        Check(NativeUIProjection.WildOwnsCardInDeck(false, wildDeck, PastSideCard),
+            "a Wild deck owns an admitted card while the picker is Standard");
+        Check(NativeUIProjection.WildOwnsCardInDeck(true, wildDeck, PastSideCard),
+            "a Wild deck owns an admitted card while the picker is Wild");
+        var standardDeck = LocalDecks.Get("mage").CardIds;
+        Check(!standardDeck.Any(LocalProfile.IsWildAdmittedCard), "premise: the Standard fixture holds no Wild card");
+        Check(!NativeUIProjection.WildOwnsCardInDeck(false, standardDeck, PastSideCard),
+            "a Standard deck must not own a Wild card through the deck channel");
+        Check(!NativeUIProjection.WildOwnsCardInDeck(true, standardDeck, "EX1_287"),
+            "the Wild picker must not own a Standard card");
+        Check(NativeUIProjection.WildOwnsCardInDeck(true, standardDeck, PastSideCard),
+            "the Wild picker opens the first Past card of a deck that holds none yet");
+        Check(!NativeUIProjection.WildOwnsCardInDeck(false, null, PastSideCard),
+            "a missing deck falls back to the picker's Standard");
+        Check(!NativeUIProjection.WildOwnsCardInDeck(false, standardDeck, null),
+            "a null card id is never owned");
+    }
     internal static void Run()
     {
         WildStart_WildDeckSideboardPastCardStarts();
@@ -501,5 +530,6 @@ internal static class WildStartChecks
         WildStart_SideboardPastReachesStartChain();
         WildStart_StandardCustomDeckSideboardStillRefused();
         WildStart_WildLegendSnapshotLoadsAtColdStart();
+        WildStart_PastCardStaysOwnedUnderStandardPicker();
     }
 }
