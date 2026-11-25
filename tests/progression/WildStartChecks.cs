@@ -1,3 +1,5 @@
+using System.Xml.Serialization;
+
 internal static class WildStartChecks
 {
     static void Check(bool ok, string message) { if (!ok) throw new Exception(message); }
@@ -433,6 +435,53 @@ internal static class WildStartChecks
         finally { Directory.Delete(root, true); }
     }
 
+    // Cold start (SelectedProfile.cs:27) opens the save before LocalLadder publishes LocalProfile.Bound, so the
+    // Legend snapshot's own format must admit a Past card kept in its sideboard. The main deck is all custom cards;
+    // only the sideboard row holds a Wild card, which a main-deck inference cannot see.
+    internal static void WildStart_WildLegendSnapshotLoadsAtColdStart()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "hs-wildstart-" + Guid.NewGuid());
+        Directory.CreateDirectory(root);
+        try
+        {
+            Check(LocalProfile.Bound == null, "premise: a cold start has no bound save");
+            var fixture = LocalDecks.Get("paladin");
+            var cards = fixture.CardIds;
+            cards[0] = "JAIL_397";
+            Check(cards.Count == 30, "premise: the snapshot main deck is complete");
+            Check(cards.All(LocalDecks.IsCustomCard), "premise: the snapshot main deck holds only custom cards");
+            Check(!cards.Any(LocalProfile.IsWildAdmittedCard), "premise: the snapshot main deck holds no Wild card");
+            Check(LocalProfile.IsWildAdmittedCard(PastSideCard), "premise: the sideboard fixture is Wild-admitted");
+            string wildPath = Path.Combine(root, "wild-legend.xml");
+            WriteLegendSnapshot(wildPath, WildRules.Mode, fixture.Hero, cards);
+            using (var cold = new LocalProfile(wildPath))
+                Check(cold.FeatsSnapshot().LegendDeck != null, "a Wild Legend snapshot must load at cold start");
+            string standardPath = Path.Combine(root, "standard-legend.xml");
+            WriteLegendSnapshot(standardPath, null, fixture.Hero, cards);
+            bool rejected = false;
+            try { using (new LocalProfile(standardPath)) { } }
+            catch (InvalidOperationException error)
+            { rejected = error.Message.Contains("outside the Wild channel", StringComparison.Ordinal); }
+            Check(rejected, "a Standard Legend snapshot must still reject a Past sideboard card");
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    private static void WriteLegendSnapshot(string path, string deckFormat, string hero, IReadOnlyList<string> cards)
+    {
+        using (var profile = new LocalProfile(path)) profile.PersistNewProfile(new ProfileOptions());
+        LocalProfileData data;
+        using (var file = File.OpenRead(path))
+            data = (LocalProfileData)new XmlSerializer(typeof(LocalProfileData)).Deserialize(file);
+        data.DeckFormat = deckFormat;
+        data.LegendDeck = new LocalLegendDeck
+        {
+            MatchId = "cold:1", DeckName = "Cold legend", Hero = hero, Cards = cards.ToList(),
+            Sideboards = new List<LocalSideboard> { new LocalSideboard { Source = "JAIL_397", Cards = new List<string> { PastSideCard } } }
+        };
+        using (var file = File.Create(path)) new XmlSerializer(typeof(LocalProfileData)).Serialize(file, data);
+    }
+
     internal static void Run()
     {
         WildStart_WildDeckSideboardPastCardStarts();
@@ -451,5 +500,6 @@ internal static class WildStartChecks
         WildStart_StandardDeckSideboardRejectsPastCard();
         WildStart_SideboardPastReachesStartChain();
         WildStart_StandardCustomDeckSideboardStillRefused();
+        WildStart_WildLegendSnapshotLoadsAtColdStart();
     }
 }

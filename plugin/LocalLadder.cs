@@ -64,7 +64,7 @@ internal static class LocalLadder
     }
     public static void NativeFinished() { nativeFinished = true; }
     public static void MarkConcede() { conceded = true; }
-    public static void Shutdown() { profile?.Dispose(); }
+    public static void Shutdown() { profile?.Dispose(); LocalProfile.Bound = null; }
 
     internal static void RetryRewardSave() { if (screen == "Result" && result == null) error = null; }
     internal static void RewardPresentationComplete()

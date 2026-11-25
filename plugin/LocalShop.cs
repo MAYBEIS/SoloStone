@@ -1265,7 +1265,9 @@ public sealed partial class LocalProfile
                     throw new InvalidOperationException("Legacy Legend deck cannot contain a snapshot.");
             } else {
                 if (!LocalShop.ValidId(d.MatchId)) throw new InvalidOperationException("Invalid Legend match ID.");
-                LedgerDeck(d.DeckName, d.Hero, d.Cards, d.Sideboards, true);
+                // Cold start loads this save before LocalLadder publishes LocalProfile.Bound, so the snapshot's own
+                // format is the only source that can admit a Past card kept in its sideboard row.
+                LedgerDeck(d.DeckName, d.Hero, d.Cards, d.Sideboards, true, WildRules.IsWild(p.DeckFormat));
             }
         }
         if (p.MilestoneCatchUp != null) {
