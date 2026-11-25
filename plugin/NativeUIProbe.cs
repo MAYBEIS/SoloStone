@@ -984,7 +984,11 @@ internal static partial class NativeUIProbe
             && NativeUIProjection.IsNativeCollectible(card.Id, Profile)).Select(card => card.Id))
             .Concat(LocalProfile.IsWildAdmittedCardIds()).Distinct().OrderBy(id => id).ToArray();
         var supportedSets = supportedIds.Select(id => DefLoader.Get().GetEntityDef(id)).Where(def => def != null).Select(def => def.GetCardSet());
-        var union = NativeUIProjection.DisplayableSetIds(displayable.Concat(supportedSets).Select(set => (int)set), Profile.OwnedCards)
+        // The set list follows the same format gate as card collectibility (:984): a Wild-only set is listed under
+        // Wild only, so the Standard picker never shows a set whose every card is non-collectible there.
+        var union = NativeUIProjection.FormatGatedDisplayableSets(LocalDeckFormat == FormatType.FT_WILD,
+                NativeUIProjection.DisplayableSetIds(displayable.Concat(supportedSets).Select(set => (int)set), Profile.OwnedCards),
+                NativeUIProjection.WildOnlyDisplayableSets(supportedIds, Profile))
             .Select(set => (TAG_CARD_SET)set).ToList();
         displayable.Clear();
         displayable.AddRange(union);

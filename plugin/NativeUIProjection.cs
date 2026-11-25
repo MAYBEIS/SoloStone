@@ -87,6 +87,16 @@ internal static class NativeUIProjection
     // Expose that set only for owned, admitted grants; card admission still governs its contents.
     internal static IEnumerable<int> DisplayableSetIds(IEnumerable<int> sets, IEnumerable<LocalCardCount> owned) =>
         DisplayableSetIds(sets).Concat(OwnedGrantOnlyIds(owned).Select(id => (int)SabberStoneCore.Model.Cards.FromId(id).Set)).Distinct();
+    // The collection manager's set list follows the same format gate as IsNativeCollectible: a set is Wild-only
+    // when every supported card in it is natively collectible only through the Wild channel, so a Standard picker
+    // that kept it would show a set of cards none of which can be added. Every other set — and the Inactive filter
+    // the union already applies — keeps the answer it had.
+    internal static IEnumerable<int> WildOnlyDisplayableSets(IEnumerable<string> supportedIds, LocalProfile profile) =>
+        supportedIds.Select(SabberStoneCore.Model.Cards.FromId).Where(card => card != null).GroupBy(card => (int)card.Set)
+            .Where(group => group.All(card => !IsNativeCollectible(card.Id, profile)))
+            .Select(group => group.Key).Distinct();
+    internal static IEnumerable<int> FormatGatedDisplayableSets(bool wild, IEnumerable<int> sets, IEnumerable<int> wildOnlySets) =>
+        wild ? sets : sets.Where(set => !wildOnlySets.Contains(set));
     internal static IReadOnlyDictionary<string, int> CoreGrantCounts(IReadOnlyDictionary<string, int> owned,
         Func<string, int> nativeCount)
     {

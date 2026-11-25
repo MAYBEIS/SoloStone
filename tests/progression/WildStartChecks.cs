@@ -552,6 +552,35 @@ internal static class WildStartChecks
         finally { Directory.Delete(root, true); }
     }
 
+    // The collection's set list follows the same format gate as card collectibility: a set that only
+    // Wild-admitted Past cards reach is listed under Wild, never under Standard, where every card in it is
+    // non-collectible. The other sets — and the Inactive filter the union already applies — stay as given.
+    internal static void WildStart_PastSetsShownOnlyUnderWildFormat()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "hs-wildstart-" + Guid.NewGuid());
+        Directory.CreateDirectory(root);
+        try
+        {
+            using (var profile = new LocalProfile(Path.Combine(root, "sets.xml")))
+            {
+                var pastSet = (int)SabberStoneCore.Model.Cards.FromId(PastSideCard).Set;
+                var standardSet = (int)SabberStoneCore.Model.Cards.FromId("EX1_008").Set;
+                Check(pastSet != standardSet, "premise: the Past fixture and the Standard fixture sit in different sets");
+                var supported = new[] { PastSideCard, "EX1_008" };
+                var wildOnly = NativeUIProjection.WildOnlyDisplayableSets(supported, profile).ToArray();
+                Check(wildOnly.Contains(pastSet), "premise: the Past card's set is Wild-only");
+                Check(!wildOnly.Contains(standardSet), "premise: the Standard card's set is not Wild-only");
+                var sets = new[] { standardSet, pastSet };
+                var standardView = NativeUIProjection.FormatGatedDisplayableSets(false, sets, wildOnly).ToArray();
+                Check(!standardView.Contains(pastSet), "a Standard picker must not list a Wild-only set");
+                Check(standardView.Contains(standardSet), "a Standard picker keeps the given Standard sets");
+                var wildView = NativeUIProjection.FormatGatedDisplayableSets(true, sets, wildOnly).ToArray();
+                Check(wildView.SequenceEqual(sets), "a Wild picker keeps every set as given");
+            }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     internal static void Run()
     {
         WildStart_WildDeckSideboardPastCardStarts();
@@ -573,5 +602,6 @@ internal static class WildStartChecks
         WildStart_WildLegendSnapshotLoadsAtColdStart();
         WildStart_PastCardStaysOwnedUnderStandardPicker();
         WildStart_PastCardCollectibleOnlyUnderWildFormat();
+        WildStart_PastSetsShownOnlyUnderWildFormat();
     }
 }
