@@ -554,6 +554,46 @@ internal static class WildStartChecks
         finally { Directory.Delete(root, true); }
     }
 
+    // The three format gates answer one question about the same Past card: the picker's format OR the deck
+    // being edited holding a Wild-admitted card. Test playability used to read the picker alone, so a saved Wild
+    // deck opened under a Standard picker called GVG_058 unplayable while the editor owned and listed it. The
+    // match start follows the deck (LocalShop.LedgerDeck admits it; NativeMatch fixes the engine game to FT_WILD),
+    // so the cross state must answer True on all three gates.
+    internal static void WildStart_CrossStateGatesAgree()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "hs-wildstart-" + Guid.NewGuid());
+        Directory.CreateDirectory(root);
+        try
+        {
+            using (var profile = new LocalProfile(Path.Combine(root, "crossstate.xml")))
+            {
+                Check(LocalProfile.IsWildAdmittedCard(PastSideCard), "premise: the cross-state fixture is Wild-admitted");
+                var wildDeck = LocalDecks.Get("mage").CardIds;
+                wildDeck[0] = PastCard;
+                Check(wildDeck.Contains(PastCard), "premise: the Wild deck fixture holds a Past card");
+                var standardDeck = LocalDecks.Get("mage").CardIds;
+                Check(!standardDeck.Any(LocalProfile.IsWildAdmittedCard), "premise: the Standard deck holds no Wild card");
+                foreach (bool pickerWild in new[] { false, true })
+                foreach (bool deckWild in new[] { false, true })
+                {
+                    var deck = deckWild ? wildDeck : standardDeck;
+                    string combo = "picker=" + (pickerWild ? "Wild" : "Standard") + ",deck=" + (deckWild ? "Wild" : "Standard");
+                    bool playable = NativeUIProjection.ForcesTestPlayability(true, PastSideCard, pickerWild, () => deck);
+                    bool owns = NativeUIProjection.WildOwnsCardInDeck(pickerWild, deck, PastSideCard);
+                    bool collectible = NativeUIProjection.IsNativeCollectibleInEditedDeck(PastSideCard, profile, pickerWild, () => deck);
+                    Check(playable == (pickerWild || deckWild), combo + " test playability must follow the picker or the deck");
+                    Check(playable == owns && owns == collectible, combo + " gates disagree on " + PastSideCard
+                        + ": playable=" + playable + ",owns=" + owns + ",collectible=" + collectible);
+                }
+                Check(!NativeUIProjection.ForcesTestPlayability(true, PastSideCard, false, () => standardDeck),
+                    "a Standard picker over a Standard deck leaves the Past card unplayable");
+                Check(!NativeUIProjection.ForcesTestPlayability(true, PastSideCard, false, null),
+                    "no deck in hand leaves the Standard picker's answer alone");
+            }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     // The collection's set list follows the same format gate as card collectibility: a set that only
     // Wild-admitted Past cards reach is listed under Wild, never under Standard, where every card in it is
     // non-collectible. The other sets — and the Inactive filter the union already applies — stay as given.
@@ -632,6 +672,7 @@ internal static class WildStartChecks
         WildStart_WildLegendSnapshotLoadsAtColdStart();
         WildStart_PastCardStaysOwnedUnderStandardPicker();
         WildStart_PastCardCollectibleOnlyUnderWildFormat();
+        WildStart_CrossStateGatesAgree();
         WildStart_PastSetsShownOnlyUnderWildFormat();
         WildStart_SetTableFollowsFormatAtRuntime();
     }

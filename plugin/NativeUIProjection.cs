@@ -156,12 +156,16 @@ internal static class NativeUIProjection
     // This bypasses unavailable native event timing; collection ownership is checked separately.
     // Wild-admitted cards are playable in the native editor even though they are never owned: the Wild
     // channel grants them at deck start (LocalProfile.WildDeckOwnedCount / NativeUIProjection.StartOwned).
-    // The caller passes the picker's format: those cards are only playable in Wild, never in Standard.
+    // The Wild branch follows the same rule as the other two gates (WildOwnsCardInEditedDeck): the picker's
+    // format OR the deck being edited holding an admitted card. The match start follows the deck
+    // (LocalShop.LedgerDeck admits it and NativeMatch fixes the engine game to FT_WILD), so a saved Wild deck
+    // opened under a Standard picker must keep its Past cards playable. A Standard deck is unaffected.
     private static readonly Lazy<HashSet<string>> testStandardIds = new Lazy<HashSet<string>>(() =>
         new HashSet<string>(LocalDecks.TestStandardCardIds, StringComparer.Ordinal));
-    internal static bool ForcesTestPlayability(bool active, string cardId, bool wild = false) =>
+    internal static bool ForcesTestPlayability(bool active, string cardId, bool wild = false,
+        Func<IEnumerable<string>> deckCards = null) =>
         active && cardId != null && (testStandardIds.Value.Contains(cardId) || LocalDecks.IsLegalDeckbuildingCard(cardId)
-            || (wild && LocalProfile.IsWildAdmittedCard(cardId)));
+            || WildOwnsCardInEditedDeck(wild, deckCards, cardId));
 
     // A deck's hero card goes through the same event check when its deck box is opened or picked. The client ties
     // Illidan (HERO_10) to the "bt_gameplay" event, which is never active offline, so Demon Hunter decks showed
@@ -194,8 +198,10 @@ internal static class NativeUIProjection
 
     // The same rule for a caller that only reaches the deck lazily (GameUtils.IsCardCollectible carries no deck):
     // the Wild check answers before the deck is resolved, so a Standard picker over a Standard deck never does.
+    // A null resolver means the caller has no deck in hand (the playability prefix asks before one is open):
+    // the deck channel is then closed and only the picker's format answers.
     internal static bool WildOwnsCardInEditedDeck(bool wildFormat, Func<IEnumerable<string>> deckCards, string cardId) =>
-        WildOwnsCard(cardId) && (wildFormat || (deckCards()?.Any(LocalProfile.IsWildAdmittedCard) ?? false));
+        WildOwnsCard(cardId) && (wildFormat || (deckCards?.Invoke()?.Any(LocalProfile.IsWildAdmittedCard) ?? false));
 
     // Retail caps the native deck tray at 27 decks (DeckTrayDeckListContent 27 slots + 2 spare sections, picker pages
     // are dynamic). SoloStone raises the tray to NativeDeckLimit (NativeDeckLimits transpiles the native literals).

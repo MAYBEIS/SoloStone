@@ -622,7 +622,8 @@ internal static partial class NativeUIProbe
     private static bool CorePlayable(string __0, ref bool __result)
     {
         if (!NativeUIProjection.ForcesCorePlayability(active, __0)
-            && !NativeUIProjection.ForcesTestPlayability(active, __0, LocalDeckFormat == FormatType.FT_WILD)
+            && !NativeUIProjection.ForcesTestPlayability(active, __0, LocalDeckFormat == FormatType.FT_WILD,
+                () => CollectionManager.Get()?.GetEditedDeck()?.GetCardsWithCardID())
             && !NativeUIProjection.ForcesHeroPlayability(active, __0)) return true;
         __result = true; return false;
     }
