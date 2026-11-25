@@ -1031,9 +1031,17 @@ public sealed partial class LocalProfile
     internal static LocalDeck LedgerDeck(string name, string hero, IEnumerable<string> ids, IEnumerable<LocalSideboard> sideboards, bool complete, bool wild = false) {
         var cards = ids?.ToArray() ?? throw new ArgumentNullException(nameof(ids));
         // A deck holding a Wild-only card, or stored by a Wild profile, is a Wild deck: it takes the ledger path,
-        // which admits those cards. Main-deck inference alone misses a Past card kept in a sideboard row.
-        bool wildDeck = wild || cards.Any(IsWildAdmittedCard);
-        if (!wildDeck && !NeedsExpandedDeckCatalog(cards)) return (complete ? LocalDecks.Custom(name, hero, cards) : LocalDecks.Draft(name, hero, cards)).WithSideboards(sideboards, complete);
+        // which admits those cards. Main-deck inference alone misses a Past card kept in a sideboard row, and the
+        // rebuild paths (the editor, the projection, the rematch, the match start) receive card ids alone, so the
+        // format of the bound save speaks for them.
+        bool wildDeck = wild || (Bound?.PrefersWild ?? false) || cards.Any(IsWildAdmittedCard);
+        if (!wildDeck) {
+            // The fast path below never reaches ValidateDeck, so its sideboard channel gate is enforced here too.
+            foreach (string id in (sideboards ?? Enumerable.Empty<LocalSideboard>()).Where(row => row != null && row.Cards != null).SelectMany(row => row.Cards))
+                if (IsWildAdmittedCard(id))
+                    throw new InvalidOperationException("Sideboard card is outside the Wild channel: " + name);
+            if (!NeedsExpandedDeckCatalog(cards)) return (complete ? LocalDecks.Custom(name, hero, cards) : LocalDecks.Draft(name, hero, cards)).WithSideboards(sideboards, complete);
+        }
         LocalShop.ValidateDeck(name, hero, cards, sideboards, complete, standardOnly: false, wild: wildDeck);
         return new LocalDeck(name, hero, cards).WithSideboards(sideboards, complete);
     }

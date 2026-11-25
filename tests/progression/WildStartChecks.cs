@@ -410,15 +410,17 @@ internal static class WildStartChecks
             using (var profile = new LocalProfile(Path.Combine(root, "standard-custom.xml")))
             {
                 Check(!profile.PrefersWild, "premise: the profile plays Standard");
-                var fixture = LocalDecks.TestLoaners.Single(candidate =>
-                    candidate.Hero == "HERO_04" && candidate.CardIds.Contains("JAIL_397"));
-                var cards = fixture.CardIds.Where(LocalProfile.KnownLedgerCard).ToList();
-                Check(cards.Count == 27 && cards.All(LocalDecks.IsCustomCard), "premise: the main deck holds only custom cards");
-                var draft = profile.CreateDraft("Standard sideboard", fixture.Hero);
+                // A deck of catalogue cards only: the rebuild takes its fast path, which never calls ValidateDeck.
+                var cards = LocalDecks.Get("paladin").CardIds.ToList();
+                var outsideCatalog = cards.Where(id => !LocalDecks.IsCustomCard(id)).ToArray();
+                Check(cards.Count == 30 && outsideCatalog.Length == 0,
+                    "premise: the main deck holds only custom cards: " + string.Join(",", outsideCatalog));
+                Check(!cards.Any(LocalProfile.IsWildAdmittedCard), "premise: the main deck itself is not a Wild deck");
+                var draft = profile.CreateDraft("Standard sideboard", "HERO_04");
                 bool rejected = false;
                 try
                 {
-                    profile.SaveDraft(draft.Id, "Standard sideboard", fixture.Hero, cards, 0,
+                    profile.SaveDraft(draft.Id, "Standard sideboard", "HERO_04", cards, 0,
                         new[] { new LocalSideboard { Source = "JAIL_397", Cards = new List<string> { PastSideCard } } });
                 }
                 catch (InvalidOperationException error)
