@@ -848,7 +848,8 @@ internal static class NativeUIProjection
             throw new InvalidOperationException("Custom deck identity is invalid.");
         LocalCustomDeck saved = profile.GetDraft(nativeId) ?? throw new InvalidOperationException("Custom deck no longer exists.");
         if (!profile.IsDeckComplete(nativeId))
-            throw new InvalidOperationException("The saved deck is incomplete. Acquire missing cards before playing.");
+            throw new InvalidOperationException(MissingCardRefusal("The saved deck is incomplete. Acquire missing cards before playing.",
+                profile.MissingDeckCards(nativeId)));
         ValidateCustomStart(profile, nativeId, saved, resolved);
         resolved.WithSideboards(saved.Sideboards, true).Build();
         ValidateMatchDeckBinding(selected, resolved);
@@ -906,6 +907,26 @@ internal static class NativeUIProjection
     // Messages end with their own sentence; drop the detail's final period so it never reads "..".
     private static string ErrorDetail(string detail) =>
         string.IsNullOrWhiteSpace(detail) ? "unknown error" : detail.Trim().TrimEnd('.');
+    // A refused deck start keeps its sentence and then names the copies the collection misses, so the player knows what to craft.
+    internal static string MissingCardRefusal(string message, IEnumerable<string> missing)
+    {
+        var rows = missing?.Where(row => !string.IsNullOrEmpty(row)).ToArray() ?? Array.Empty<string>();
+        return rows.Length == 0 ? message : message + " Missing: " + string.Join(", ", rows) + ".";
+    }
+    // The copies an owned map still misses, one "cardId ×N" line per card ID (start-time totals, not per version).
+    internal static List<string> MissingOwnedCards(IEnumerable<string> ids, IReadOnlyDictionary<string, int> owned)
+    {
+        if (ids == null || owned == null) return new List<string>();
+        string[] deckIds = ids.ToArray();
+        var deckOwned = LocalDecks.WithDeckCompanions(owned, deckIds);
+        return deckIds.GroupBy(id => id, StringComparer.Ordinal)
+            .Select(group => new {
+                Id = group.Key,
+                Missing = group.Count() - (deckOwned.TryGetValue(group.Key, out int count) ? count : 0)
+            })
+            .Where(row => row.Missing > 0)
+            .Select(row => row.Id + " ×" + row.Missing).ToList();
+    }
     internal static string DeleteFailureMessage(long id, string detail) =>
         "Local deck " + id + " was not deleted: "
         + ErrorDetail(detail) + ". Resolve the error and retry.";
@@ -1118,7 +1139,8 @@ internal static class NativeUIProjection
     {
         if (!ValidateDraftProjection(nativeId, "Native deck", savedHero, savedIds,
             "Native deck", nativeHero, nativeIds, owned))
-            throw new InvalidOperationException("The saved deck is incomplete. Acquire missing cards before playing.");
+            throw new InvalidOperationException(MissingCardRefusal("The saved deck is incomplete. Acquire missing cards before playing.",
+                MissingOwnedCards(nativeIds, owned)));
     }
     internal static bool ValidateDraftProjection(long nativeId, string savedName, string savedHero, string[] savedIds,
         string nativeName, string nativeHero, string[] nativeIds, IReadOnlyDictionary<string, int> owned)

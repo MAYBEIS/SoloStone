@@ -254,7 +254,8 @@ public static class LocalCrafting
         return changes;
     }
 
-    internal static int MissingDeckSlots(LocalCustomDeck deck, Func<string, int, int> owned, bool normalToo = true)
+    // One row per missing (card, version) group: the shared source of the slot count and the list the start refusal shows.
+    private static List<KeyValuePair<string, int>> MissingDeckGroups(LocalCustomDeck deck, Func<string, int, int> owned, bool normalToo)
     {
         var entries = deck.CardEntries.Concat(deck.Sideboards.SelectMany(board => board.CardEntries)).ToList();
         var bundled = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -266,13 +267,24 @@ public static class LocalCrafting
                 bundled[key] = (bundled.TryGetValue(key, out int before) ? before : 0) + count;
             }
         }
-        return entries.GroupBy(card => card.Id + ":" + card.Premium, StringComparer.Ordinal).Sum(group => {
+        var rows = new List<KeyValuePair<string, int>>();
+        foreach (var group in entries.GroupBy(card => card.Id + ":" + card.Premium, StringComparer.Ordinal)) {
             var card = group.First();
-            if (!normalToo && card.Premium == 0) return 0;
-            return Math.Max(0, group.Count() - owned(card.Id, card.Premium)
+            if (!normalToo && card.Premium == 0) continue;
+            int missing = Math.Max(0, group.Count() - owned(card.Id, card.Premium)
                 - (bundled.TryGetValue(group.Key, out int count) ? count : 0));
-        });
+            if (missing > 0) rows.Add(new KeyValuePair<string, int>(card.Id, missing));
+        }
+        return rows;
     }
+
+    internal static int MissingDeckSlots(LocalCustomDeck deck, Func<string, int, int> owned, bool normalToo = true) =>
+        MissingDeckGroups(deck, owned, normalToo).Sum(row => row.Value);
+
+    // The same missing slots as "cardId ×N" lines (one per card ID), so a refused start names the copies to craft.
+    internal static List<string> MissingDeckCardList(LocalCustomDeck deck, Func<string, int, int> owned, bool normalToo = true) =>
+        MissingDeckGroups(deck, owned, normalToo).GroupBy(row => row.Key, StringComparer.Ordinal)
+            .Select(group => group.Key + " ×" + group.Sum(row => row.Value)).ToList();
 
     internal static void ReconcileUpgradeDeck(LocalCustomDeck deck, string cardId, int lower, int owned, int premium = 1)
     {

@@ -1450,6 +1450,16 @@ public sealed partial class LocalProfile : IDisposable
         return LocalCrafting.MissingDeckSlots(deck, owned);
     }
 
+    // The same Wild-aware slot math as MissingDeckSlotCount, as "cardId ×N" lines for the start refusal and its popup.
+    public IReadOnlyList<string> MissingDeckCards(long id)
+    {
+        var deck = data.CustomDecks.SingleOrDefault(row => row.Id == id);
+        if (deck == null) throw new InvalidOperationException("Saved draft does not exist.");
+        var owned = DeckOwnedCount(data, profileOptions.AllCosmetics);
+        if (PrefersWild || deck.Cards.Any(IsWildAdmittedCard)) owned = WildDeckOwnedCount(owned);
+        return LocalCrafting.MissingDeckCardList(deck, owned);
+    }
+
     private void ValidateDeckOwnership(IEnumerable<LocalDeckCard> cards, bool normalToo, bool wild = false)
     {
         var list = cards.ToList();
