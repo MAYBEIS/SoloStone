@@ -27,6 +27,7 @@ internal static class LocalLadder
     {
         if (profile != null) throw new InvalidOperationException("A save is already bound.");
         profile = selectedProfile;
+        LocalProfile.Bound = selectedProfile;
         collectionUi = new LocalCollectionUI(profile);
     }
 
@@ -34,6 +35,7 @@ internal static class LocalLadder
     {
         if (!ReferenceEquals(profile, selectedProfile) || screen != "Loading") return;
         profile = null;
+        LocalProfile.Bound = null;
         collectionUi = null;
     }
 

@@ -1020,6 +1020,11 @@ public sealed partial class LocalProfile
         FairPackRules.PackTypes.ToDictionary(type => type, type =>
             new HashSet<string>(FairPackRules.Eligible(type, FairPackRules.RuleVersion).Select(card => card.Id), StringComparer.Ordinal), StringComparer.Ordinal));
     internal static string CardPackType(string id) => id != null && cardPackTypes.Value.TryGetValue(id, out string type) ? type : null;
+    // The save the shell has bound, published by LocalLadder when it binds one (and cleared when that bind is rolled
+    // back). Deck rebuild paths that only receive card ids (the native editor, the shop projection, the rematch and
+    // the match start) read the save's format from here, so a Wild save's decks keep it everywhere. A null binding
+    // means nothing is bound yet (proofs, early startup), which stays Standard.
+    internal static LocalProfile Bound;
     private static bool NeedsExpandedDeckCatalog(IEnumerable<string> ids) {
         return ids.Any(id => KnownLedgerCard(id) && !LocalDecks.IsCustomCard(id));
     }

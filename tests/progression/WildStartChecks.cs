@@ -360,6 +360,77 @@ internal static class WildStartChecks
         finally { Directory.Delete(root, true); }
     }
 
+    // The real start path (NativeMatch.cs:527) rebuilds its deck through PlayableDeck's default argument, which passes
+    // only card ids: the save's own format must decide admission. This main deck holds an expanded catalogue card and
+    // no Wild card at all, which is the case that used to fall into ValidateDeck(wild:false) and lose the Past card.
+    internal static void WildStart_SideboardPastReachesStartChain()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "hs-wildstart-" + Guid.NewGuid());
+        Directory.CreateDirectory(root);
+        try
+        {
+            using (var profile = new LocalProfile(Path.Combine(root, "start-chain.xml")))
+            {
+                profile.SetPreferredFormat(true);
+                var fixture = LocalDecks.TestLoaners.Single(candidate =>
+                    candidate.Hero == "HERO_04" && candidate.CardIds.Contains("JAIL_397"));
+                var cards = fixture.CardIds.Where(LocalProfile.KnownLedgerCard).ToList();
+                Check(cards.Count == 27 && cards.Contains("JAIL_397"), "premise: the paladin loaner keeps a legal main deck");
+                cards.Add("CATA_479");
+                foreach (string id in LocalDecks.Get("paladin").CardIds)
+                    if (cards.Count < 30 && !cards.Contains(id) && LocalProfile.KnownLedgerCard(id)) cards.Add(id);
+                Check(cards.Count == 30, "premise: the fixture pads to a complete main deck");
+                Check(cards.Any(id => LocalProfile.KnownLedgerCard(id) && !LocalDecks.IsCustomCard(id)),
+                    "premise: the main deck holds an expanded catalogue card");
+                Check(!cards.Any(LocalProfile.IsWildAdmittedCard), "premise: the main deck itself is not a Wild deck");
+                Check(LocalProfile.IsWildAdmittedCard(PastSideCard), "premise: the sideboard fixture is Wild-admitted");
+                Check(profile.PrefersWild, "premise: the profile plays Wild");
+                // The start chain has no profile argument: LocalLadder publishes the bound save's format here.
+                LocalProfile.Bound = profile;
+                try
+                {
+                    var playable = LocalProfile.PlayableDeck("Wild start chain", fixture.Hero, cards,
+                        new[] { new LocalSideboard { Source = "JAIL_397", Cards = new List<string> { PastSideCard } } });
+                    Check(playable.CardIds.Count == 30, "a Wild save's sideboard deck must reach the start chain");
+                }
+                finally { LocalProfile.Bound = null; }
+            }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    // A Standard save must not smuggle a Past card in through a sideboard row on the rebuild fast path: when the main
+    // deck holds only custom cards the rebuild skips ValidateDeck, so the same gate has to run before it returns.
+    internal static void WildStart_StandardCustomDeckSideboardStillRefused()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "hs-wildstart-" + Guid.NewGuid());
+        Directory.CreateDirectory(root);
+        try
+        {
+            using (var profile = new LocalProfile(Path.Combine(root, "standard-custom.xml")))
+            {
+                Check(!profile.PrefersWild, "premise: the profile plays Standard");
+                var fixture = LocalDecks.TestLoaners.Single(candidate =>
+                    candidate.Hero == "HERO_04" && candidate.CardIds.Contains("JAIL_397"));
+                var cards = fixture.CardIds.Where(LocalProfile.KnownLedgerCard).ToList();
+                Check(cards.Count == 27 && cards.All(LocalDecks.IsCustomCard), "premise: the main deck holds only custom cards");
+                var draft = profile.CreateDraft("Standard sideboard", fixture.Hero);
+                bool rejected = false;
+                try
+                {
+                    profile.SaveDraft(draft.Id, "Standard sideboard", fixture.Hero, cards, 0,
+                        new[] { new LocalSideboard { Source = "JAIL_397", Cards = new List<string> { PastSideCard } } });
+                }
+                catch (InvalidOperationException error)
+                {
+                    rejected = error.Message.Contains("outside the Wild channel", StringComparison.Ordinal);
+                }
+                Check(rejected, "a Standard deck must reject a Past card in its sideboard on the rebuild fast path");
+            }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     internal static void Run()
     {
         WildStart_WildDeckSideboardPastCardStarts();
@@ -376,5 +447,7 @@ internal static class WildStartChecks
         WildStart_StartValidationOwnsWildCards();
         WildStart_PickerOwnsWildDeck();
         WildStart_StandardDeckSideboardRejectsPastCard();
+        WildStart_SideboardPastReachesStartChain();
+        WildStart_StandardCustomDeckSideboardStillRefused();
     }
 }
