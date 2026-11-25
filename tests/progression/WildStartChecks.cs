@@ -524,6 +524,7 @@ internal static class WildStartChecks
             using (var profile = new LocalProfile(Path.Combine(root, "collectible.xml")))
             {
                 Check(LocalProfile.IsWildAdmittedCard(PastCard), "premise: the collectibility fixture is Wild-admitted");
+                Check(!LocalProfile.IsWildAdmittedCard("EX1_287"), "premise: the Standard fixture is not Wild-admitted");
                 var standardDeck = LocalDecks.Get("mage").CardIds;
                 Check(!standardDeck.Any(LocalProfile.IsWildAdmittedCard), "premise: the Standard deck holds no Wild card");
                 Check(!NativeUIProjection.IsNativeCollectible(PastCard, profile),
@@ -538,6 +539,9 @@ internal static class WildStartChecks
                     "a Wild deck being edited under a Standard picker keeps its Past card listed");
                 Check(NativeUIProjection.IsNativeCollectibleInEditedDeck(PastCard, profile, true, () => null),
                     "the Wild picker opens the first Past card of a deck that holds none yet");
+                Check(NativeUIProjection.IsNativeCollectible("EX1_287", profile)
+                    == NativeUIProjection.IsNativeCollectible("EX1_287", profile, true),
+                    "the format must not change a card that is not Wild-admitted: EX1_287");
                 Check(NativeUIProjection.IsNativeCollectible(standardDeck[0], profile)
                     == NativeUIProjection.IsNativeCollectible(standardDeck[0], profile, true),
                     "the format must not change a Standard card: " + standardDeck[0]);
