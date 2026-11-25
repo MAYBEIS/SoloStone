@@ -454,8 +454,19 @@ internal static class WildStartChecks
             Check(LocalProfile.IsWildAdmittedCard(PastSideCard), "premise: the sideboard fixture is Wild-admitted");
             string wildPath = Path.Combine(root, "wild-legend.xml");
             WriteLegendSnapshot(wildPath, WildRules.Mode, fixture.Hero, cards);
+            // Read the fixture back from disk: if the sideboard row never reached the file the load assertion below
+            // would fail for the wrong reason, so pin the saved state itself first.
+            LocalProfileData saved;
+            using (var file = File.OpenRead(wildPath))
+                saved = (LocalProfileData)new XmlSerializer(typeof(LocalProfileData)).Deserialize(file);
+            Check(saved.LegendDeck != null && saved.LegendDeck.Sideboards.Any(row => row.Cards.Contains(PastSideCard)),
+                "premise: the fixture save holds the Past sideboard row");
             using (var cold = new LocalProfile(wildPath))
+            {
                 Check(cold.FeatsSnapshot().LegendDeck != null, "a Wild Legend snapshot must load at cold start");
+                Check(cold.FeatsSnapshot().LegendDeck.Sideboards.Any(row => row.Cards.Contains(PastSideCard)),
+                    "the sideboard survives a cold Legend load");
+            }
             string standardPath = Path.Combine(root, "standard-legend.xml");
             WriteLegendSnapshot(standardPath, null, fixture.Hero, cards);
             bool rejected = false;
