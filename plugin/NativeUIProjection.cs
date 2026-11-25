@@ -138,11 +138,12 @@ internal static class NativeUIProjection
     // This bypasses unavailable native event timing; collection ownership is checked separately.
     // Wild-admitted cards are playable in the native editor even though they are never owned: the Wild
     // channel grants them at deck start (LocalProfile.WildDeckOwnedCount / NativeUIProjection.StartOwned).
+    // The caller passes the picker's format: those cards are only playable in Wild, never in Standard.
     private static readonly Lazy<HashSet<string>> testStandardIds = new Lazy<HashSet<string>>(() =>
         new HashSet<string>(LocalDecks.TestStandardCardIds, StringComparer.Ordinal));
-    internal static bool ForcesTestPlayability(bool active, string cardId) =>
+    internal static bool ForcesTestPlayability(bool active, string cardId, bool wild = false) =>
         active && cardId != null && (testStandardIds.Value.Contains(cardId) || LocalDecks.IsLegalDeckbuildingCard(cardId)
-            || LocalProfile.IsWildAdmittedCard(cardId));
+            || (wild && LocalProfile.IsWildAdmittedCard(cardId)));
 
     // A deck's hero card goes through the same event check when its deck box is opened or picked. The client ties
     // Illidan (HERO_10) to the "bt_gameplay" event, which is never active offline, so Demon Hunter decks showed

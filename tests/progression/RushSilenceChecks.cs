@@ -41,6 +41,9 @@ internal static class RushSilenceChecks
                 Check(NativeUIProjection.TryGetDefinitionTag(true, true, true, card.Id, (int)tag, out int value)
                     && value == card[tag], "pinned printed stats/keywords");
         }
+        // The Wild picker keeps the Wild channel: a Past card stays playable when the format selects it.
+        Check(NativeUIProjection.ForcesTestPlayability(true, "GVG_058", wild: true),
+            "a Wild picker still force-admits a Past card");
         string path = Path.Combine(root, "rush-silence-loaner.xml");
         using (var profile = new LocalProfile(path))
         {
