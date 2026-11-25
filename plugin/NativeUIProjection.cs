@@ -172,7 +172,12 @@ internal static class NativeUIProjection
     // deck stays Wild after the picker is flipped back to Standard, so its Past cards must not be reported missing;
     // the picker's Wild choice still opens the first Past card of a deck that holds none yet.
     internal static bool WildOwnsCardInDeck(bool wildFormat, IEnumerable<string> deckCards, string cardId) =>
-        (wildFormat || (deckCards != null && deckCards.Any(LocalProfile.IsWildAdmittedCard))) && WildOwnsCard(cardId);
+        WildOwnsCardInEditedDeck(wildFormat, () => deckCards, cardId);
+
+    // The same rule for a caller that only reaches the deck lazily (GameUtils.IsCardCollectible carries no deck):
+    // the Wild check answers before the deck is resolved, so a Standard picker over a Standard deck never does.
+    internal static bool WildOwnsCardInEditedDeck(bool wildFormat, Func<IEnumerable<string>> deckCards, string cardId) =>
+        WildOwnsCard(cardId) && (wildFormat || (deckCards()?.Any(LocalProfile.IsWildAdmittedCard) ?? false));
 
     // Retail caps the native deck tray at 27 decks (DeckTrayDeckListContent 27 slots + 2 spare sections, picker pages
     // are dynamic). SoloStone raises the tray to NativeDeckLimit (NativeDeckLimits transpiles the native literals).
@@ -240,11 +245,19 @@ internal static class NativeUIProjection
     private static IEnumerable<string> OwnedGrantOnlyIds(IEnumerable<LocalCardCount> owned) =>
         (owned ?? Enumerable.Empty<LocalCardCount>()).Where(card => card.Count > 0 && AdmittedGrantOnly(card.Id)).Select(card => card.Id);
     // Deck-slot collectibility: native EvaluateSlot checks it before ownership, so narrowing it turns missing cards
-    // (blue ghosts) into invalid ones. Keep the historical predicate and only add owned admitted grants.
-    internal static bool IsNativeCollectible(string id, LocalProfile profile) =>
+    // (blue ghosts) into invalid ones. Keep the historical predicate and only add owned admitted grants. The Wild
+    // branch follows the format like ForcesTestPlayability: Past cards are collectible in Wild only, and every card
+    // that is not Wild-admitted keeps its answer in both formats.
+    internal static bool IsNativeCollectible(string id, LocalProfile profile, bool wild = false) =>
         Supported.Contains(id) || LocalDecks.TestStandardCardIds.Contains(id) || CosmeticHeroPool.Contains(id)
-        || WildAdmittedIds().Contains(id)
+        || (wild && WildAdmittedIds().Contains(id))
         || (AdmittedGrantOnly(id) && profile.TotalOwnedCount(id) > 0);
+
+    // The predicate GameUtils.IsCardCollectible must answer with: its Wild branch takes the deck being edited as
+    // well as the picker (WildOwnsCardInEditedDeck), so a saved Wild deck keeps its Past cards listed.
+    internal static bool IsNativeCollectibleInEditedDeck(string id, LocalProfile profile, bool wildFormat,
+        Func<IEnumerable<string>> deckCards) =>
+        IsNativeCollectible(id, profile, WildOwnsCardInEditedDeck(wildFormat, deckCards, id));
     // The Wild pool's Past cards: visible and deckable in Wild, never owned (the pool grants them at deck start).
     private static HashSet<string> WildAdmittedIds() => wildAdmittedIds.Value;
     private static readonly Lazy<HashSet<string>> wildAdmittedIds = new Lazy<HashSet<string>>(() =>

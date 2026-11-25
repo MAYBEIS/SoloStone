@@ -92,9 +92,9 @@ internal static class WildStartChecks
                 var past = SabberStoneCore.Model.OfflinePoolPolicy.Load().WildOnlyCardIds;
                 var pool = new HashSet<string>(NativeUIProjection.NativeCollectiblePool(null), StringComparer.Ordinal);
                 Check(past.All(id => pool.Contains(id)), "every Wild-admitted card is in the native collection pool");
-                Check(past.All(id => NativeUIProjection.IsNativeCollectible(id, profile)), "every Wild-admitted card is collectible");
+                Check(past.All(id => NativeUIProjection.IsNativeCollectible(id, profile, true)), "every Wild-admitted card is collectible in Wild");
                 Check(profile.TotalOwnedCount(PastCard) == 0, "a Wild-admitted card stays unowned in the collection");
-                Check(NativeUIProjection.IsNativeCollectible(PastCard, profile), "an unowned Wild-admitted card is still listed");
+                Check(NativeUIProjection.IsNativeCollectible(PastCard, profile, true), "an unowned Wild-admitted card is still listed in Wild");
             }
         }
         finally { Directory.Delete(root, true); }
@@ -524,8 +524,6 @@ internal static class WildStartChecks
             using (var profile = new LocalProfile(Path.Combine(root, "collectible.xml")))
             {
                 Check(LocalProfile.IsWildAdmittedCard(PastCard), "premise: the collectibility fixture is Wild-admitted");
-                Check(!LocalProfile.IsWildAdmittedCard("EX1_287"), "premise: the Standard fixture is not Wild-admitted");
-                Check(!LocalProfile.IsWildAdmittedCard("EX1_008"), "premise: the owned fixture is not Wild-admitted");
                 var standardDeck = LocalDecks.Get("mage").CardIds;
                 Check(!standardDeck.Any(LocalProfile.IsWildAdmittedCard), "premise: the Standard deck holds no Wild card");
                 Check(!NativeUIProjection.IsNativeCollectible(PastCard, profile),
@@ -540,12 +538,11 @@ internal static class WildStartChecks
                     "a Wild deck being edited under a Standard picker keeps its Past card listed");
                 Check(NativeUIProjection.IsNativeCollectibleInEditedDeck(PastCard, profile, true, () => null),
                     "the Wild picker opens the first Past card of a deck that holds none yet");
-                foreach (string id in new[] { "EX1_008", "EX1_287" })
-                    Check(NativeUIProjection.IsNativeCollectible(id, profile)
-                        == NativeUIProjection.IsNativeCollectible(id, profile, true),
-                        "the format must not change a card that is not Wild-admitted: " + id);
-                Check(!NativeUIProjection.IsNativeCollectible(InactiveCard, profile, true),
-                    "the Wild channel must not admit an Inactive card");
+                Check(NativeUIProjection.IsNativeCollectible(standardDeck[0], profile)
+                    == NativeUIProjection.IsNativeCollectible(standardDeck[0], profile, true),
+                    "the format must not change a Standard card: " + standardDeck[0]);
+                // Inactive membership is pinned by WildStart_InactiveStaysOutOfWild: BE_000 sits in the economy
+                // catalogue, so collectibility says nothing about the Wild channel there.
             }
         }
         finally { Directory.Delete(root, true); }

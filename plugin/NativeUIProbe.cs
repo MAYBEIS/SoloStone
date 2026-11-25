@@ -1179,8 +1179,16 @@ internal static partial class NativeUIProbe
         !NativeUIProjection.TryProjectPackOpenability(active, __instance.GetBoosterId(), ref __result, ref __0);
     private static bool Pool(ref List<string> __result)
     { if (!active) return true; __result = NativeUIProjection.NativeCollectiblePool(LocalCrafting.CraftableCardIds, Profile.OwnedCards); return false; }
+    // GameUtils.IsCardCollectible takes no deck: bind its Wild branch to the picker's format and, with the same
+    // rule as the editor's ownership gate, to the deck being edited (resolved lazily; nothing to scan in Wild).
     private static bool Collectible(string __0, ref bool __result)
-    { if (!active) return true; __result = NativeUIProjection.IsNativeCollectible(__0, Profile); return false; }
+    {
+        if (!active) return true;
+        __result = NativeUIProjection.IsNativeCollectibleInEditedDeck(__0, Profile,
+            LocalDeckFormat == FormatType.FT_WILD,
+            () => CollectionManager.Get()?.GetEditedDeck()?.GetCardsWithCardID());
+        return false;
+    }
     private static void LoanerOwnership(CollectionDeck __instance, ref bool __1)
     {
         if (active && !__1 && NativeUIProjection.IsExactLoaner(__instance.ID, __instance.HeroCardID, __instance.GetCardsWithCardID()))
