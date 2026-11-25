@@ -122,6 +122,15 @@ internal static class WildAdversarialChecks
                 foreach (var card in NativeUIProjection.Supported.Select(SabberStoneCore.Model.Cards.FromId).Where(card => card != null))
                     Check(!wildOnly.Contains((int)card.Set), "a set holding a Supported card was marked Wild-only: " + card.Id);
                 var standard = Refreshed(false, allSets, allSets, profile, all);
+                // Change 37: the reverse direction. The assertions above only require the sets that must stay
+                // visible to be present, so a gate that returns every set satisfies them; a Standard table must
+                // also list none of the sets the gate holds back. The premise checks keep this from going vacuous.
+                int pastSet = SetOf(PastSideCard);
+                Check(wildOnly.Length > 0, "premise: the Wild pool contributes a Wild-only set");
+                Check(wildOnly.Contains(pastSet), "premise: the Past fixture's set is Wild-only");
+                Check(!standard.Contains(pastSet), "Standard table listed the Wild-only Past set");
+                foreach (int set in standard)
+                    Check(!wildOnly.Contains(set), "Standard table listed a Wild-only set: " + set);
                 foreach (var card in NativeUIProjection.Supported.Select(SabberStoneCore.Model.Cards.FromId)
                     .Where(card => card != null && LocalCardCatalog.InActiveMetaSet((int)card.Set)))
                     Check(standard.Contains((int)card.Set), "an active set with a Supported card was hidden under Standard: " + card.Id);
