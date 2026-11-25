@@ -22,6 +22,9 @@ internal static class WildFormatChecks
             p.SetPreferredFormat(true);
             Check(p.PrefersWild, "Wild is remembered in the running profile");
         }
+        // Positive control: the serializer does write the element when the format is Wild, so the Standard
+        // assertion below cannot pass just because the element is never emitted.
+        Check(File.ReadAllText(path).Contains("<DeckFormat"), "a Wild save writes the deck format element");
         using (var p = new LocalProfile(path))
         {
             Check(p.PrefersWild, "Wild survives reload");
@@ -46,9 +49,12 @@ internal static class WildFormatChecks
             Reject(() => new LocalProfile(copy).Dispose(), name);
         }
 
-        // A Standard-only save writes no format element (old saves stay byte-identical).
+        // A Standard-only save writes no format element (old saves stay byte-identical). The profile only writes when
+        // something changed, so an untouched open leaves no file: trigger one explicit save through the test-fixture
+        // entry (it sets the favourite card back to 0, a valid default) and change nothing else about the format.
         string standardPath = Path.Combine(root, "wild-format-standard.xml");
-        using (var p = new LocalProfile(standardPath)) { }
+        using (var p = new LocalProfile(standardPath)) p.SelectCardBack(0);
+        Check(File.Exists(standardPath), "a Standard save exists on disk");
         string xml = File.ReadAllText(standardPath);
         Check(!xml.Contains("<DeckFormat"), "a Standard save writes no deck format element");
     }
