@@ -909,10 +909,12 @@ internal static class NativeUIProjection
         string.IsNullOrWhiteSpace(detail) ? "unknown error" : detail.Trim().TrimEnd('.');
     // A refused deck start keeps its sentence and then names the copies the collection misses, one card per line,
     // so the player knows what to craft and a longer list stays readable in the popup; a multi-line popup ends with
-    // the total number of missing copies.
+    // the total number of missing copies. The list reads in card id order whichever source filled it, so the owned
+    // map and the saved deck's missing list open with the same first card.
     internal static string MissingCardRefusal(string message, IEnumerable<string> missing)
     {
-        var rows = missing?.Where(row => !string.IsNullOrEmpty(row)).ToArray() ?? Array.Empty<string>();
+        var rows = missing?.Where(row => !string.IsNullOrEmpty(row))
+            .OrderBy(RowCardId, StringComparer.Ordinal).ToArray() ?? Array.Empty<string>();
         if (rows.Length == 0) return message;
         if (rows.Length == 1) return message + " Missing: " + rows[0] + ".";
         // Split each "cardId ×N" row at its last space and pad the id so every count ends at the same column.
@@ -930,6 +932,12 @@ internal static class NativeUIProjection
         // The list rows carry no sentence period; the popup ends with the tally of every missing copy instead.
         return message + " Missing: " + string.Join("\n", aligned) + "\n"
             + parts.Sum(part => MissingCopies(part.Count)) + " cards missing.";
+    }
+    // A row's card id stands before the first space (the count follows it); a row without a count is all id.
+    private static string RowCardId(string row)
+    {
+        int space = row.IndexOf(' ');
+        return space < 0 ? row : row.Substring(0, space);
     }
     // A row's count is written "×N"; a row without such a suffix still counts as one missing copy.
     private static int MissingCopies(string count) =>
