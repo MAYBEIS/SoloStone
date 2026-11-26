@@ -471,6 +471,94 @@ internal static class MissingDeckCardListChecks
             "the tile must be told how many copies are missing, not just that one is");
     }
 
+    // 改动53 A: a marked tile promises exactly what its click does - the deck's own missing copies on that card, and the
+    // 改动50 route that opens the collection at the first missing card. The hint and the route read the same projection.
+    internal static void CollectionMissingMarkHint_StatesTheClickAndKeepsTheRoute()
+    {
+        WithProfile("mark-hint-gap", profile =>
+        {
+            var unowned = MissingThreeFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            var rows = profile.MissingDeckCards(draft.Id);
+            var gate = NativeUIProjection.PickerDeckGateFor(profile, true, draft);
+            Check(gate == NativeUIProjection.PickerDeckGate.MissingCards, "the fixture must be a missing-copy deck: " + gate);
+            NativeUIProjection.CollectionEntry entry =
+                NativeUIProjection.CollectionMissingEntries(new[] { unowned[0] }, rows, true).Single();
+            Check(entry.MissingCopies > 0, "the marked tile must know its own missing copies: " + entry.MissingCopies);
+            string hint = NativeUIProjection.CollectionMissingMarkHint(entry.MissingCopies);
+            Check(hint == "还缺 " + entry.MissingCopies + " 份，点击补齐",
+                "the hint must restate the tile's own count: " + hint);
+            Check(NativeUIProjection.CollectionMissingMarkHint(2) == "还缺 2 份，点击补齐",
+                "the hint must name the missing copies: " + NativeUIProjection.CollectionMissingMarkHint(2));
+            Check(NativeUIProjection.PickerCollectionRouteFor(gate) == NativeUIProjection.PickerCollectionRoute.CollectionManager,
+                "a marked tile's click must take the 改动50 collection route");
+            string card = NativeUIProjection.PickerCollectionRouteCard(gate, rows);
+            Check(card == NativeUIProjection.PickerPlayFirstMissingCard(rows),
+                "the click must open at the first missing card the refusal lists: " + card);
+        });
+    }
+
+    // 改动53 B: a satisfied demand keeps no hint and no jump; a tile that misses nothing must not promise a click.
+    internal static void CollectionMissingMarkHint_NoGapKeepsNoHintAndNoJump()
+    {
+        var rows = MissingWithOwned(UnownedCard, 2, 2);
+        NativeUIProjection.CollectionEntry entry =
+            NativeUIProjection.CollectionMissingEntries(new[] { UnownedCard }, rows, false).Single();
+        Check(entry.MissingCopies == 0 && !entry.Missing, "premise: two owned copies satisfy the demand");
+        Check(NativeUIProjection.CollectionMissingMarkHint(entry.MissingCopies) == null,
+            "a tile with no gap must show no hint: " + NativeUIProjection.CollectionMissingMarkHint(entry.MissingCopies));
+        var gate = NativeUIProjection.PickerDeckGateFor(true, 0, true);
+        Check(NativeUIProjection.PickerCollectionRouteFor(gate) == NativeUIProjection.PickerCollectionRoute.None,
+            "a deck that misses nothing must not jump: " + gate);
+        Check(NativeUIProjection.PickerCollectionRouteCard(gate, rows) == null,
+            "a deck that misses nothing must name no card");
+    }
+
+    // 改动53 C: the Unity-side tile takes the hint wording and the click route from the projection under test. The
+    // samples below prove the guard flags a hardcoded hint and accepts the projection call.
+    private static bool ProbeHardcodesHint(string body) => body.Contains("还缺", StringComparison.Ordinal);
+
+    internal static void CollectionMissingMarkHint_NativeTileReadsTheProjection()
+    {
+        Check(ProbeHardcodesHint("ProfileFormKit.SetText(label, \"还缺 \" + copies + \" 份，点击补齐\");"),
+            "the guard must flag a hardcoded hint");
+        Check(!ProbeHardcodesHint("ProfileFormKit.SetText(label, NativeUIProjection.CollectionMissingMarkHint(copies));"),
+            "the guard must accept the projection call");
+
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the single-source guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin/NativeUIProbe.cs"));
+        Check(!source.Contains("还缺", StringComparison.Ordinal),
+            "the probe must not hardcode the hint wording");
+
+        string binding = ProbeBody(source, "private static void BindMissingMarkTile(Actor actor)",
+            "private static void ShowMissingHint(Actor actor)");
+        Check(binding.Contains("AddEventListener", StringComparison.Ordinal),
+            "a marked tile must listen on its own element");
+        foreach (string type in new[] { "ROLLOVER", "ROLLOUT", "PRESS", "RELEASE" })
+            Check(binding.Contains("UIEventType." + type, StringComparison.Ordinal),
+                "the tile must answer " + type + " so hover and long-press show the hint and the click jumps");
+
+        string hint = ProbeBody(source, "private static void ShowMissingHint(Actor actor)",
+            "private static void HideMissingHint(Actor actor)");
+        Check(hint.Contains("CollectionMissingMarkHint", StringComparison.Ordinal),
+            "the hint text must come from the projection");
+        Check(hint.Contains("missingMarkCopies", StringComparison.Ordinal),
+            "the hint must state the tile's own missing copies");
+        Check(hint.Contains("SetActive(false)", StringComparison.Ordinal),
+            "showing the hint must hide the plain mark instead of stacking two lines");
+
+        string click = ProbeBody(source, "private static void ClickMissingMark(Actor actor)", "#if !SOLOSTONE_RELEASE");
+        Check(click.Contains("PickerCollectionRouteFor", StringComparison.Ordinal),
+            "the click must ask the 改动50 route whether the collection is the target");
+        Check(click.Contains("PickerCollectionRouteCard", StringComparison.Ordinal),
+            "the click must take the first missing card from the projection");
+        Check(!click.Contains("OrderBy", StringComparison.Ordinal),
+            "the click must not pick its own first missing card");
+        Check(click.Contains("pickerEditorCard", StringComparison.Ordinal),
+            "the click must hand the card to the existing editor jump");
+    }
+
     internal static void Run()
     {
         MissingDeckCardRefusal_NoMissingCardsKeepsMessage();
@@ -495,5 +583,8 @@ internal static class MissingDeckCardListChecks
         CollectionMissingMark_SatisfiedDemandKeepsNoMark();
         CollectionMissingMark_KeepsTheBooleanViewAndTheWildChannel();
         CollectionMissingMark_NativeTilesReadTheDeckCopyCount();
+        CollectionMissingMarkHint_StatesTheClickAndKeepsTheRoute();
+        CollectionMissingMarkHint_NoGapKeepsNoHintAndNoJump();
+        CollectionMissingMarkHint_NativeTileReadsTheProjection();
     }
 }

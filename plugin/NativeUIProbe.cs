@@ -2346,6 +2346,10 @@ internal static partial class NativeUIProbe
     // the same "cardId ×N" rows the start refusal prints - so the tile, the Play caption and the popup state one number.
     private static readonly Dictionary<Actor, Component> missingMarks = new Dictionary<Actor, Component>();
     private static readonly Dictionary<Actor, int> missingMarkCopies = new Dictionary<Actor, int>();
+    // 改动53: a marked tile answers hover, long-press and click. The hint clones the mark's own label - that slot, font
+    // and material already fit the page - and stands in for the plain mark while the pointer is on the tile.
+    private static readonly Dictionary<Actor, Component> missingHints = new Dictionary<Actor, Component>();
+    private static readonly HashSet<Actor> missingHintTiles = new HashSet<Actor>();
     // The deck the missing-copy entry tried to start, kept for the page it lands on: that page opens without an edited
     // deck, so this is what tells its tiles which deck's copies to count.
     private static long missingMarkDeckId;
@@ -2358,6 +2362,8 @@ internal static partial class NativeUIProbe
         {
             missingMarks.Remove(dead);
             missingMarkCopies.Remove(dead);
+            missingHints.Remove(dead);
+            missingHintTiles.Remove(dead);
         }
         var actors = groups.Where(group => group != null)
             .SelectMany(group => Field(group, "m_cardActors") as List<Actor> ?? new List<Actor>())
@@ -2374,6 +2380,7 @@ internal static partial class NativeUIProbe
             missingMarks.TryGetValue(actor, out Component mark);
             if (missing <= 0)
             {
+                HideMissingHint(actor);
                 if (mark != null) mark.gameObject.SetActive(false);
                 missingMarkCopies.Remove(actor);
                 continue;
@@ -2389,10 +2396,98 @@ internal static partial class NativeUIProbe
             {
                 ProfileFormKit.SetText(mark, NativeUIProjection.CollectionMissingMarkText(missing));
                 ProfileFormKit.UpdateNow(mark);
+                if (missingHints.TryGetValue(actor, out Component hint) && hint != null && hint.gameObject.activeSelf)
+                {
+                    ProfileFormKit.SetText(hint, NativeUIProjection.CollectionMissingMarkHint(missing));
+                    ProfileFormKit.UpdateNow(hint);
+                }
             }
             missingMarkCopies[actor] = missing;
-            mark.gameObject.SetActive(true);
+            BindMissingMarkTile(actor);
+            // While the hint is up it stands in for the mark: the frame loop must not switch the mark back on over it.
+            bool hintShown = missingHints.TryGetValue(actor, out Component shownHint) && shownHint != null && shownHint.gameObject.activeSelf;
+            mark.gameObject.SetActive(!hintShown);
         }
+    }
+    // 改动53: the tile's own element already gets clicks and hover from the page, so the probe listens there instead of
+    // hooking a widget method; binding once per tile keeps the per-frame loop from stacking listeners on a recycled actor.
+    private static void BindMissingMarkTile(Actor actor)
+    {
+        if (actor == null || !missingHintTiles.Add(actor)) return;
+        var element = actor.GetComponent<PegUIElement>();
+        if (element == null) { missingHintTiles.Remove(actor); return; }
+        element.AddEventListener(UIEventType.ROLLOVER, _ => ShowMissingHint(actor));
+        element.AddEventListener(UIEventType.ROLLOUT, _ => HideMissingHint(actor));
+        element.AddEventListener(UIEventType.PRESS, _ => ShowMissingHint(actor));
+        element.AddEventListener(UIEventType.RELEASE, _ => ClickMissingMark(actor));
+    }
+    // The hint states the copies this tile's deck still misses, through the same "缺 N 份" number the mark carries. A
+    // tile with no gap shows nothing, so a satisfied card never promises a click.
+    private static void ShowMissingHint(Actor actor)
+    {
+        if (actor == null || Profile == null) return;
+        if (!missingMarkCopies.TryGetValue(actor, out int copies)) return;
+        string text = NativeUIProjection.CollectionMissingMarkHint(copies);
+        if (text == null) { HideMissingHint(actor); return; }
+        if (!missingMarks.TryGetValue(actor, out Component mark) || mark == null) return;
+        if (!missingHints.TryGetValue(actor, out Component hint) || hint == null)
+        {
+            hint = UnityEngine.Object.Instantiate(mark, mark.transform.parent, false);
+            hint.name = "SoloStoneMissingHint";
+            hint.transform.localPosition = mark.transform.localPosition;
+            hint.transform.localRotation = mark.transform.localRotation;
+            hint.transform.localScale = mark.transform.localScale;
+            missingHints[actor] = hint;
+        }
+        ProfileFormKit.SetText(hint, text);
+        ProfileFormKit.SetColor(hint, new Color(1f, 0.92f, 0.55f));
+        ProfileFormKit.UpdateNow(hint);
+        hint.gameObject.SetActive(true);
+        mark.gameObject.SetActive(false);
+    }
+    private static void HideMissingHint(Actor actor)
+    {
+        if (actor == null) return;
+        if (!missingHints.TryGetValue(actor, out Component hint) || hint == null || !hint.gameObject.activeSelf) return;
+        hint.gameObject.SetActive(false);
+        if (!missingMarkCopies.ContainsKey(actor)) return;
+        if (missingMarks.TryGetValue(actor, out Component mark) && mark != null) mark.gameObject.SetActive(true);
+    }
+    // 改动53: clicking a marked tile goes where the 改动50 entry goes. Whether the collection is the target and which
+    // card it opens at are the projection's decisions (PickerCollectionRouteFor / PickerCollectionRouteCard); the probe
+    // only arms the pending card the existing ShowEditorCard already knows how to jump to.
+    private static void ClickMissingMark(Actor actor)
+    {
+        HideMissingHint(actor);
+        try
+        {
+            if (actor == null || Profile == null) return;
+            if (!missingMarkCopies.TryGetValue(actor, out int copies) || copies <= 0) return;
+            long deckId = MissingMarkDeckId(CollectionManager.Get());
+            if (deckId == 0) return;
+            LocalCustomDeck draft = Profile.GetDraft(deckId);
+            if (draft == null) return;
+            var gate = NativeUIProjection.PickerDeckGateFor(Profile, true, draft);
+            if (NativeUIProjection.PickerCollectionRouteFor(gate) != NativeUIProjection.PickerCollectionRoute.CollectionManager) return;
+            IReadOnlyList<string> rows;
+            try { rows = Profile.MissingDeckCards(draft.Id); }
+            catch (ArgumentException) { return; }
+            catch (InvalidOperationException) { return; }
+            string card = NativeUIProjection.PickerCollectionRouteCard(gate, rows);
+            if (card == null) return;
+            missingMarkDeckId = deckId;
+            pickerEditorCard = card;
+            pickerEditorDeadline = 0;
+            log.LogInfo("NATIVE_COLLECTION_MARK click deck=" + deckId + " card=" + card);
+        }
+        catch (Exception error) { log.LogWarning("NATIVE_COLLECTION_MARK click failed: " + error.Message); }
+    }
+    // The deck whose copies the page counts: the deck being edited on the page, else the deck the missing-copy entry
+    // opened the page for.
+    private static long MissingMarkDeckId(CollectionManager manager)
+    {
+        long deckId = manager != null && manager.IsInEditMode() ? manager.GetEditedDeck()?.ID ?? 0 : 0;
+        return deckId != 0 ? deckId : missingMarkDeckId;
     }
     // The copies each page card still misses, straight from the open deck's own missing list read through the projection
     // the suite pins. A page that belongs to no deck has no demand, so its tiles carry no mark.
@@ -2400,8 +2495,7 @@ internal static partial class NativeUIProbe
     {
         try
         {
-            long deckId = manager != null && manager.IsInEditMode() ? manager.GetEditedDeck()?.ID ?? 0 : 0;
-            if (deckId == 0) deckId = missingMarkDeckId;
+            long deckId = MissingMarkDeckId(manager);
             if (deckId == 0 || Profile == null) return null;
             LocalCustomDeck draft = Profile.GetDraft(deckId);
             if (draft == null) return null;

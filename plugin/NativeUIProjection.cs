@@ -1052,6 +1052,10 @@ internal static class NativeUIProjection
     // The one tile text: how many copies the deck still misses, or nothing when the demand is satisfied.
     internal static string CollectionMissingMarkText(int missingCopies) =>
         missingCopies > 0 ? "缺 " + missingCopies + " 份" : null;
+    // 改动53: a marked tile states what its click does - acquire the copies it still misses. The hint restates the
+    // tile's own count, and a satisfied tile keeps no hint (and no click), so the promise never appears without the jump.
+    internal static string CollectionMissingMarkHint(int missingCopies) =>
+        missingCopies > 0 ? "还缺 " + missingCopies + " 份，点击补齐" : null;
     // The start refusal for an illegal deck, spelled the way the repository already refuses it (LocalShop.ValidateDeck
     // throws "Invalid local deck: <name>"). The missing-copy popup keeps its own text and card list.
     internal static string PickerIllegalDeckRefusal(string name) => "Invalid local deck: " + (name ?? "");
