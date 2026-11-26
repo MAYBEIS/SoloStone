@@ -54,6 +54,7 @@ if (args.Length == 0)
     WildAdversarialChecks.Run();
     WildStartPastOwnedChecks.Run();
     WildStartE2EChecks.Run();
+    MissingDeckCardListChecks.Run();
     StandardChannelGuardChecks.Run();
     TurnTimerOptionChecks.Run();
     FpsCounterOptionChecks.Run();
