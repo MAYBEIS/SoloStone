@@ -1324,8 +1324,102 @@ internal static class MissingDeckCardListChecks
         });
     }
 
+    // 改动63 fixture: a Wild mage deck that replaces five starter cards with unowned Standard copies, so the disabled
+    // Play entry misses more cards than its tooltip names.
+    private static string[] MissingFiveFixture(LocalProfile profile)
+    {
+        var cards = LocalDecks.Get("mage").CardIds.ToArray();
+        cards[0] = PastCard;
+        var unowned = LocalShop.StandardCollectionCards
+            .Where(card => card != null && card.Implemented && LocalCardCatalog.InActiveMeta(card)
+                && LocalDecks.IsAllowedInDeck(card, SabberStoneCore.Enums.CardClass.MAGE)
+                && !profile.OwnedCards.Any(owned => owned.Id == card.Id))
+            .Select(card => card.Id).Distinct(StringComparer.Ordinal).Take(5).ToArray();
+        Check(unowned.Length == 5, "the fixture must find five unowned Standard cards: " + unowned.Length);
+        for (int i = 0; i < unowned.Length; i++) cards[1 + i] = unowned[i];
+        profile.SaveDeck("Picker tooltip", "HERO_08", cards);
+        return unowned;
+    }
+
+    private static string CardName(string id) => SabberStoneCore.Model.Cards.FromId(id)?.Name ?? id;
+
+    // 改动63 A: the disabled Play entry says on hover which copies are missing: the whole tally, the first three card
+    // names in the same card-id order the refusal lists, and 等 only when more cards are missing.
+    internal static void PickerPlayTooltip_MissingCardsNamesThreeAndTheTotal()
+    {
+        WithProfile("tooltip-five", profile =>
+        {
+            MissingFiveFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            var rows = profile.MissingDeckCards(draft.Id);
+            var gate = NativeUIProjection.PickerDeckGateFor(profile, true, draft);
+            Check(gate == NativeUIProjection.PickerDeckGate.MissingCards, "the fixture must be a missing-copy deck: " + gate);
+            Check(rows.Count == 5, "the fixture must miss five cards: " + string.Join(" | ", rows));
+            var sorted = rows.Select(row => row.Split(' ')[0]).OrderBy(id => id, StringComparer.Ordinal).ToArray();
+            string tooltip = NativeUIProjection.PickerPlayTooltip(profile, draft);
+            Check(tooltip == "缺 5 张：" + string.Join("、", sorted.Take(3).Select(CardName)) + " 等",
+                "the tooltip must name the tally, the first three cards and 等: " + (tooltip ?? "null"));
+        });
+        WithProfile("tooltip-three", profile =>
+        {
+            MissingThreeFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            var rows = profile.MissingDeckCards(draft.Id);
+            var gate = NativeUIProjection.PickerDeckGateFor(profile, true, draft);
+            Check(gate == NativeUIProjection.PickerDeckGate.MissingCards, "the fixture must be a missing-copy deck: " + gate);
+            var sorted = rows.Select(row => row.Split(' ')[0]).OrderBy(id => id, StringComparer.Ordinal).ToArray();
+            string tooltip = NativeUIProjection.PickerPlayTooltip(profile, draft);
+            Check(tooltip == "缺 3 张：" + string.Join("、", sorted.Select(CardName)),
+                "exactly three missing cards must name all three and keep no 等: " + (tooltip ?? "null"));
+        });
+    }
+
+    // 改动63 B: a startable deck has nothing to explain, so the entry keeps no tooltip text at all.
+    internal static void PickerPlayTooltip_CompleteDeckKeepsNoTooltip()
+    {
+        WithProfile("tooltip-complete", profile =>
+        {
+            profile.SaveDeck("Picker tooltip complete", "HERO_08", LocalDecks.Get("mage").CardIds);
+            LocalCustomDeck draft = profile.CustomDeck;
+            var rows = profile.MissingDeckCards(draft.Id);
+            var gate = NativeUIProjection.PickerDeckGateFor(profile, true, draft);
+            Check(rows.Count == 0, "the starter deck must miss no card: " + string.Join(" | ", rows));
+            Check(gate == NativeUIProjection.PickerDeckGate.Start, "a complete deck must be startable: " + gate);
+            Check(NativeUIProjection.PickerPlayTooltip(profile, draft) == null,
+                "a startable deck must keep no tooltip: " + (NativeUIProjection.PickerPlayTooltip(profile, draft) ?? "null"));
+            Check(NativeUIProjection.PickerPlayTooltip(profile, null) == null, "a deck outside the saved list must keep no tooltip");
+        });
+    }
+
+    // 改动63 C: the Unity entry takes the tooltip from the projection on the missing-copy branch, never from a second
+    // sentence of its own; the samples below prove the guard flags hardcoded Chinese.
+    internal static void PickerPlayTooltip_NativeEntryReadsTheProjection()
+    {
+        Check(ProbeHardcodesCjk("tooltip = \"缺 3 张：A、B、C 等\";"), "the guard must flag a hardcoded tooltip");
+        Check(!ProbeHardcodesCjk("tooltip = NativeUIProjection.PickerPlayTooltip(Profile, draft);"),
+            "the guard must accept the projection call");
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the tooltip guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin/NativeUIProbe.cs"));
+        string project = ProbeBody(source, "private static void ProjectPickerPlay(DeckPickerTrayDisplay tray, CollectionDeck native)",
+            "// The Play button's own caption");
+        Check(project.Contains("PickerPlayTooltip", StringComparison.Ordinal),
+            "the Play entry must take its tooltip from the projection");
+        Check(project.Contains("ApplyPickerPlayTooltip", StringComparison.Ordinal),
+            "the Play entry must set the tooltip on the button");
+        Check(project.Contains("NativeUIProjection.PickerPlayTooltip(Profile, draft)", StringComparison.Ordinal),
+            "the Play entry must take the projection's text for the selected draft");
+        string binding = ProbeBody(source, "private static void ApplyPickerPlayTooltip(",
+            "// The ledger key a match on this native deck settles under");
+        Check(binding.Contains("ShowBoxTooltip", StringComparison.Ordinal), "the tooltip must use the native TooltipZone");
+        Check(binding.Contains("HideTooltip", StringComparison.Ordinal), "the tooltip must hide when the entry leaves");
+    }
+
     internal static void Run()
     {
+        PickerPlayTooltip_MissingCardsNamesThreeAndTheTotal();
+        PickerPlayTooltip_CompleteDeckKeepsNoTooltip();
+        PickerPlayTooltip_NativeEntryReadsTheProjection();
         MissingDeckCardRefusal_NoMissingCardsKeepsMessage();
         MissingDeckCardList_OneRowPerCardWithTotal();
         MissingDeckCardList_SortsByCardId();

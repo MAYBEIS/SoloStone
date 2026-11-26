@@ -1176,12 +1176,43 @@ internal static class NativeUIProjection
     // popup and the entry can never name different cards.
     internal static string PickerMissingCopiesRefusal(IEnumerable<string> missing)
     {
-        var rows = missing?.Where(row => !string.IsNullOrWhiteSpace(row))
-            .OrderBy(RowCardId, StringComparer.Ordinal).ToArray() ?? Array.Empty<string>();
-        if (rows.Length == 0) return "缺 0 张";
-        int copies = rows.Sum(row => MissingCopies(RowCount(row)));
-        return "缺 " + copies + " 张：" + RowCardId(rows[0]);
+        string[] rows = SortedMissingRows(missing);
+        string prefix = PickerMissingCopiesPrefix(rows);
+        return prefix == null ? "缺 0 张" : prefix + RowCardId(rows[0]);
     }
+    // 改动63: the greyed Play entry explains on hover what it misses. It reads the refusal's own rows and tally
+    // (SortedMissingRows / PickerMissingCopiesPrefix), so the entry, the start refusal and the hover text can never
+    // state two different gaps. The text names the first three cards of that same card-id order and adds 等 only when
+    // more cards are missing; a deck that misses nothing has nothing to explain and keeps no text at all.
+    internal const string PickerPlayTooltipHeadline = "缺卡";
+    internal const int PickerPlayTooltipNames = 3;
+    internal static string PickerPlayTooltip(IEnumerable<string> missing)
+    {
+        string[] rows = SortedMissingRows(missing);
+        string prefix = PickerMissingCopiesPrefix(rows);
+        if (prefix == null) return null;
+        var names = rows.Take(PickerPlayTooltipNames).Select(row => PickerCardName(RowCardId(row)));
+        return prefix + string.Join("、", names) + (rows.Length > PickerPlayTooltipNames ? " 等" : "");
+    }
+    // The selected saved draft's own text, read only when the deck really misses copies, so a startable deck costs no
+    // lookup; a deck that cannot be measured (no saved draft, or a legacy slot outside the saved list) has no text.
+    internal static string PickerPlayTooltip(LocalProfile profile, LocalCustomDeck draft)
+    {
+        if (profile == null || draft == null || PickerMissingCards(profile, draft) <= 0) return null;
+        try { return PickerPlayTooltip(profile.MissingDeckCards(draft.Id)); }
+        catch (ArgumentException) { return null; }
+        catch (InvalidOperationException) { return null; }
+    }
+    // The rows both the refusal and the tooltip read: a blank row names no card, and the order is the card-id ordinal.
+    private static string[] SortedMissingRows(IEnumerable<string> missing) =>
+        missing?.Where(row => !string.IsNullOrWhiteSpace(row))
+            .OrderBy(RowCardId, StringComparer.Ordinal).ToArray() ?? Array.Empty<string>();
+    // The tally both the refusal and the tooltip print ("缺 N 张："); null when the deck misses nothing.
+    private static string PickerMissingCopiesPrefix(IReadOnlyList<string> rows) =>
+        rows.Count == 0 ? null : "缺 " + rows.Sum(row => MissingCopies(RowCount(row))) + " 张：";
+    // A row's card id read as the card's own name, so the hover text says what the collection shows.
+    private static string PickerCardName(string cardId) =>
+        string.IsNullOrEmpty(cardId) ? cardId : SabberStoneCore.Model.Cards.FromId(cardId)?.Name ?? cardId;
     // 改动56: a card the current format does not admit can never be acquired, so its refusal must read as the format's
     // own refusal and never as a missing copy. The Standard format admits the Standard sets; the Wild format admits
     // those and the manifest's Past cards through the parallel Wild channel, so a Wild deck is never refused for its

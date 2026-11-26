@@ -1520,6 +1520,9 @@ internal static partial class NativeUIProbe
         LocalCustomDeck draft = native == null ? null : Profile.GetDraft(native.ID);
         int missing = NativeUIProjection.PickerMissingCards(Profile, draft);
         var gate = NativeUIProjection.PickerDeckGateFor(Profile, native != null, draft);
+        // 改动63: the greyed entry says on hover which copies it misses. The text is the projection's own tally, so the
+        // hover text and the start refusal cannot disagree; a starterable deck clears it again.
+        ApplyPickerPlayTooltip(play, NativeUIProjection.PickerPlayTooltip(Profile, draft));
         string wanted = NativeUIProjection.PickerPlayLabel(pickerPlayBase, gate, missing);
         if (ProfileFormKit.TextOf(text) != wanted) ProfileFormKit.SetText(text, wanted);
         // 改动46: with no selected deck the missing count is unknown, not zero. Never touch the native enabled state
@@ -1553,6 +1556,79 @@ internal static partial class NativeUIProbe
         }
         return null;
     }
+
+    // 改动63: the greyed Play entry explains its missing copies on hover. The wording comes from the projection, so this
+    // file keeps no tooltip text of its own; each Play button is bound once, and a deck that misses nothing clears the
+    // stored text and hides an open tooltip. A scene without a tooltip prefab only costs the hover text, not the click.
+    private static PlayButton pickerPlayTooltipBound;
+    private static TooltipZone pickerPlayTooltipZone;
+    private static string pickerPlayTooltip;
+    private static void ApplyPickerPlayTooltip(PlayButton play, string tooltip)
+    {
+        pickerPlayTooltip = tooltip;
+        if (!ReferenceEquals(play, pickerPlayTooltipBound))
+        {
+            pickerPlayTooltipBound = play;
+            pickerPlayTooltipZone = null;
+            if (play != null)
+            {
+                try
+                {
+                    play.SetEnabled(UIEventType.ROLLOVER, true);
+                    play.SetEnabled(UIEventType.ROLLOUT, true);
+                    play.AddEventListener(UIEventType.ROLLOVER, _ => ShowPickerPlayTooltip());
+                    play.AddEventListener(UIEventType.ROLLOUT, _ => HidePickerPlayTooltip());
+                }
+                catch (Exception error) { log.LogWarning("NATIVE_PICKER_PLAY tooltip bind failed: " + error.Message); }
+            }
+        }
+        if (string.IsNullOrEmpty(tooltip)) HidePickerPlayTooltip();
+    }
+    private static void ShowPickerPlayTooltip()
+    {
+        if (string.IsNullOrEmpty(pickerPlayTooltip)) return;
+        try
+        {
+            var zone = PickerPlayTooltipZone();
+            if (zone != null) zone.ShowBoxTooltip(NativeUIProjection.PickerPlayTooltipHeadline, pickerPlayTooltip);
+        }
+        catch (Exception error) { log.LogWarning("NATIVE_PICKER_PLAY tooltip show failed: " + error.Message); }
+    }
+    private static void HidePickerPlayTooltip()
+    {
+        try { pickerPlayTooltipZone?.HideTooltip(); }
+        catch (Exception error) { log.LogWarning("NATIVE_PICKER_PLAY tooltip hide failed: " + error.Message); }
+    }
+    // The Play button carries no tooltip zone of its own, so one is added from a prefab the scene already owns (the same
+    // template the profile selector reuses for its rows); the zone targets the button and shows below it.
+    private static TooltipZone PickerPlayTooltipZone()
+    {
+        if (pickerPlayTooltipZone != null) return pickerPlayTooltipZone;
+        var play = pickerPlayTooltipBound;
+        if (play == null) return null;
+        var zone = play.GetComponent<TooltipZone>();
+        if (zone == null || zone.tooltipPrefab == null)
+        {
+            var template = Box.Get()?.GetComponentsInChildren<TooltipZone>(true).FirstOrDefault(value => value.tooltipPrefab != null)
+                ?? UnityEngine.Object.FindObjectsByType<TooltipZone>(UnityEngine.FindObjectsSortMode.None)
+                    .FirstOrDefault(value => value.tooltipPrefab != null);
+            if (template == null)
+            {
+                log.LogWarning("NATIVE_PICKER_PLAY tooltip unavailable: no tooltip prefab in the scene");
+                return null;
+            }
+            if (zone == null) zone = play.gameObject.AddComponent<TooltipZone>();
+            zone.tooltipPrefab = template.tooltipPrefab;
+            zone.m_tooltipDirection = template.m_tooltipDirection;
+            zone.m_tooltipDirectionMobile = template.m_tooltipDirectionMobile;
+        }
+        zone.targetObject = play.gameObject;
+        zone.tooltipDisplayLocation = play.transform;
+        zone.touchTooltipLocation = play.transform;
+        pickerPlayTooltipZone = zone;
+        return zone;
+    }
+
     // The ledger key a match on this native deck settles under (what StartPicked passes to LocalLadder.StartSelected); null when unmapped.
     internal static string DeckKeyOf(CollectionDeck native)
     {
