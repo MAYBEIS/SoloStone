@@ -908,7 +908,8 @@ internal static class NativeUIProjection
     private static string ErrorDetail(string detail) =>
         string.IsNullOrWhiteSpace(detail) ? "unknown error" : detail.Trim().TrimEnd('.');
     // A refused deck start keeps its sentence and then names the copies the collection misses, one card per line,
-    // so the player knows what to craft and a longer list stays readable in the popup.
+    // so the player knows what to craft and a longer list stays readable in the popup; a multi-line popup ends with
+    // the total number of missing copies.
     internal static string MissingCardRefusal(string message, IEnumerable<string> missing)
     {
         var rows = missing?.Where(row => !string.IsNullOrEmpty(row)).ToArray() ?? Array.Empty<string>();
@@ -926,8 +927,13 @@ internal static class NativeUIProjection
         var aligned = parts.Select(part => part.Count.Length == 0
             ? part.Id.PadRight(width)
             : part.Id.PadRight(width - part.Count.Length) + part.Count);
-        return message + " Missing: " + string.Join("\n", aligned) + ".";
+        // The list rows carry no sentence period; the popup ends with the tally of every missing copy instead.
+        return message + " Missing: " + string.Join("\n", aligned) + "\n"
+            + parts.Sum(part => MissingCopies(part.Count)) + " cards missing.";
     }
+    // A row's count is written "×N"; a row without such a suffix still counts as one missing copy.
+    private static int MissingCopies(string count) =>
+        count.Length > 1 && count[0] == '×' && int.TryParse(count.Substring(1), out int copies) ? copies : 1;
     // The copies an owned map still misses, one "cardId ×N" line per card ID (start-time totals, not per version).
     internal static List<string> MissingOwnedCards(IEnumerable<string> ids, IReadOnlyDictionary<string, int> owned)
     {
