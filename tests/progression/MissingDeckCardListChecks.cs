@@ -29,9 +29,37 @@ internal static class MissingDeckCardListChecks
             "rows must be sorted by card id (ordinal): " + string.Join(", ", ids));
     }
 
+    // The popup reads one missing card per line: the header keeps the first row, each further card gets its own line.
+    internal static void MissingDeckCardRefusal_OneCardPerLine()
+    {
+        var rows = Missing(Deck(Copy("EX1_287"), Copy("CS2_029"), Copy("AT_004")));
+        Check(rows.Count == 3, "the fixture must miss three cards: " + string.Join(" | ", rows));
+        const string header = "Acquire missing cards and complete this deck before playing.";
+        string text = NativeUIProjection.MissingCardRefusal(header, rows);
+        Check(text.Count(c => c == '\n') == 2, "three missing cards must use two line breaks: " + text.Replace("\n", "\\n"));
+        var lines = text.Split('\n');
+        Check(lines.Length == 3, "three missing cards must span three lines: " + text.Replace("\n", "\\n"));
+        Check(lines[0] == header + " Missing: AT_004 ×1", "the header shares the first line with the first card: " + lines[0]);
+        Check(lines[1] == "CS2_029 ×1", "each further card takes its own line: " + lines[1]);
+        Check(lines[2] == "EX1_287 ×1.", "each further card takes its own line and the sentence keeps its period: " + lines[2]);
+    }
+
+    // A deck that misses one card must keep the exact single-line text it had before the popup wrapped.
+    internal static void MissingDeckCardRefusal_SingleCardStaysOnOneLine()
+    {
+        var rows = Missing(Deck(Copy("EX1_287"), Copy("EX1_287", 1)));
+        Check(rows.Count == 1, "the fixture must miss one card: " + string.Join(" | ", rows));
+        const string header = "Acquire missing cards and complete this deck before playing.";
+        string text = NativeUIProjection.MissingCardRefusal(header, rows);
+        Check(!text.Contains('\n'), "a single missing card must stay on one line: " + text);
+        Check(text == header + " Missing: EX1_287 ×2.", "the single-line text must not change: " + text);
+    }
+
     internal static void Run()
     {
         MissingDeckCardList_OneRowPerCardWithTotal();
         MissingDeckCardList_SortsByCardId();
+        MissingDeckCardRefusal_OneCardPerLine();
+        MissingDeckCardRefusal_SingleCardStaysOnOneLine();
     }
 }
