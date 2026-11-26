@@ -213,6 +213,98 @@ internal static class MissingDeckCardListChecks
             "StartPicked must refuse through the picker's one start decision");
     }
 
+    // 改动50 fixture: a Wild mage deck that replaces three starter cards with unowned Standard copies, so the deck
+    // misses exactly three cards through the one Wild-aware missing list the entry and the refusal share.
+    private static string[] MissingThreeFixture(LocalProfile profile)
+    {
+        var cards = LocalDecks.Get("mage").CardIds.ToArray();
+        cards[0] = PastCard;
+        var unowned = LocalShop.StandardCollectionCards
+            .Where(card => card != null && card.Implemented && LocalCardCatalog.InActiveMeta(card)
+                && LocalDecks.IsAllowedInDeck(card, SabberStoneCore.Enums.CardClass.MAGE)
+                && !profile.OwnedCards.Any(owned => owned.Id == card.Id))
+            .Select(card => card.Id).Distinct(StringComparer.Ordinal).Take(3).ToArray();
+        Check(unowned.Length == 3, "the fixture must find three unowned Standard cards: " + unowned.Length);
+        for (int i = 0; i < unowned.Length; i++) cards[1 + i] = unowned[i];
+        profile.SaveDeck("Picker collection route", "HERO_08", cards);
+        return unowned;
+    }
+
+    // 改动50 A: a deck that misses three copies keeps the native label and names the missing count on the entry.
+    // The count is the one MissingDeckCards/PickerMissingCards figure, not a second tally of the deck.
+    internal static void PickerPlayLabel_MissingThreeNamesTheCount()
+    {
+        WithProfile("label-three", profile =>
+        {
+            var unowned = MissingThreeFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            var rows = profile.MissingDeckCards(draft.Id);
+            var gate = NativeUIProjection.PickerDeckGateFor(profile, true, draft);
+            int missing = NativeUIProjection.PickerMissingCards(profile, draft);
+            Check(gate == NativeUIProjection.PickerDeckGate.MissingCards,
+                "a deck missing three copies must be MissingCards: " + gate);
+            Check(missing == 3 && rows.Count == 3,
+                "the one missing count must be three; rows: " + string.Join(" | ", rows));
+            Check(unowned.All(id => rows.Any(row => row.StartsWith(id + " ", StringComparison.Ordinal))),
+                "the count must come from the same missing list: " + string.Join(" | ", rows));
+            string label = NativeUIProjection.PickerPlayLabel("Play", gate, missing);
+            Check(label.Contains("缺 3 张", StringComparison.Ordinal),
+                "the entry must say how many copies are missing: " + label);
+            Check(label == "Play（缺 3 张）", "the entry keeps the native label and one suffix: " + label);
+            Check(!NativeUIProjection.PickerPlayEnabled(gate), "a deck missing copies must not start the match");
+        });
+    }
+
+    // 改动50 B: the missing-copy entry is one pure route decision - it goes to the collection scene and lands on the
+    // first missing card (the same first card the refusal lists), with no second page and no second count.
+    internal static void PickerCollectionRoute_MissingCardsOpensAtTheFirstMissingCard()
+    {
+        WithProfile("route-missing", profile =>
+        {
+            MissingThreeFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            var rows = profile.MissingDeckCards(draft.Id);
+            var gate = NativeUIProjection.PickerDeckGateFor(profile, true, draft);
+            Check(gate == NativeUIProjection.PickerDeckGate.MissingCards,
+                "the fixture must be a missing-copy deck: " + gate);
+            Check(NativeUIProjection.PickerCollectionRouteFor(gate) == NativeUIProjection.PickerCollectionRoute.CollectionManager,
+                "a deck missing copies must offer the collection route");
+            string card = NativeUIProjection.PickerCollectionRouteCard(gate, rows);
+            Check(card != null, "the collection route must name the card to locate");
+            Check(card == NativeUIProjection.PickerPlayFirstMissingCard(rows),
+                "the entry must open at the first missing card: " + card);
+            Check(rows.Any(row => row.StartsWith(card + " ", StringComparison.Ordinal)),
+                "the routed card must be a real missing row: " + card + " rows=" + string.Join(" | ", rows));
+            Check(card == rows.Select(row => row.Split(' ')[0]).OrderBy(id => id, StringComparer.Ordinal).First(),
+                "the first missing card is the lowest card id: " + card);
+        });
+    }
+
+    // 改动50 C: completing the same saved deck removes the entry and gives the start back.
+    internal static void PickerCollectionRoute_CompletedDeckHasNoEntry()
+    {
+        WithProfile("route-complete", profile =>
+        {
+            MissingThreeFixture(profile);
+            long id = profile.CustomDeck.Id;
+            var cards = LocalDecks.Get("mage").CardIds.ToArray();
+            cards[0] = PastCard;
+            profile.SaveDeck("Picker collection route", "HERO_08", cards);
+            LocalCustomDeck draft = profile.CustomDeck;
+            Check(draft.Id == id, "the fixture must complete the same saved deck: " + draft.Id);
+            var rows = profile.MissingDeckCards(draft.Id);
+            var gate = NativeUIProjection.PickerDeckGateFor(profile, true, draft);
+            Check(rows.Count == 0, "the completed deck must miss no card: " + string.Join(" | ", rows));
+            Check(gate == NativeUIProjection.PickerDeckGate.Start, "the completed deck must be startable: " + gate);
+            Check(NativeUIProjection.PickerCollectionRouteFor(gate) == NativeUIProjection.PickerCollectionRoute.None,
+                "a startable deck must not offer the collection entry");
+            Check(NativeUIProjection.PickerCollectionRouteCard(gate, rows) == null,
+                "a startable deck must not name a card to locate");
+            Check(NativeUIProjection.PickerPlayEnabled(gate), "the completed deck must give the start back");
+            Check(NativeUIProjection.PickerPlayLabel("Play", gate, 0) == "Play",
+                "a startable deck keeps the native label");
+        });
+    }
     internal static void Run()
     {
         MissingDeckCardRefusal_NoMissingCardsKeepsMessage();
@@ -226,5 +318,8 @@ internal static class MissingDeckCardListChecks
         PickerStart_WildDeckWithUnownedCardRefusesStart();
         PickerStart_CompletedDeckEnablesPlay();
         PickerStart_StartPickedTakesItsRefusalFromTheOneGate();
+        PickerPlayLabel_MissingThreeNamesTheCount();
+        PickerCollectionRoute_MissingCardsOpensAtTheFirstMissingCard();
+        PickerCollectionRoute_CompletedDeckHasNoEntry();
     }
 }
