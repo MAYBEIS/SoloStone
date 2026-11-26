@@ -84,6 +84,20 @@ internal static class MissingDeckCardListChecks
         Check(lines[3] == "16 cards missing.", "the last line must tally the missing copies 3+1+12: " + lines[3]);
     }
 
+    // The popup reads one row per missing card, top to bottom; whichever source filled the rows, they read in card id order.
+    internal static void MissingCardRefusal_RowsReadInCardIdOrder()
+    {
+        const string header = "Acquire missing cards and complete this deck before playing.";
+        var rows = new List<string> { "EX1_287 ×2", "AT_004 ×1", "CS2_029 ×5" };
+        string text = NativeUIProjection.MissingCardRefusal(header, rows);
+        var lines = text.Split('\n');
+        Check(lines.Length == 4, "three missing cards plus the summary must span four lines: " + text.Replace("\n", "\\n"));
+        Check(lines[0] == header + " Missing: AT_004  ×1", "rows must read in card id order: " + lines[0]);
+        Check(lines[1] == "CS2_029 ×5", "rows must read in card id order: " + lines[1]);
+        Check(lines[2] == "EX1_287 ×2", "rows must read in card id order: " + lines[2]);
+        Check(lines[3] == "8 cards missing.", "the tally follows the sorted rows (1+5+2): " + lines[3]);
+    }
+
     internal static void Run()
     {
         MissingDeckCardList_OneRowPerCardWithTotal();
@@ -92,5 +106,6 @@ internal static class MissingDeckCardListChecks
         MissingDeckCardRefusal_SingleCardStaysOnOneLine();
         MissingDeckCardRefusal_CountsShareOneRightEdge();
         MissingDeckCardRefusal_EndsWithMissingTotal();
+        MissingCardRefusal_RowsReadInCardIdOrder();
     }
 }
