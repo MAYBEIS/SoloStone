@@ -634,6 +634,166 @@ internal static class MissingDeckCardListChecks
             "a marked tile must take keyboard focus on roll-over");
     }
 
+    // 改动54 验收 A：补齐瞬间焦点/动作/提示一起掉。投影数域用边界值实跑，探针逐帧分支用源码守卫钉住。
+    private static bool ProbeBranchClearsFocus(string branch) =>
+        branch.Contains("missingKeyActions.Remove(actor)", StringComparison.Ordinal)
+        && branch.Contains("missingFocusedTile = null", StringComparison.Ordinal);
+
+    internal static void CollectionMissingKey_CompletedTileDropsFocusAndAction()
+    {
+        foreach (int count in new[] { -2, -1, 0 })
+        {
+            Check(!NativeUIProjection.CollectionMissingKeyFocusable(count), "a satisfied tile must not take focus: " + count);
+            Check(NativeUIProjection.CollectionMissingKeyActionFor(count) == null, "a satisfied tile must name no Enter action: " + count);
+            Check(NativeUIProjection.CollectionMissingMarkHint(count) == null, "a satisfied tile must show no hint: " + count);
+        }
+        foreach (int count in new[] { 1, 2, 7 })
+        {
+            Check(NativeUIProjection.CollectionMissingKeyFocusable(count), "a gap tile must take focus: " + count);
+            Check(NativeUIProjection.CollectionMissingKeyActionFor(count) == NativeUIProjection.CollectionMissingKeyAction,
+                "a gap tile must name the shared Enter action: " + count);
+            Check(NativeUIProjection.CollectionMissingMarkHint(count) != null, "a gap tile must show the hint: " + count);
+        }
+        var satisfied = NativeUIProjection.CollectionMissingEntries(new[] { UnownedCard },
+            MissingWithOwned(UnownedCard, 2, 2), false).Single();
+        Check(!satisfied.Focusable && satisfied.KeyboardAction == null,
+            "a completed entry must drop both focus and action");
+
+        Check(ProbeBranchClearsFocus("missingKeyActions.Remove(actor); missingFocusedTile = null;"),
+            "the focus guard must accept a branch that clears both");
+        Check(!ProbeBranchClearsFocus("missingMarkCopies.Remove(actor);"),
+            "the focus guard must reject a branch that keeps the key action");
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the completion guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin/NativeUIProbe.cs"));
+        string marking = ProbeBody(source, "internal static void MarkMissingCollectionCards()", "private static void BindMissingMarkTile");
+        int satisfiedAt = marking.IndexOf("if (missing <= 0)", StringComparison.Ordinal);
+        Check(satisfiedAt >= 0, "the per-frame loop must handle a tile whose copies reached zero");
+        int continueAt = marking.IndexOf("continue;", satisfiedAt, StringComparison.Ordinal);
+        Check(continueAt > satisfiedAt, "the satisfied branch must end before the mark body");
+        string branch = marking.Substring(satisfiedAt, continueAt - satisfiedAt);
+        Check(ProbeBranchClearsFocus(branch), "completion must drop the key action and the focused tile in the same frame");
+        Check(branch.Contains("HideMissingHint(actor)", StringComparison.Ordinal), "completion must hide the hint at once");
+        Check(marking.Substring(0, satisfiedAt).Contains("missingKeyActions.Remove(dead)", StringComparison.Ordinal),
+            "a destroyed tile must leave the keyboard map");
+    }
+
+    // 改动54 验收 B：主键盘与小键盘必须走同一个激活口，守卫自带正反样本，删掉 KeypadEnter 就能被抓到。
+    private static bool ProbeKeypadEnterGate(string body) =>
+        body.Contains("UnityEngine.KeyCode.Return", StringComparison.Ordinal)
+        && body.Contains("UnityEngine.KeyCode.KeypadEnter", StringComparison.Ordinal)
+        && body.Contains("GetKeyDown", StringComparison.Ordinal)
+        && body.Contains("missingKeyActions.Count > 0", StringComparison.Ordinal)
+        && body.Contains("ActivateMissingMarkKeyboard();", StringComparison.Ordinal);
+
+    internal static void CollectionMissingKey_KeypadEnterTakesTheSameActivation()
+    {
+        Check(NativeUIProjection.CollectionMissingKeyAction == "collection-missing-copies",
+            "the shared action key must stay stable: " + NativeUIProjection.CollectionMissingKeyAction);
+        Check(ProbeKeypadEnterGate("if (missingKeyActions.Count > 0 && (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Return) || UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.KeypadEnter))) ActivateMissingMarkKeyboard();"),
+            "the gate guard must accept both Enter keys");
+        Check(!ProbeKeypadEnterGate("if (missingKeyActions.Count > 0 && UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Return)) ActivateMissingMarkKeyboard();"),
+            "the gate guard must reject a Return-only implementation");
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the Enter guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin/NativeUIProbe.cs"));
+        string marking = ProbeBody(source, "internal static void MarkMissingCollectionCards()", "private static void BindMissingMarkTile");
+        Check(ProbeKeypadEnterGate(marking), "Return and KeypadEnter must run the same activation through one gate");
+    }
+
+    // 改动54 验收 C：连续回车只能重复 arm 同一张首缺卡，不能自选卡、另开路由或叠加点击。
+    private static int ProbeCount(string body, string needle)
+    {
+        int count = 0, from = 0;
+        while ((from = body.IndexOf(needle, from, StringComparison.Ordinal)) >= 0) { count++; from += needle.Length; }
+        return count;
+    }
+
+    internal static void CollectionMissingKey_RepeatedEnterCannotArmAnotherCard()
+    {
+        var rows = MissingWithOwned(UnownedCard, 2, 0);
+        var gate = NativeUIProjection.PickerDeckGateFor(true, 2, false);
+        Check(gate == NativeUIProjection.PickerDeckGate.MissingCards, "premise: the deck still misses copies: " + gate);
+        string first = NativeUIProjection.PickerCollectionRouteCard(gate, rows);
+        Check(first != null, "premise: the route names a first missing card");
+        for (int press = 0; press < 3; press++)
+            Check(NativeUIProjection.PickerCollectionRouteCard(gate, rows) == first,
+                "repeated Enter must re-arm the same first card, never a different one");
+        Check(ProbeCount("ClickMissingMark(actor); ClickMissingMark(actor);", "ClickMissingMark(actor);") == 2
+            && ProbeCount("ClickMissingMark(actor);", "ClickMissingMark(actor);") == 1,
+            "the call-count guard must detect a duplicated click");
+
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the repeat guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin/NativeUIProbe.cs"));
+        string keyboard = ProbeBody(source, "private static void ActivateMissingMarkKeyboard()", "#if !SOLOSTONE_RELEASE");
+        Check(ProbeCount(keyboard, "ClickMissingMark(actor);") == 1,
+            "one Enter must run exactly one click, so a held key cannot stack jumps");
+        Check(!keyboard.Contains("pickerEditorCard", StringComparison.Ordinal)
+            && !keyboard.Contains("pickerEditorDeadline", StringComparison.Ordinal),
+            "the keyboard handler must not arm the editor card itself");
+        Check(!keyboard.Contains("OrderBy", StringComparison.Ordinal)
+            && !keyboard.Contains("PickerPlayFirstMissingCard", StringComparison.Ordinal)
+            && !keyboard.Contains("MissingDeckCards", StringComparison.Ordinal)
+            && !keyboard.Contains("foreach", StringComparison.Ordinal)
+            && !keyboard.Contains("while", StringComparison.Ordinal),
+            "the keyboard handler must not pick its own card or loop over the deck");
+        string click = ProbeBody(source, "private static void ClickMissingMark(Actor actor)", "#if !SOLOSTONE_RELEASE");
+        Check(click.Contains("copies <= 0", StringComparison.Ordinal),
+            "a stale Enter after completion must not jump");
+        Check(ProbeCount(click, "pickerEditorCard = card;") == 1,
+            "the click arms one pending card even when Enter repeats");
+    }
+
+    // 改动54 验收 D：提示显示期间回车仍然路由、并先清提示；悬停焦点用同一克隆标签做可见焦点提示，移出即消失。
+    private static string ProbeLine(string body, string marker)
+    {
+        int start = body.IndexOf(marker, StringComparison.Ordinal);
+        Check(start >= 0, marker + " must exist on a bound tile");
+        int end = body.IndexOf("\n", start, StringComparison.Ordinal);
+        return end < 0 ? body.Substring(start) : body.Substring(start, end - start);
+    }
+
+    internal static void CollectionMissingKey_EnterWithHintShownClearsHintAndRoutes()
+    {
+        foreach (int copies in new[] { -1, 0, 1, 2, 9 })
+            Check((NativeUIProjection.CollectionMissingMarkHint(copies) != null)
+                    == NativeUIProjection.CollectionMissingKeyFocusable(copies),
+                "the hint and the keyboard focus must share one count domain: " + copies);
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the hint/focus guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin/NativeUIProbe.cs"));
+        string binding = ProbeBody(source, "private static void BindMissingMarkTile(Actor actor)", "private static void ShowMissingHint(Actor actor)");
+        string rollover = ProbeLine(binding, "UIEventType.ROLLOVER");
+        Check(rollover.Contains("FocusMissingMark(actor)", StringComparison.Ordinal)
+            && rollover.Contains("ShowMissingHint(actor)", StringComparison.Ordinal),
+            "hover must focus the tile and show the hint as the visible focus indicator");
+        string rollout = ProbeLine(binding, "UIEventType.ROLLOUT");
+        Check(rollout.Contains("BlurMissingMark(actor)", StringComparison.Ordinal)
+            && rollout.Contains("HideMissingHint(actor)", StringComparison.Ordinal),
+            "moving out must blur the tile and hide the hint");
+        string blur = ProbeBody(source, "private static void BlurMissingMark(Actor actor)", "// 改动54: Enter runs");
+        Check(blur.Contains("missingFocusedTile = null", StringComparison.Ordinal),
+            "moving out must release keyboard focus, not leave a stale tile armed");
+        string focus = ProbeBody(source, "private static void FocusMissingMark(Actor actor)", "private static void BlurMissingMark(Actor actor)");
+        Check(focus.Contains("missingKeyActions.ContainsKey(actor)", StringComparison.Ordinal)
+            && focus.Contains("missingFocusedTile = actor", StringComparison.Ordinal)
+            && focus.Contains("ShowMissingHint(actor)", StringComparison.Ordinal),
+            "only a marked tile takes focus, and focus shows through the cloned label");
+        string hint = ProbeBody(source, "private static void ShowMissingHint(Actor actor)", "private static void HideMissingHint(Actor actor)");
+        Check(hint.Contains("SetColor(hint, new Color(1f, 0.92f, 0.55f))", StringComparison.Ordinal)
+            && hint.Contains("SetActive(true)", StringComparison.Ordinal),
+            "the focus hint must be visibly coloured on the cloned label");
+        string keyboard = ProbeBody(source, "private static void ActivateMissingMarkKeyboard()", "#if !SOLOSTONE_RELEASE");
+        Check(!keyboard.Contains("missingHints", StringComparison.Ordinal)
+            && !keyboard.Contains("activeSelf", StringComparison.Ordinal),
+            "a shown hint must not gate Enter");
+        string click = ProbeBody(source, "private static void ClickMissingMark(Actor actor)", "#if !SOLOSTONE_RELEASE");
+        int hideAt = click.IndexOf("HideMissingHint(actor)", StringComparison.Ordinal);
+        int routeAt = click.IndexOf("PickerCollectionRouteFor", StringComparison.Ordinal);
+        Check(hideAt >= 0 && routeAt > hideAt, "Enter while the hint is up must clear the hint before routing");
+    }
+
     internal static void Run()
     {
         MissingDeckCardRefusal_NoMissingCardsKeepsMessage();
@@ -663,5 +823,9 @@ internal static class MissingDeckCardListChecks
         CollectionMissingMarkHint_NativeTileReadsTheProjection();
         CollectionMissingKey_FocusableOnlyForGapTiles();
         CollectionMissingKey_EnterTakesTheSameRouteAsTheClick();
+        CollectionMissingKey_CompletedTileDropsFocusAndAction();
+        CollectionMissingKey_KeypadEnterTakesTheSameActivation();
+        CollectionMissingKey_RepeatedEnterCannotArmAnotherCard();
+        CollectionMissingKey_EnterWithHintShownClearsHintAndRoutes();
     }
 }
