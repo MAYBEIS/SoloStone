@@ -98,8 +98,24 @@ internal static class MissingDeckCardListChecks
         Check(lines[3] == "8 cards missing.", "the tally follows the sorted rows (1+5+2): " + lines[3]);
     }
 
+    // A deck with nothing missing keeps the caller's sentence as it is: no list row, no tally, no stray line break.
+    internal static void MissingDeckCardRefusal_NoMissingCardsKeepsMessage()
+    {
+        const string header = "Acquire missing cards and complete this deck before playing.";
+        string empty = NativeUIProjection.MissingCardRefusal(header, new List<string>());
+        Check(empty == header, "an empty missing list must return the message untouched: " + empty.Replace("\n", "\\n"));
+        Check(!empty.Contains('\n'), "an empty missing list must add no line break: " + empty.Replace("\n", "\\n"));
+        Check(NativeUIProjection.MissingCardRefusal(header, null) == header,
+            "a missing list of null must return the message untouched.");
+        // A blank row names no card, so it must not open the list or the tally either.
+        string blank = NativeUIProjection.MissingCardRefusal(header, new List<string> { " ", "" });
+        Check(blank == header, "blank rows must return the message untouched: " + blank.Replace("\n", "\\n"));
+        Check(!blank.Contains('\n'), "blank rows must add no line break: " + blank.Replace("\n", "\\n"));
+    }
+
     internal static void Run()
     {
+        MissingDeckCardRefusal_NoMissingCardsKeepsMessage();
         MissingDeckCardList_OneRowPerCardWithTotal();
         MissingDeckCardList_SortsByCardId();
         MissingDeckCardRefusal_OneCardPerLine();
