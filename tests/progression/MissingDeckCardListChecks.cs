@@ -1020,10 +1020,14 @@ internal static class MissingDeckCardListChecks
         string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
         string marking = ProbeBody(source, "private static void MarkMissingDeckEditorCards()",
             "private static void BindMissingMarkTile");
+        // 改动62: the live missing state is the same projection, taken from the profile at the moment of the pass.
         Check(marking.Contains("DeckEditorSlotEntry(", StringComparison.Ordinal)
-            || marking.Contains("DeckEditorSlotMarkText(", StringComparison.Ordinal),
+            || marking.Contains("DeckEditorSlotMarkText(", StringComparison.Ordinal)
+            || (marking.Contains("DeckEditorMissingStateFor(", StringComparison.Ordinal)
+                && marking.Contains("state.Slot(", StringComparison.Ordinal)),
             "the editor slots must take their count from the projection, not tally owned copies themselves");
-        Check(marking.Contains("MissingDeckCards(", StringComparison.Ordinal),
+        Check(marking.Contains("MissingDeckCards(", StringComparison.Ordinal)
+            || marking.Contains("DeckEditorMissingStateFor(Profile,", StringComparison.Ordinal),
             "the editor slots must read the edited deck's own missing rows");
         Check(!marking.Contains("OwnedCount", StringComparison.Ordinal)
             && !marking.Contains(".Owned", StringComparison.Ordinal),
@@ -1127,9 +1131,12 @@ internal static class MissingDeckCardListChecks
         string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
         string marking = ProbeBody(source, "private static void MarkMissingDeckEditorCards()",
             "private static void BindMissingMarkTile");
-        Check(marking.Contains("DeckEditorMissingSummary(", StringComparison.Ordinal),
+        // 改动62: the line and the slots now read the same live state, whose Summary is that one projection.
+        Check(marking.Contains("DeckEditorMissingSummary(", StringComparison.Ordinal)
+            || marking.Contains("state.Summary", StringComparison.Ordinal),
             "the editor title line must take its tally from the one projection");
-        Check(marking.Contains("MissingDeckCards(", StringComparison.Ordinal),
+        Check(marking.Contains("MissingDeckCards(", StringComparison.Ordinal)
+            || marking.Contains("DeckEditorMissingStateFor(Profile,", StringComparison.Ordinal),
             "the editor title line must read the edited deck's own missing rows");
     }
 
@@ -1208,6 +1215,115 @@ internal static class MissingDeckCardListChecks
             "hiding the summary must drop its focus, so a completed deck routes nothing");
     }
 
+    // 改动62 A: a card acquired in the collection is counted the moment the editor projects again - the edited slot's
+    // "缺 N 份" drops by one with no restart and no re-save, because the editor takes its rows from the profile as it
+    // is now instead of the ownership it saw when the deck was opened.
+    internal static void DeckEditorMissingRefresh_AcquiringOneCopyDropsTheSlotCount()
+    {
+        WithProfile("editor-acquire-refresh", profile =>
+        {
+            var cards = LocalDecks.Get("mage").CardIds;
+            cards[0] = PastCard;
+            cards[1] = UnownedCard;
+            cards[2] = UnownedCard;
+            profile.SaveDeck("Editor acquire refresh", "HERO_08", cards);
+            LocalCustomDeck draft = profile.CustomDeck;
+
+            // ① before: the edited deck demands two copies of the unowned card and owns none of them.
+            var before = NativeUIProjection.DeckEditorMissingStateFor(profile, draft.Id);
+            Check(before != null, "the editor must read the open deck's gap");
+            Check(before.Slot(UnownedCard) != null && before.Slot(UnownedCard).MissingCopies == 2,
+                "premise: the edited slot misses both demanded copies: "
+                + (before.Slot(UnownedCard)?.MissingCopies.ToString() ?? "null"));
+            Check(before.SlotMarkText(UnownedCard) == "缺 2 份",
+                "the editor slot must read the two missing copies: " + (before.SlotMarkText(UnownedCard) ?? "null"));
+
+            // ② acquire one copy in the same session, the way the collection does: one ledger commit on the profile.
+            bool committed = profile.CommitChange(next =>
+            {
+                var row = next.Collection.SingleOrDefault(card => card.Id == UnownedCard && card.Premium == 0);
+                if (row == null) next.Collection.Add(new LocalCardCount { Id = UnownedCard, Count = 1, Acquired = 1 });
+                else { row.Count = checked(row.Count + 1); row.Acquired = checked(row.Acquired + 1); }
+                return true;
+            });
+            Check(committed, "the fixture must acquire one copy on the same profile");
+            Check(profile.OwnedCount(UnownedCard) == 1, "the same profile must own the acquired copy: " + profile.OwnedCount(UnownedCard));
+
+            // ③ the editor projects again: the slot carries one fewer missing copy, with no restart.
+            var after = NativeUIProjection.DeckEditorMissingStateFor(profile, draft.Id);
+            Check(after != null, "the editor must still read the open deck after the acquisition");
+            Check(after.Slot(UnownedCard) != null && after.Slot(UnownedCard).MissingCopies == 1,
+                "one acquired copy must drop the slot count right away: "
+                + (after.Slot(UnownedCard)?.MissingCopies.ToString() ?? "null"));
+            Check(after.SlotMarkText(UnownedCard) == "缺 1 份",
+                "the slot mark must state the single missing copy after the acquisition: "
+                + (after.SlotMarkText(UnownedCard) ?? "null"));
+            Check(after.Rows.Count == 1 && after.Rows[0] == UnownedCard + " ×1",
+                "the editor rows must follow the acquired copy: " + string.Join(" | ", after.Rows));
+
+            // The probe projects through that live entry and keeps no owned-copy tally of its own.
+            string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+            Check(root != null, "the repository root must be readable for the editor-refresh guard");
+            string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+            string marking = ProbeBody(source, "private static void MarkMissingDeckEditorCards()", "private static void BindMissingMarkTile");
+            Check(marking.Contains("DeckEditorMissingStateFor(Profile,", StringComparison.Ordinal)
+                && marking.Contains("state.Slot(", StringComparison.Ordinal),
+                "the editor must project its slots and its summary from the live missing state");
+            Check(!marking.Contains("Profile.MissingDeckCards(", StringComparison.Ordinal),
+                "the editor must not keep a second missing-card read of its own");
+        });
+    }
+
+    // 改动62 B: once every missed copy is owned the summary line is gone - the same projection returns no text, so
+    // the editor removes the whole "此牌库共缺 N 张（M 种卡）" line instead of leaving a stale one, and the acquisition
+    // path runs that pass in its own frame.
+    internal static void DeckEditorMissingRefresh_FillingEveryCopyDropsTheSummaryLine()
+    {
+        WithProfile("editor-summary-refresh", profile =>
+        {
+            var cards = LocalDecks.Get("mage").CardIds;
+            cards[0] = PastCard;
+            cards[1] = UnownedCard;
+            profile.SaveDeck("Editor summary refresh", "HERO_08", cards);
+            LocalCustomDeck draft = profile.CustomDeck;
+
+            var before = NativeUIProjection.DeckEditorMissingStateFor(profile, draft.Id);
+            Check(before.Summary == "此牌库共缺 1 张（1 种卡）",
+                "premise: the edited deck states its one missing card: " + (before.Summary ?? "null"));
+
+            bool committed = profile.CommitChange(next =>
+            {
+                var row = next.Collection.SingleOrDefault(card => card.Id == UnownedCard && card.Premium == 0);
+                if (row == null) next.Collection.Add(new LocalCardCount { Id = UnownedCard, Count = 1, Acquired = 1 });
+                else { row.Count = checked(row.Count + 1); row.Acquired = checked(row.Acquired + 1); }
+                return true;
+            });
+            Check(committed, "the fixture must own the last missing card on the same profile");
+
+            var after = NativeUIProjection.DeckEditorMissingStateFor(profile, draft.Id);
+            Check(after.Rows.Count == 0, "the completed deck must miss no card: " + string.Join(" | ", after.Rows));
+            Check(after.Summary == null,
+                "a deck that misses nothing must render no summary line: " + (after.Summary ?? "null"));
+            Check(after.Slot(UnownedCard) == null || after.Slot(UnownedCard).MissingCopies == 0,
+                "a filled slot must carry no missing copy: "
+                + (after.Slot(UnownedCard)?.MissingCopies.ToString() ?? "null"));
+            Check(after.SlotMarkText(UnownedCard) == null,
+                "a filled slot must keep no mark text: " + (after.SlotMarkText(UnownedCard) ?? "null"));
+
+            // The acquisition path runs that pass itself, so the editor never waits for another frame or a re-entry.
+            string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+            Check(root != null, "the repository root must be readable for the acquisition-refresh guard");
+            string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+            string apply = ProbeBody(source, "internal static void ApplyCraftingChanges(List<CollectionManager.CardModification> changes)",
+                "private static void CopyCraftingDeck(");
+            Check(apply.Contains("RefreshDeckEditorMissing()", StringComparison.Ordinal),
+                "an acquisition must recompute the editor's marks and summary in its own frame");
+            string refresh = ProbeBody(source, "internal static void RefreshDeckEditorMissing()", "private static void MarkMissingDeckEditorCards()");
+            Check(refresh.Contains("MarkMissingDeckEditorCards()", StringComparison.Ordinal),
+                "the refresh entry must run the one marking pass, not a second copy of it");
+        });
+    }
+
     internal static void Run()
     {
         MissingDeckCardRefusal_NoMissingCardsKeepsMessage();
@@ -1254,6 +1370,8 @@ internal static class MissingDeckCardListChecks
         DeckEditorMissingSummary_NoGapRendersNoLine();
         DeckEditorMissingSummaryKey_EnterRoutesTheFirstMissingCard();
         DeckEditorMissingSummaryKey_NoGapRoutesNoCard();
+        DeckEditorMissingRefresh_AcquiringOneCopyDropsTheSlotCount();
+        DeckEditorMissingRefresh_FillingEveryCopyDropsTheSummaryLine();
         PickerRefusalDialog_DefaultFocusIsTheAcquireButton();
         PickerRefusalDialog_EscapeClosesWithoutChangingSelection();
     }

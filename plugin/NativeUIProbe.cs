@@ -1372,6 +1372,8 @@ internal static partial class NativeUIProbe
                     RefreshCraftingOwnership(edited, changes.Select(change => change.cardID));
                     CollectionDeckTray.Get()?.GetCardsContent()?.UpdateCardList();
                     CollectionDeckTray.Get()?.GetDecksContent()?.RefreshMissingCardIndicators();
+                    // 改动62: the edition face follows the acquisition in this same frame.
+                    RefreshDeckEditorMissing();
                 }
             }
             finally { ReprojectCraftingDecks(changes.Select(change => change.cardID)); }
@@ -2479,6 +2481,11 @@ internal static partial class NativeUIProbe
     // the click are the 改动52/53 ones (MissingMark, BindMissingMarkTile, ClickMissingMark), so the editor keeps no
     // second missing-card count and no second route of its own.
     private static readonly HashSet<Actor> deckEditorMarkTiles = new HashSet<Actor>();
+    // 改动62: the same pass the frame loop runs, callable the moment ownership changes. An acquisition rebuilds the
+    // editor's tile list (UpdateCardList), so the marks and the summary line are recomputed right here from the
+    // post-acquisition ownership instead of waiting for the next frame: a slot that is now full drops its mark and a
+    // complete deck hides its whole summary line in the same frame.
+    internal static void RefreshDeckEditorMissing() => MarkMissingDeckEditorCards();
     private static void MarkMissingDeckEditorCards()
     {
         CollectionManager manager = CollectionManager.Get();
@@ -2495,20 +2502,20 @@ internal static partial class NativeUIProbe
             HideDeckEditorMissingSummary();
             return;
         }
-        List<string> rows;
-        try { rows = Profile.MissingDeckCards(draft.Id); }
+        NativeUIProjection.DeckEditorMissingState state;
+        try { state = NativeUIProjection.DeckEditorMissingStateFor(Profile, draft.Id); }
         catch (InvalidOperationException) { HideDeckEditorMissingMarks(); HideDeckEditorMissingSummary(); return; }
-        // 改动60: the line under the editor's title tallies the same rows the slots read, through the one projection,
-        // and disappears when the deck misses nothing.
-        ShowDeckEditorMissingSummary(CollectionDeckTray.Get(), draft.Name,
-            NativeUIProjection.DeckEditorMissingSummary(rows, Profile.PrefersWild));
+        if (state == null) { HideDeckEditorMissingMarks(); HideDeckEditorMissingSummary(); return; }
+        // 改动60/62: the line under the editor's title tallies the same snapshot the slots read, through the one
+        // projection, and disappears when the deck misses nothing. 改动62 takes that snapshot from the profile as
+        // it is now, never from the ownership the editor saw when it opened.
+        ShowDeckEditorMissingSummary(CollectionDeckTray.Get(), draft.Name, state.Summary);
         var seen = new List<Actor>();
         foreach (CollectionDeckTileActor tile in content.GetComponentsInChildren<CollectionDeckTileActor>(true))
         {
             if (tile == null) continue;
             seen.Add(tile);
-            NativeUIProjection.CollectionEntry entry =
-                NativeUIProjection.DeckEditorSlotEntry(tile.GetSlot()?.CardID, rows, Profile.PrefersWild);
+            NativeUIProjection.CollectionEntry entry = state.Slot(tile.GetSlot()?.CardID);
             int missing = entry == null ? 0 : entry.MissingCopies;
             missingMarks.TryGetValue(tile, out Component mark);
             if (missing <= 0)

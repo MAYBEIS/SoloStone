@@ -1112,6 +1112,29 @@ internal static class NativeUIProjection
         }
         return total > 0 ? "此牌库共缺 " + total + " 张（" + kinds + " 种卡）" : null;
     }
+    // 改动62: one editor pass over the deck the editor has open, taken from the profile as it stands at that
+    // moment - the same "cardId ×N" rows, the same slot entry and the same summary line 改动58/60 already
+    // define. It holds no ownership of its own, so a copy acquired after the editor opened is counted on the
+    // next pass: the slot mark drops by one and a deck that is now complete renders no summary line at all.
+    internal sealed class DeckEditorMissingState
+    {
+        private readonly IReadOnlyList<string> rows;
+        private readonly bool wild;
+        internal DeckEditorMissingState(IReadOnlyList<string> missingRows, bool wild)
+        {
+            rows = missingRows ?? Array.Empty<string>();
+            this.wild = wild;
+        }
+        internal IReadOnlyList<string> Rows => rows;
+        internal string Summary => DeckEditorMissingSummary(rows, wild);
+        internal CollectionEntry Slot(string cardId) => DeckEditorSlotEntry(cardId, rows, wild);
+        internal string SlotMarkText(string cardId) => CollectionMissingMarkText(Slot(cardId)?.MissingCopies ?? 0);
+    }
+    internal static DeckEditorMissingState DeckEditorMissingStateFor(LocalProfile profile, long deckId)
+    {
+        if (profile == null || deckId <= 0) return null;
+        return new DeckEditorMissingState(profile.MissingDeckCards(deckId), profile.PrefersWild);
+    }
     // 改动59: a click on a marked editor slot opens the collection at THAT slot's card. Whether a click goes to the
     // collection is still the one 改动50 route (PickerCollectionRouteFor), and whether this slot is marked is still
     // DeckEditorSlotEntry's missing flag, so an unmarked slot (no gap, or a startable deck) names no card and keeps
