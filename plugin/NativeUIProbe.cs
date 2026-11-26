@@ -70,7 +70,8 @@ internal static partial class NativeUIProbe
     private static object boundButton;
     private static PlayButton pickerPlay;
     private static string pickerPlayBase;
-    private static bool pickerPlayLocked;
+    private static bool? pickerPlayLocked;
+    private static string pickerEditorCard;
     private static Box boundHubBox;
     private static SceneMgr.Mode target;
     private static long lastSelectedId;
@@ -398,6 +399,7 @@ internal static partial class NativeUIProbe
             }
             if (sceneWaiting && Time.realtimeSinceStartup - sceneBegan > 60)
                 throw new TimeoutException("Native scene did not finish: " + target);
+            ShowEditorCard();
             NativeResultsUI.Update();
             NativeAchievementToast.Update();
             NativeAchievements.Update();
@@ -1456,34 +1458,48 @@ internal static partial class NativeUIProbe
             tray.OverridePlayButtonCallback(OnPlay); boundButton = button; log.LogInfo("NATIVE_PICKER Play bound to durable start");
         }
         var native = tray?.GetSelectedCollectionDeck();
+        // 改动45: the Play entry reads the saved draft before the native validation, so its label, grey state and
+        // editor route never depend on a validation that may throw for an unrelated reason (start keeps its own gates).
+        ProjectPickerPlay(tray, native);
         if (native != null)
         {
             ValidateNative(native);
             selected = native.ID + "|" + native.Name + "|" + native.HeroCardID + "|" + string.Join(",", native.GetCardsWithCardID().OrderBy(id => id));
         }
-        ProjectPickerPlay(tray, native);
     }
 
-    // 改动44: Play itself states a saved deck's missing cards before the click: the label gains "（缺 N 张）" and the button
-    // is disabled, so an incomplete deck cannot be started from the picker. StartPicked keeps its refusal as the second gate.
+    private static readonly Color PickerPlayGrey = new Color(0.55f, 0.55f, 0.55f);
+    private static Color? pickerPlayColor;
+    // 改动44/45: Play itself states a saved deck's missing cards before the click: the label gains "（缺 N 张）" and is
+    // greyed, so the entry reads as unavailable. Clicking it does not start the match (StartPicked keeps that as the
+    // second gate) but opens the collection at the first missing card. The entry cannot be hard-disabled: a disabled
+    // UIBButton never fires its callback, so the click could never reach the editor.
     private static void ProjectPickerPlay(DeckPickerTrayDisplay tray, CollectionDeck native)
     {
         var play = tray == null ? null : Field(tray, "m_playButton") as PlayButton;
-        if (play == null) { pickerPlay = null; pickerPlayBase = null; pickerPlayLocked = false; return; }
+        if (play == null) { pickerPlay = null; pickerPlayBase = null; pickerPlayLocked = null; pickerPlayColor = null; return; }
         var text = PickerPlayText(play);
         if (!ReferenceEquals(play, pickerPlay))
         {
-            pickerPlay = play; pickerPlayLocked = false;
-            pickerPlayBase = text == null ? null : ProfileFormKit.TextOf(text);
+            pickerPlay = play; pickerPlayLocked = null;
+            pickerPlayBase = null; pickerPlayColor = null;
         }
-        // The label is laid out a frame after the picker appears; leaving it alone keeps the native entry untouched.
+        // The caption is laid out a frame after the picker appears: never cache the empty read, retry until a real
+        // native label arrives. A later re-layout or format switch that changes the caption refreshes the base too.
+        string current = text == null ? null : ProfileFormKit.TextOf(text);
+        string nativeNow = NativeUIProjection.PickerPlayBaseLabel(current);
+        if (!string.IsNullOrEmpty(nativeNow) && nativeNow != pickerPlayBase) pickerPlayBase = nativeNow;
         if (text == null || string.IsNullOrEmpty(pickerPlayBase)) return;
+        if (pickerPlayColor == null) pickerPlayColor = ProfileFormKit.GetColor(text);
         int missing = NativeUIProjection.PickerMissingCards(Profile, native == null ? null : Profile.GetDraft(native.ID));
         string wanted = NativeUIProjection.PickerPlayLabel(pickerPlayBase, missing);
         if (ProfileFormKit.TextOf(text) != wanted) ProfileFormKit.SetText(text, wanted);
         bool locked = !NativeUIProjection.PickerPlayEnabled(missing);
         if (locked == pickerPlayLocked) return;
-        play.Disable(locked);
+        // Re-apply the look on every state change, so a format switch or a native re-layout cannot leave a stale label
+        // behind; the click stays live in both states (OnPlay routes it).
+        play.Disable(false);
+        ProfileFormKit.SetColor(text, locked ? PickerPlayGrey : (pickerPlayColor ?? Color.white));
         pickerPlayLocked = locked;
         log.LogInfo(locked ? "NATIVE_PICKER_PLAY locked missing=" + missing : "NATIVE_PICKER_PLAY unlocked");
     }
@@ -1508,7 +1524,69 @@ internal static partial class NativeUIProbe
         return custom || local != null ? LocalDeckRecord.KeyFor(custom, native.ID, local?.Id) : null;
     }
     internal static int DeckCount => decks.Count;
-    private static void OnPlay(UIEvent e) => StartPicked(false);
+    private static void OnPlay(UIEvent e) => PickerPlay();
+    // 改动45: Play on a deck that misses copies opens the collection at the first missing card; a complete deck keeps
+    // the durable start. StartPicked still refuses an incomplete deck, so the start path stays guarded on its own.
+    private static void PickerPlay()
+    {
+        try
+        {
+            var tray = UnityEngine.Object.FindFirstObjectByType<DeckPickerTrayDisplay>();
+            var native = tray?.GetSelectedCollectionDeck();
+            var draft = native == null ? null : Profile.GetDraft(native.ID);
+            int missing = NativeUIProjection.PickerMissingCards(Profile, draft);
+            if (NativeUIProjection.PickerPlayRouteFor(missing) == NativeUIProjection.PickerPlayRoute.Start)
+            {
+                StartPicked(false);
+                return;
+            }
+            string card = null;
+            try { card = NativeUIProjection.PickerPlayFirstMissingCard(Profile.MissingDeckCards(draft.Id)); }
+            catch (ArgumentException) { }
+            catch (InvalidOperationException) { }
+            OpenMissingCardEditor(card);
+        }
+        catch (Exception error) { Fail(error); }
+    }
+    // Entering the collection from the picker: the same transition the home Collection button runs, then the loaded
+    // collection flips to the pending card (ShowEditorCard). No new UI is built.
+    private static void OpenMissingCardEditor(string cardId)
+    {
+        pickerEditorCard = cardId;
+        var manager = CollectionManager.Get();
+        if (manager == null) { log.LogWarning("NATIVE_PICKER_PLAY editor unavailable: no collection manager"); return; }
+        manager.NotifyOfBoxTransitionStart();
+        Navigate(SceneMgr.Mode.COLLECTIONMANAGER);
+        log.LogInfo("NATIVE_PICKER_PLAY editor card=" + (cardId ?? "none"));
+    }
+    // 改动45: once the collection is up, open the first missing card's page. The collection page manager has no row
+    // selection, so this is the deepest reach the existing structure offers: the collection stops on that card.
+    private static void ShowEditorCard()
+    {
+        if (pickerEditorCard == null || sceneWaiting || !SceneMgr.IsInitialized()) return;
+        SceneMgr.Mode? mode = SceneMgr.Get()?.GetMode();
+        if (mode != SceneMgr.Mode.COLLECTIONMANAGER)
+        {
+            if (mode != SceneMgr.Mode.TOURNAMENT) pickerEditorCard = null;
+            return;
+        }
+        var display = CollectionManager.Get()?.GetCollectibleDisplay() as CollectionManagerDisplay;
+        var pages = display?.GetPageManager() as CollectionPageManager;
+        if (display == null || pages == null || !display.IsReady()) return;
+        string card = pickerEditorCard;
+        pickerEditorCard = null;
+        try
+        {
+            if (display.GetViewMode() != CollectionUtils.ViewMode.CARDS)
+            {
+                log.LogInfo("NATIVE_PICKER_PLAY editor stopped in view " + display.GetViewMode());
+                return;
+            }
+            bool found = pages.JumpToPageWithCard(card, TAG_PREMIUM.NORMAL, null, null);
+            log.LogInfo(found ? "NATIVE_PICKER_PLAY editor page=" + card : "NATIVE_PICKER_PLAY editor no page for " + card);
+        }
+        catch (Exception error) { log.LogWarning("NATIVE_PICKER_PLAY editor page failed: " + error.Message); }
+    }
     internal static bool PickerCanStart => ready && !sceneWaiting && failure.Length == 0 && NativeResultsUI.CanStart
         && LocalLadder.Screen != "Starting" && LocalLadder.Screen != "Playing"
         && !NativeDeckPickerGuide.Open;

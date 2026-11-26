@@ -940,6 +940,27 @@ internal static class NativeUIProjection
     internal static string PickerPlayLabel(string label, int missing) =>
         missing > 0 ? (label ?? "") + "（缺 " + missing + " 张）" : label;
     internal static bool PickerPlayEnabled(int missing) => missing <= 0;
+    // 改动45: a deck that misses copies sends its Play click into the collection, where the first missing card can be
+    // acquired; a complete deck keeps the durable start path. The entry itself stays greyed and suffixed either way.
+    internal enum PickerPlayRoute { Start, Editor }
+    internal static PickerPlayRoute PickerPlayRouteFor(int missing) =>
+        missing > 0 ? PickerPlayRoute.Editor : PickerPlayRoute.Start;
+    // The card the collection opens at: the lowest card id of the missing list, read exactly as the refusal popup reads
+    // it (blank rows name no card); null when the deck misses nothing.
+    internal static string PickerPlayFirstMissingCard(IEnumerable<string> missing)
+    {
+        string row = missing?.Where(row => !string.IsNullOrWhiteSpace(row))
+            .OrderBy(RowCardId, StringComparer.Ordinal).FirstOrDefault();
+        return row == null ? null : RowCardId(row);
+    }
+    // The native caption behind a projected Play label: our "（缺 N 张）" suffix is ours, so a re-layout or a format
+    // switch that rewrites the text must not be mistaken for a new native base.
+    internal static string PickerPlayBaseLabel(string label)
+    {
+        if (string.IsNullOrEmpty(label)) return label;
+        int at = label.LastIndexOf("（缺 ", StringComparison.Ordinal);
+        return at > 0 && label.EndsWith(" 张）", StringComparison.Ordinal) ? label.Substring(0, at) : label;
+    }
     // The missing slots of the selected saved draft, the same count the start refusal prints (LocalProfile
     // .MissingDeckSlotCount, Wild-aware). A deck that cannot be measured (no saved draft, or a legacy slot outside the
     // saved list) reports nothing, so the native Play button keeps the state the client gave it.
