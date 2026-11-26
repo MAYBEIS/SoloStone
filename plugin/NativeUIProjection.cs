@@ -913,7 +913,8 @@ internal static class NativeUIProjection
     // map and the saved deck's missing list open with the same first card.
     internal static string MissingCardRefusal(string message, IEnumerable<string> missing)
     {
-        var rows = missing?.Where(row => !string.IsNullOrEmpty(row))
+        // A blank row names no card; keeping it would open the list and the tally for a deck that misses nothing.
+        var rows = missing?.Where(row => !string.IsNullOrWhiteSpace(row))
             .OrderBy(RowCardId, StringComparer.Ordinal).ToArray() ?? Array.Empty<string>();
         if (rows.Length == 0) return message;
         if (rows.Length == 1) return message + " Missing: " + rows[0] + ".";
