@@ -36,12 +36,13 @@ internal static class MissingDeckCardListChecks
         Check(rows.Count == 3, "the fixture must miss three cards: " + string.Join(" | ", rows));
         const string header = "Acquire missing cards and complete this deck before playing.";
         string text = NativeUIProjection.MissingCardRefusal(header, rows);
-        Check(text.Count(c => c == '\n') == 2, "three missing cards must use two line breaks: " + text.Replace("\n", "\\n"));
+        Check(text.Count(c => c == '\n') == 3, "three missing cards plus the summary line must use three line breaks: " + text.Replace("\n", "\\n"));
         var lines = text.Split('\n');
-        Check(lines.Length == 3, "three missing cards must span three lines: " + text.Replace("\n", "\\n"));
+        Check(lines.Length == 4, "three missing cards plus the summary line must span four lines: " + text.Replace("\n", "\\n"));
         Check(lines[0] == header + " Missing: AT_004  ×1", "the header shares the first line with the first card, and its 6-character id is padded to the shared count edge: " + lines[0]);
         Check(lines[1] == "CS2_029 ×1", "each further card takes its own line: " + lines[1]);
-        Check(lines[2] == "EX1_287 ×1.", "each further card takes its own line and the sentence keeps its period: " + lines[2]);
+        Check(lines[2] == "EX1_287 ×1", "each further card takes its own line and the list drops the sentence period: " + lines[2]);
+        Check(lines[3] == "3 cards missing.", "the summary line must tally the missing copies 1+1+1: " + lines[3]);
     }
 
     // A deck that misses one card must keep the exact single-line text it had before the popup wrapped.
@@ -62,10 +63,25 @@ internal static class MissingDeckCardListChecks
         var rows = new List<string> { "AT_004 ×3", "CS2_029 ×1", "NEW1_008 ×12" };
         string text = NativeUIProjection.MissingCardRefusal(header, rows);
         var lines = text.Split('\n');
-        Check(lines.Length == 3, "three missing cards must span three lines: " + text.Replace("\n", "\\n"));
+        Check(lines.Length == 4, "three missing cards plus the summary line must span four lines: " + text.Replace("\n", "\\n"));
         Check(lines[0] == header + " Missing: AT_004    ×3", "the first count must end at the shared right edge: " + lines[0]);
         Check(lines[1] == "CS2_029   ×1", "the second count must end at the shared right edge: " + lines[1]);
-        Check(lines[2] == "NEW1_008 ×12.", "the last count must end at the shared right edge and keep the period: " + lines[2]);
+        Check(lines[2] == "NEW1_008 ×12", "the last count must end at the shared right edge: " + lines[2]);
+        Check(lines[3] == "16 cards missing.", "the summary line must tally the missing copies 3+1+12: " + lines[3]);
+    }
+
+    // The rows keep their shared right edge; the popup ends with a line that tallies every missing copy.
+    internal static void MissingDeckCardRefusal_EndsWithMissingTotal()
+    {
+        const string header = "Acquire missing cards and complete this deck before playing.";
+        var rows = new List<string> { "AT_004 ×3", "CS2_029 ×1", "NEW1_008 ×12" };
+        string text = NativeUIProjection.MissingCardRefusal(header, rows);
+        var lines = text.Split('\n');
+        Check(lines.Length == 4, "three missing cards plus the summary line must span four lines: " + text.Replace("\n", "\\n"));
+        Check(lines[0] == header + " Missing: AT_004    ×3", "the first count must end at the shared right edge: " + lines[0]);
+        Check(lines[1] == "CS2_029   ×1", "the second count must end at the shared right edge: " + lines[1]);
+        Check(lines[2] == "NEW1_008 ×12", "list rows drop the sentence period, the summary line carries it: " + lines[2]);
+        Check(lines[3] == "16 cards missing.", "the last line must tally the missing copies 3+1+12: " + lines[3]);
     }
 
     internal static void Run()
@@ -75,5 +91,6 @@ internal static class MissingDeckCardListChecks
         MissingDeckCardRefusal_OneCardPerLine();
         MissingDeckCardRefusal_SingleCardStaysOnOneLine();
         MissingDeckCardRefusal_CountsShareOneRightEdge();
+        MissingDeckCardRefusal_EndsWithMissingTotal();
     }
 }
