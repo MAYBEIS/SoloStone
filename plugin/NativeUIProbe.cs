@@ -374,6 +374,22 @@ internal static partial class NativeUIProbe
         log.LogError("NATIVE_UI_BLOCKED " + failure); State("Blocked");
         ScreenCapture.CaptureScreenshot(Path.Combine(Reports, "native-ui-blocked.png"));
     }
+    // 改动55: while the picker's missing-copy popup is up, Enter is the acquire answer whatever the mouse last touched,
+    // so the projected default focus is the behavior and not just a label. The native dialog keeps its once-only answer
+    // and its own Escape; this only presses CONFIRM, so the callback stays the single place that runs the route.
+    private static AlertPopup.PopupInfo pickerRefusalInfo;
+    private static readonly MethodInfo AlertPress = AccessTools.Method(typeof(AlertPopup), "ButtonPress");
+    private static void PickerRefusalKeyboard()
+    {
+        if (pickerRefusalInfo == null) return;
+        var popup = Field(DialogManager.Get(), "m_currentDialog") as AlertPopup;
+        if (popup == null || !ReferenceEquals(popup.GetInfo(), pickerRefusalInfo)) { pickerRefusalInfo = null; return; }
+        if (!Input.GetKeyDown(KeyCode.Return) && !Input.GetKeyDown(KeyCode.KeypadEnter)) return;
+        pickerRefusalInfo = null;
+        try { AlertPress.Invoke(popup, new object[] { AlertPopup.Response.CONFIRM }); }
+        catch (Exception error) { log.LogWarning("NATIVE_PICKER_REFUSAL_KEY " + error.Message); }
+    }
+
     public static void Update(bool bridgeReady)
     {
         try
@@ -410,6 +426,7 @@ internal static partial class NativeUIProbe
             NativeWelcomeUI.Update(Profile, WelcomeContextReady, WelcomeScrollHubReady);
             NativeCollectionStatus.Update();
             MarkMissingCollectionCards();
+            PickerRefusalKeyboard();
             NativeFormatLock.Update();
             NativeHelpUI.Update(AtHome());
             RoutePendingRewardHome();
@@ -1671,11 +1688,7 @@ internal static partial class NativeUIProbe
                 }
                 string refusal = NativeUIProjection.PickerStartRefusal(gate, custom.Name, missing);
                 if (refusal != null) {
-                    DialogManager.Get()?.ShowPopup(new AlertPopup.PopupInfo {
-                        m_headerText = NativeStrings.Get("GLUE_INCOMPLETE_DECK_HEADER", "Incomplete deck"),
-                        m_text = refusal,
-                        m_responseDisplay = AlertPopup.ResponseDisplay.OK
-                    });
+                    ShowPickerStartRefusal(refusal, gate, missing);
                     return;
                 }
             }
@@ -1690,6 +1703,34 @@ internal static partial class NativeUIProbe
                 nativeMatchmaking: true, rematch: rematch, casual: casual);
         }
         catch (Exception error) { Fail(error); }
+    }
+
+    // 改动55: the missing-copy refusal is the picker's keyboard dialog. The projection names the default focus (the
+    // acquire entry) and the Enter action; the native AlertPopup then owns both keys: Enter presses the focused acquire
+    // button, Esc answers CANCEL because m_keyboardEscIsCancel is set, and only CONFIRM runs the existing 改动50 route
+    // through PickerPlay. A gate with no acquire target keeps the plain OK popup, so an illegal deck gains no fake fix.
+    private static void ShowPickerStartRefusal(string refusal, NativeUIProjection.PickerDeckGate gate, IEnumerable<string> missing)
+    {
+        var dialog = NativeUIProjection.PickerRefusalDialogFor(gate, missing);
+        var info = new AlertPopup.PopupInfo {
+            m_headerText = NativeStrings.Get("GLUE_INCOMPLETE_DECK_HEADER", "Incomplete deck"),
+            m_text = refusal,
+            m_responseDisplay = dialog == null ? AlertPopup.ResponseDisplay.OK : AlertPopup.ResponseDisplay.CONFIRM_CANCEL
+        };
+        if (dialog == null) {
+            info.m_keyboardEscIsCancel = NativeUIProjection.PickerRefusalEscapeFor(gate) == NativeUIProjection.PickerRefusalEscape.Close;
+        } else {
+            info.m_confirmText = NativeStrings.Get("GLUE_COLLECTION_DECK_ACQUIRE", "ACQUIRE");
+            info.m_cancelText = NativeStrings.Get("GLOBAL_BUTTON_CLOSE", "CLOSE");
+            info.m_keyboardEscIsCancel = true;
+            info.m_responseCallback = (response, data) => {
+                if (response != AlertPopup.Response.CONFIRM) return;
+                if (dialog.KeyboardAction != NativeUIProjection.PickerRefusalActionAcquire) return;
+                PickerPlay();
+            };
+            pickerRefusalInfo = info;
+        }
+        DialogManager.Get()?.ShowPopup(info);
     }
 
     // Gated while a native presentation owns HUB input; stale receipt phases still do not block it.

@@ -934,6 +934,34 @@ internal static class NativeUIProjection
         return message + " Missing: " + string.Join("\n", aligned) + "\n"
             + parts.Sum(part => MissingCopies(part.Count)) + " cards missing.";
     }
+    // 改动55: the missing-copy popup is a keyboard dialog, and its keys are projected like every other picker state.
+    // DefaultFocus names the button that holds focus when the popup opens (the acquire entry) and KeyboardAction names
+    // what Enter runs there; both read the 改动50 route, so the dialog, the picker entry and the collection jump can
+    // never name different cards. A gate with no route or no missing row names no dialog, and the popup keeps its OK.
+    internal const string PickerRefusalFocusAcquire = "acquire-missing-cards";
+    internal const string PickerRefusalActionAcquire = "acquire-missing-cards";
+    internal sealed class PickerRefusalDialog
+    {
+        internal PickerRefusalDialog(string defaultFocus, string keyboardAction)
+        {
+            DefaultFocus = defaultFocus;
+            KeyboardAction = keyboardAction;
+        }
+        internal string DefaultFocus { get; }
+        internal string KeyboardAction { get; }
+    }
+    internal static PickerRefusalDialog PickerRefusalDialogFor(PickerDeckGate gate, IEnumerable<string> missing) =>
+        PickerCollectionRouteFor(gate) == PickerCollectionRoute.CollectionManager
+            && PickerPlayFirstMissingCard(missing) != null
+            ? new PickerRefusalDialog(PickerRefusalFocusAcquire, PickerRefusalActionAcquire)
+            : null;
+    // Escape is the other key the popup owns: it closes the dialog and changes nothing, so only a refusal that is
+    // actually shown names Close. The probe sets m_keyboardEscIsCancel from this decision, and the native AlertPopup
+    // then answers CANCEL, which never runs the acquire route.
+    internal enum PickerRefusalEscape { None, Close }
+    internal static PickerRefusalEscape PickerRefusalEscapeFor(PickerDeckGate gate) =>
+        gate == PickerDeckGate.MissingCards || gate == PickerDeckGate.IllegalDeck
+            ? PickerRefusalEscape.Close : PickerRefusalEscape.None;
     // 改动48: the picker has exactly three visible outcomes, and one gate decides all of them: start, missing copies, or
     // an illegal deck (plus "nothing selected"). The entry's label and grey state, the click route and the start refusal
     // all read this gate, so a deck that misses no copy but is not legal can no longer look startable and only fail in

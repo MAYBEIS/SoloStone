@@ -794,6 +794,66 @@ internal static class MissingDeckCardListChecks
         Check(hideAt >= 0 && routeAt > hideAt, "Enter while the hint is up must clear the hint before routing");
     }
 
+    // 改动55 A: the missing-copy popup is a keyboard dialog. Its default focus is the acquire button and its Enter
+    // action is the one shared key name; the acquire target is the 改动50 route's first missing card, never a second
+    // judgment. A startable deck shows no popup, so it has no dialog and no default focus.
+    internal static void PickerRefusalDialog_DefaultFocusIsTheAcquireButton()
+    {
+        var rows = MissingWithOwned(UnownedCard, 2, 0);
+        var gate = NativeUIProjection.PickerDeckGateFor(true, 2, false);
+        Check(gate == NativeUIProjection.PickerDeckGate.MissingCards, "premise: the deck misses copies: " + gate);
+        NativeUIProjection.PickerRefusalDialog dialog = NativeUIProjection.PickerRefusalDialogFor(gate, rows);
+        Check(dialog != null, "the missing-copy popup must be a keyboard dialog");
+        Check(dialog.DefaultFocus == NativeUIProjection.PickerRefusalFocusAcquire,
+            "the popup must open with focus on the acquire button: " + dialog.DefaultFocus);
+        Check(dialog.KeyboardAction == NativeUIProjection.PickerRefusalActionAcquire,
+            "Enter must run the acquire action: " + dialog.KeyboardAction);
+        Check(NativeUIProjection.PickerCollectionRouteFor(gate) == NativeUIProjection.PickerCollectionRoute.CollectionManager,
+            "the acquire action must take the 改动50 collection route");
+        Check(NativeUIProjection.PickerCollectionRouteCard(gate, rows) == NativeUIProjection.PickerPlayFirstMissingCard(rows),
+            "the acquire target must be the first missing card the refusal lists");
+        Check(NativeUIProjection.PickerRefusalDialogFor(NativeUIProjection.PickerDeckGateFor(true, 0, true), rows) == null,
+            "a startable deck must have no popup dialog");
+        Check(NativeUIProjection.PickerRefusalDialogFor(NativeUIProjection.PickerDeckGate.MissingCards, new List<string>()) == null,
+            "a missing-copy gate with no missing row must name no acquire target");
+    }
+
+    // 改动55 B: Esc closes the popup through the native dialog's own cancel path, and the picker's deck selection stays
+    // untouched: the Escape decision names Close only while a refusal is up, and the probe's popup handler answers only
+    // CONFIRM, so a cancel can never run the acquire route or assign the selection fields.
+    internal static void PickerRefusalDialog_EscapeClosesWithoutChangingSelection()
+    {
+        Check(NativeUIProjection.PickerRefusalEscapeFor(NativeUIProjection.PickerDeckGate.MissingCards) == NativeUIProjection.PickerRefusalEscape.Close,
+            "Esc must close the missing-copy popup");
+        Check(NativeUIProjection.PickerRefusalEscapeFor(NativeUIProjection.PickerDeckGate.IllegalDeck) == NativeUIProjection.PickerRefusalEscape.Close,
+            "Esc must close the illegal-deck popup");
+        Check(NativeUIProjection.PickerRefusalEscapeFor(NativeUIProjection.PickerDeckGate.Start) == NativeUIProjection.PickerRefusalEscape.None,
+            "a startable deck shows no popup to close");
+        Check(NativeUIProjection.PickerRefusalEscapeFor(NativeUIProjection.PickerDeckGate.NoSelection) == NativeUIProjection.PickerRefusalEscape.None,
+            "no selected deck shows no popup to close");
+
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the keyboard guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin/NativeUIProbe.cs"));
+        string handler = ProbeBody(source, "private static void ShowPickerStartRefusal(",
+            "// Gated while a native presentation owns HUB input");
+        Check(handler.Contains("PickerRefusalDialogFor", StringComparison.Ordinal),
+            "the popup must read its keyboard fields from the projection");
+        Check(handler.Contains("m_keyboardEscIsCancel = true", StringComparison.Ordinal),
+            "Esc must close the popup through the native dialog's own cancel path");
+        Check(handler.Contains("AlertPopup.Response.CONFIRM", StringComparison.Ordinal),
+            "only the acquire answer may run the route; Esc comes back as CANCEL");
+        Check(handler.Contains("PickerPlay(", StringComparison.Ordinal),
+            "the acquire answer must take the existing Play route");
+        Check(!handler.Contains("PickerPlayFirstMissingCard(", StringComparison.Ordinal)
+                && !handler.Contains("OrderBy", StringComparison.Ordinal)
+                && !handler.Contains("MissingDeckCards(", StringComparison.Ordinal),
+            "the popup must not pick its own first missing card");
+        Check(!handler.Contains("selected =", StringComparison.Ordinal)
+                && !handler.Contains("lastSelectedId =", StringComparison.Ordinal),
+            "closing the popup must leave the picker's deck selection untouched");
+    }
+
     internal static void Run()
     {
         MissingDeckCardRefusal_NoMissingCardsKeepsMessage();
@@ -827,5 +887,7 @@ internal static class MissingDeckCardListChecks
         CollectionMissingKey_KeypadEnterTakesTheSameActivation();
         CollectionMissingKey_RepeatedEnterCannotArmAnotherCard();
         CollectionMissingKey_EnterWithHintShownClearsHintAndRoutes();
+        PickerRefusalDialog_DefaultFocusIsTheAcquireButton();
+        PickerRefusalDialog_EscapeClosesWithoutChangingSelection();
     }
 }
