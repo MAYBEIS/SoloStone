@@ -1095,6 +1095,23 @@ internal static class NativeUIProjection
     }
     internal static string DeckEditorSlotMarkText(string cardId, IEnumerable<string> missingRows, bool wild) =>
         CollectionMissingMarkText(DeckEditorSlotEntry(cardId, missingRows, wild)?.MissingCopies ?? 0);
+    // 改动60: the line under the editor's title states the open deck's whole gap - the copies its own "cardId ×N" rows
+    // tally and how many different cards they name - by aggregating CollectionMissingCopiesByCard through
+    // CollectionMissingEntries, the same rows and Wild rule the slots read. It adds no tally of its own, so the header
+    // and the per-slot marks cannot state two numbers. A deck that misses nothing renders no line at all.
+    internal static string DeckEditorMissingSummary(IEnumerable<string> missingRows, bool wild)
+    {
+        IReadOnlyDictionary<string, int> copies = CollectionMissingCopiesByCard(missingRows);
+        if (copies.Count == 0) return null;
+        int total = 0, kinds = 0;
+        foreach (CollectionEntry entry in CollectionMissingEntries(copies.Keys, missingRows, wild))
+        {
+            if (entry == null || !entry.Missing) continue;
+            total += entry.MissingCopies;
+            kinds++;
+        }
+        return total > 0 ? "此牌库共缺 " + total + " 张（" + kinds + " 种卡）" : null;
+    }
     // 改动59: a click on a marked editor slot opens the collection at THAT slot's card. Whether a click goes to the
     // collection is still the one 改动50 route (PickerCollectionRouteFor), and whether this slot is marked is still
     // DeckEditorSlotEntry's missing flag, so an unmarked slot (no gap, or a startable deck) names no card and keeps

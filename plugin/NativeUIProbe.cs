@@ -2492,11 +2492,16 @@ internal static partial class NativeUIProbe
         if (draft == null)
         {
             HideDeckEditorMissingMarks();
+            HideDeckEditorMissingSummary();
             return;
         }
         List<string> rows;
         try { rows = Profile.MissingDeckCards(draft.Id); }
-        catch (InvalidOperationException) { HideDeckEditorMissingMarks(); return; }
+        catch (InvalidOperationException) { HideDeckEditorMissingMarks(); HideDeckEditorMissingSummary(); return; }
+        // 改动60: the line under the editor's title tallies the same rows the slots read, through the one projection,
+        // and disappears when the deck misses nothing.
+        ShowDeckEditorMissingSummary(CollectionDeckTray.Get(), draft.Name,
+            NativeUIProjection.DeckEditorMissingSummary(rows, Profile.PrefersWild));
         var seen = new List<Actor>();
         foreach (CollectionDeckTileActor tile in content.GetComponentsInChildren<CollectionDeckTileActor>(true))
         {
@@ -2554,6 +2559,44 @@ internal static partial class NativeUIProbe
         missingMarkCopies.Remove(actor);
         missingKeyActions.Remove(actor);
         if (ReferenceEquals(missingFocusedTile, actor)) missingFocusedTile = null;
+    }
+    // 改动60: the line under the editor's title states the open deck's whole gap - the copies and the card kinds of
+    // the same "cardId xN" rows the slots read - so the header and the per-slot marks show one number. It clones the
+    // editor's own title label, and a deck that misses nothing keeps no line: the label is cleared and hidden.
+    private static Component deckEditorMissingSummary;
+    private static void ShowDeckEditorMissingSummary(CollectionDeckTray tray, string deckName, string text)
+    {
+        if (text == null) { HideDeckEditorMissingSummary(); return; }
+        if (deckEditorMissingSummary == null)
+        {
+            Component title = DeckEditorTitleLabel(tray, deckName);
+            if (title == null) return;
+            var clone = UnityEngine.Object.Instantiate(title, title.transform.parent, false);
+            clone.name = "SoloStoneDeckMissingSummary";
+            clone.transform.localPosition = title.transform.localPosition + new Vector3(0f, -0.34f, -0.01f);
+            clone.transform.localRotation = title.transform.localRotation;
+            clone.transform.localScale = title.transform.localScale;
+            deckEditorMissingSummary = clone;
+        }
+        ProfileFormKit.SetText(deckEditorMissingSummary, text);
+        ProfileFormKit.SetColor(deckEditorMissingSummary, new Color(1f, 0.35f, 0.3f));
+        ProfileFormKit.UpdateNow(deckEditorMissingSummary);
+        deckEditorMissingSummary.gameObject.SetActive(true);
+    }
+    private static void HideDeckEditorMissingSummary()
+    {
+        if (deckEditorMissingSummary == null) return;
+        ProfileFormKit.SetText(deckEditorMissingSummary, string.Empty);
+        deckEditorMissingSummary.gameObject.SetActive(false);
+    }
+    // The title is the editor's own label that carries the open deck's name, so the line lands under the real title;
+    // without that label the line stays off rather than hanging in the wrong place.
+    private static Component DeckEditorTitleLabel(CollectionDeckTray tray, string deckName)
+    {
+        if (tray == null || string.IsNullOrEmpty(deckName)) return null;
+        return tray.GetComponentsInChildren(ProfileFormKit.TextType, true)
+            .FirstOrDefault(text => text != null && text.gameObject.activeInHierarchy
+                && string.Equals(ProfileFormKit.TextOf(text)?.Trim(), deckName.Trim(), StringComparison.Ordinal));
     }
     // 改动53: the tile's own element already gets clicks and hover from the page, so the probe listens there instead of
     // hooking a widget method; binding once per tile keeps the per-frame loop from stacking listeners on a recycled actor.

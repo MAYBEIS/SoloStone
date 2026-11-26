@@ -1111,6 +1111,40 @@ internal static class MissingDeckCardListChecks
             "a slot that stopped missing copies must not jump");
     }
 
+    // 改动60 A: the line under the deck editor's title tallies the open deck's own missing list - the copies the
+    // same "cardId ×N" rows carry, and how many different cards they name - so the header and the per-slot marks
+    // cannot state two different numbers. The tally is the projection's, never a second count of the deck.
+    internal static void DeckEditorMissingSummary_ThreeCopiesTwoKindsSaysBoth()
+    {
+        var rows = new List<string> { "AT_004 ×2", "EX1_287 ×1" };
+        Check(rows.Count == 2, "premise: the fixture names two card kinds: " + string.Join(" | ", rows));
+        string line = NativeUIProjection.DeckEditorMissingSummary(rows, false);
+        Check(line == "此牌库共缺 3 张（2 种卡）",
+            "the editor title line must tally copies and kinds: " + (line ?? "null"));
+
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the editor summary guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+        string marking = ProbeBody(source, "private static void MarkMissingDeckEditorCards()",
+            "private static void BindMissingMarkTile");
+        Check(marking.Contains("DeckEditorMissingSummary(", StringComparison.Ordinal),
+            "the editor title line must take its tally from the one projection");
+        Check(marking.Contains("MissingDeckCards(", StringComparison.Ordinal),
+            "the editor title line must read the edited deck's own missing rows");
+    }
+
+    // 改动60 B: a deck that misses nothing renders no line at all, so the editor never shows a zero tally.
+    internal static void DeckEditorMissingSummary_NoGapRendersNoLine()
+    {
+        var rows = MissingWithOwned(UnownedCard, 2, 2);
+        Check(rows.Count == 0, "premise: two owned copies satisfy the demand: " + string.Join(" | ", rows));
+        Check(NativeUIProjection.DeckEditorMissingSummary(rows, false) == null,
+            "a deck with nothing missing must render no summary line: "
+            + (NativeUIProjection.DeckEditorMissingSummary(rows, false) ?? "null"));
+        Check(NativeUIProjection.DeckEditorMissingSummary(null, false) == null,
+            "an unmeasurable deck must render no summary line");
+    }
+
     internal static void Run()
     {
         MissingDeckCardRefusal_NoMissingCardsKeepsMessage();
@@ -1153,6 +1187,8 @@ internal static class MissingDeckCardListChecks
         DeckEditorMissingMark_NativeSlotsReadTheProjection();
         DeckEditorSlotClick_RoutesTheCollectionAtTheClickedCard();
         DeckEditorSlotClick_UnmarkedSlotStaysInTheEditor();
+        DeckEditorMissingSummary_ThreeCopiesTwoKindsSaysBoth();
+        DeckEditorMissingSummary_NoGapRendersNoLine();
         PickerRefusalDialog_DefaultFocusIsTheAcquireButton();
         PickerRefusalDialog_EscapeClosesWithoutChangingSelection();
     }
