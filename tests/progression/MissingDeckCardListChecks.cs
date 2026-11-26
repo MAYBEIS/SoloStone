@@ -1040,6 +1040,77 @@ internal static class MissingDeckCardListChecks
             "the sample lines prove the editor guard flags a second owned-copy tally");
     }
 
+    // 改动59 A: clicking a marked deck editor slot lands the collection on THAT slot's card, not on the deck's
+    // first missing card. The fixture leaves three copies missing and clicks the last one in id order, so the old
+    // PickerCollectionRouteCard answer (the lowest id) can never make this test green. Enter has to run the same
+    // click, so the editor slots also have to name the shared keyboard action.
+    internal static void DeckEditorSlotClick_RoutesTheCollectionAtTheClickedCard()
+    {
+        WithProfile("slot-click-route", profile =>
+        {
+            var unowned = MissingThreeFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            var rows = profile.MissingDeckCards(draft.Id);
+            var gate = NativeUIProjection.PickerDeckGateFor(profile, true, draft);
+            Check(gate == NativeUIProjection.PickerDeckGate.MissingCards,
+                "the fixture must be a missing-copy deck: " + gate);
+            string slot = rows.Select(row => row.Split(' ')[0]).OrderBy(id => id, StringComparer.Ordinal).Last();
+            Check(slot != NativeUIProjection.PickerPlayFirstMissingCard(rows),
+                "premise: the clicked slot must not be the deck's first missing card: " + slot);
+            Check(unowned.Contains(slot, StringComparer.Ordinal),
+                "premise: the clicked slot is one of the fixture's missing cards: " + slot);
+            NativeUIProjection.CollectionEntry entry = NativeUIProjection.DeckEditorSlotEntry(slot, rows, true);
+            Check(entry != null && entry.Missing,
+                "the clicked slot must be marked: " + slot);
+            Check(NativeUIProjection.DeckEditorSlotRouteCard(gate, slot, rows, true) == slot,
+                "clicking a marked slot must route the collection at that slot's own card, not the first missing card");
+
+            string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+            Check(root != null, "the repository root must be readable for the editor click guard");
+            string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+            string click = ProbeBody(source, "private static void ClickMissingMark(Actor actor)", "#if !SOLOSTONE_RELEASE");
+            Check(click.Contains("DeckEditorSlotRouteCard(", StringComparison.Ordinal),
+                "the click must ask the projection for the clicked editor slot's card");
+            Check(click.Contains("CollectionDeckTileActor", StringComparison.Ordinal),
+                "the click must tell an editor slot from a collection page tile");
+            Check(click.Contains("PickerCollectionRouteFor(", StringComparison.Ordinal),
+                "the editor slot click must still take the one collection route");
+            string marking = ProbeBody(source, "private static void MarkMissingDeckEditorCards()",
+                "private static void BindMissingMarkTile");
+            Check(marking.Contains("missingKeyActions", StringComparison.Ordinal)
+                && marking.Contains("KeyboardAction", StringComparison.Ordinal),
+                "an editor slot must name the shared Enter action the click path runs");
+        });
+    }
+
+    // 改动59 B: a slot without the mark is not a collection jump: its own card is not missing, so the route names no
+    // card and the native editor click stays in charge. A deck that misses another card still routes that other card.
+    internal static void DeckEditorSlotClick_UnmarkedSlotStaysInTheEditor()
+    {
+        var rows = MissingWithOwned(UnownedCard, 2, 0);
+        Check(rows.Count == 1 && rows[0] == UnownedCard + " ×2",
+            "premise: the fixture misses exactly one card: " + string.Join(" | ", rows));
+        var missingGate = NativeUIProjection.PickerDeckGateFor(true, 2, false);
+        Check(missingGate == NativeUIProjection.PickerDeckGate.MissingCards,
+            "the fixture deck must miss copies: " + missingGate);
+        Check(NativeUIProjection.DeckEditorSlotRouteCard(missingGate, UnownedCard, rows, false) == UnownedCard,
+            "the marked slot keeps its own card");
+        Check(NativeUIProjection.DeckEditorSlotRouteCard(missingGate, OwnedCard, rows, false) == null,
+            "an unmarked slot must not enter the collection route");
+        Check(NativeUIProjection.DeckEditorSlotMarkText(OwnedCard, rows, false) == null,
+            "an unmarked slot carries no mark to click");
+        var startGate = NativeUIProjection.PickerDeckGateFor(true, 0, true);
+        Check(NativeUIProjection.DeckEditorSlotRouteCard(startGate, UnownedCard, rows, false) == null,
+            "a startable deck must not route any slot into the collection");
+
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the unmarked-slot guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+        string click = ProbeBody(source, "private static void ClickMissingMark(Actor actor)", "#if !SOLOSTONE_RELEASE");
+        Check(click.Contains("copies <= 0", StringComparison.Ordinal),
+            "a slot that stopped missing copies must not jump");
+    }
+
     internal static void Run()
     {
         MissingDeckCardRefusal_NoMissingCardsKeepsMessage();
@@ -1080,6 +1151,8 @@ internal static class MissingDeckCardListChecks
         DeckEditorSlot_TwoDemandedOneOwnedSaysOne();
         DeckEditorSlot_SatisfiedDemandKeepsNoMark();
         DeckEditorMissingMark_NativeSlotsReadTheProjection();
+        DeckEditorSlotClick_RoutesTheCollectionAtTheClickedCard();
+        DeckEditorSlotClick_UnmarkedSlotStaysInTheEditor();
         PickerRefusalDialog_DefaultFocusIsTheAcquireButton();
         PickerRefusalDialog_EscapeClosesWithoutChangingSelection();
     }
