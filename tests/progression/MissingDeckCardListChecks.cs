@@ -913,6 +913,62 @@ internal static class MissingDeckCardListChecks
             "an empty missing list must not turn a format refusal into a missing one");
     }
 
+    // 改动57 A: completing the missing card in the same session drops its mark and hands the start back.
+    // The page mark and the picker gate are both read from the profile as it is now, so neither a restart nor a
+    // re-save of the deck is needed once the card is owned.
+    internal static void CollectionMissingMark_CompletingTheCardRefreshesTheSameSession()
+    {
+        WithProfile("completion-refresh", profile =>
+        {
+            var cards = LocalDecks.Get("mage").CardIds;
+            cards[0] = PastCard;
+            cards[1] = UnownedCard;
+            profile.SaveDeck("Completion refresh", "HERO_08", cards);
+            LocalCustomDeck draft = profile.CustomDeck;
+
+            // ① before: the deck misses the card, the page marks it, and the start stays refused.
+            var beforeRows = profile.MissingDeckCards(draft.Id);
+            Check(beforeRows.Count == 1 && beforeRows[0] == UnownedCard + " ×1",
+                "premise: the deck misses exactly the one unowned card: " + string.Join(" | ", beforeRows));
+            var before = NativeUIProjection.CollectionMissingEntries(new[] { UnownedCard }, beforeRows, true).Single();
+            Check(before.Missing, "the page must mark the missing card before it is completed");
+            Check(NativeUIProjection.CollectionMissingMarkText(before.MissingCopies) == "缺 1 份",
+                "the page mark must name the one missing copy: " + NativeUIProjection.CollectionMissingMarkText(before.MissingCopies));
+            var beforeGate = NativeUIProjection.PickerDeckGateFor(profile, true, draft);
+            Check(beforeGate == NativeUIProjection.PickerDeckGate.MissingCards,
+                "the gate must refuse the deck for the missing card: " + beforeGate);
+            Check(!NativeUIProjection.PickerPlayEnabled(beforeGate), "a missing card must keep the start disabled");
+            Check(NativeUIProjection.PickerCollectionRouteFor(beforeGate) == NativeUIProjection.PickerCollectionRoute.CollectionManager,
+                "a missing card must route the entry to the collection");
+
+            // ② complete it in the same session, the way the collection does: one ledger commit on the same profile.
+            bool committed = profile.CommitChange(next =>
+            {
+                var row = next.Collection.SingleOrDefault(card => card.Id == UnownedCard && card.Premium == 0);
+                if (row == null) next.Collection.Add(new LocalCardCount { Id = UnownedCard, Count = 1, Acquired = 1 });
+                else { row.Count = checked(row.Count + 1); row.Acquired = checked(row.Acquired + 1); }
+                return true;
+            });
+            Check(committed, "the fixture must complete the card on the same profile");
+            Check(profile.OwnedCount(UnownedCard) == 1, "the same profile must own the completed card: " + profile.OwnedCount(UnownedCard));
+
+            var afterRows = profile.MissingDeckCards(draft.Id);
+            Check(afterRows.Count == 0, "the completed deck must miss no card: " + string.Join(" | ", afterRows));
+            var after = NativeUIProjection.CollectionMissingEntries(new[] { UnownedCard }, afterRows, true).Single();
+            Check(!after.Missing, "the page mark must be gone once the card is owned, with no restart");
+            Check(after.MissingCopies == 0, "the page mark must carry no missing copy once the card is owned: " + after.MissingCopies);
+            Check(NativeUIProjection.CollectionMissingMarkHint(after.MissingCopies) == null,
+                "a completed tile must carry no acquire hint");
+            var afterGate = NativeUIProjection.PickerDeckGateFor(profile, true, draft);
+            Check(afterGate == NativeUIProjection.PickerDeckGate.Start,
+                "the same session must hand the start back once the card is owned: " + afterGate);
+            Check(NativeUIProjection.PickerPlayEnabled(afterGate), "the start must be clickable again with no restart");
+            Check(NativeUIProjection.PickerPlayLabel("Play", afterGate, 0) == "Play",
+                "the entry must read the plain Play label again: " + NativeUIProjection.PickerPlayLabel("Play", afterGate, 0));
+            Check(NativeUIProjection.PickerCollectionRouteFor(afterGate) == NativeUIProjection.PickerCollectionRoute.None,
+                "a startable deck must keep no collection entry");
+        });
+    }
     internal static void Run()
     {
         MissingDeckCardRefusal_NoMissingCardsKeepsMessage();
@@ -934,6 +990,7 @@ internal static class MissingDeckCardListChecks
         CollectionEntries_WildMissingCardsAreMarked();
         CollectionEntries_OwnedCardsKeepNoMark();
         CollectionEntries_CompletedCardsLoseTheMark();
+        CollectionMissingMark_CompletingTheCardRefreshesTheSameSession();
         CollectionMissingMark_TwoDemandedZeroOwnedSaysTwo();
         CollectionMissingMark_TwoDemandedOneOwnedSaysOne();
         CollectionMissingMark_SatisfiedDemandKeepsNoMark();
