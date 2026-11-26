@@ -1569,15 +1569,16 @@ internal static partial class NativeUIProbe
     {
         var manager = CollectionManager.Get();
         if (manager == null) { log.LogWarning("NATIVE_PICKER_PLAY editor unavailable: no collection manager"); return; }
-        // 改动46: the pending card is written only once the transition really started. A refused navigation (a live
-        // scene, a running match, a blocked menu) used to leave the card behind, so the next manual visit to the
-        // collection jumped to the previous game's missing card.
+        // 改动47: the box transition starts before the scene change, the same order the home Collection button uses
+        // (OnLocalHubButton). 改动46 still holds: a refused navigation leaves no pending card behind for the next
+        // manual visit, so the clear is explicit here - an earlier click may still have armed one.
+        manager.NotifyOfBoxTransitionStart();
         if (!Navigate(SceneMgr.Mode.COLLECTIONMANAGER))
         {
+            pickerEditorCard = null; pickerEditorDeadline = 0;
             log.LogWarning("NATIVE_PICKER_PLAY editor navigation refused");
             return;
         }
-        manager.NotifyOfBoxTransitionStart();
         pickerEditorCard = cardId; pickerEditorDeadline = 0;
         log.LogInfo("NATIVE_PICKER_PLAY editor card=" + (cardId ?? "none"));
     }
@@ -1601,21 +1602,26 @@ internal static partial class NativeUIProbe
         if (display == null || pages == null || !display.IsReady()) return;
         // The retry budget starts when the collection is first ready, not at the click, so scene loading does not eat it.
         if (pickerEditorDeadline == 0) pickerEditorDeadline = Time.realtimeSinceStartup + PickerEditorRetrySeconds;
-        if (Time.realtimeSinceStartup > pickerEditorDeadline)
-        {
-            log.LogWarning("NATIVE_PICKER_PLAY editor no page for " + pickerEditorCard + " in view " + display.GetViewMode());
-            pickerEditorCard = null; pickerEditorDeadline = 0;
-            return;
-        }
+        // 改动47: keep-or-clear is one pure decision (NativeUIProjection.PickerEditorKeepsPending), so a runnable suite
+        // pins that only a real jump clears the pending card and that the budget and a fault clear it too.
         string card = pickerEditorCard;
-        try
-        {
-            if (display.GetViewMode() != CollectionUtils.ViewMode.CARDS) return;
-            if (!pages.JumpToPageWithCard(card, TAG_PREMIUM.NORMAL, null, null)) return;
-            pickerEditorCard = null; pickerEditorDeadline = 0;
-            log.LogInfo("NATIVE_PICKER_PLAY editor page=" + card);
-        }
-        catch (Exception error) { pickerEditorCard = null; pickerEditorDeadline = 0; log.LogWarning("NATIVE_PICKER_PLAY editor page failed: " + error.Message); }
+        bool cardPages = false, jumped = false, faulted = false;
+        bool overBudget = Time.realtimeSinceStartup > pickerEditorDeadline;
+        if (overBudget)
+            log.LogWarning("NATIVE_PICKER_PLAY editor no page for " + card + " in view " + display.GetViewMode());
+        else
+            try
+            {
+                if (display.GetViewMode() == CollectionUtils.ViewMode.CARDS)
+                {
+                    cardPages = true;
+                    jumped = pages.JumpToPageWithCard(card, TAG_PREMIUM.NORMAL, null, null);
+                    if (jumped) log.LogInfo("NATIVE_PICKER_PLAY editor page=" + card);
+                }
+            }
+            catch (Exception error) { faulted = true; log.LogWarning("NATIVE_PICKER_PLAY editor page failed: " + error.Message); }
+        if (NativeUIProjection.PickerEditorKeepsPending(cardPages, jumped, overBudget, faulted)) return;
+        pickerEditorCard = null; pickerEditorDeadline = 0;
     }
     internal static bool PickerCanStart => ready && !sceneWaiting && failure.Length == 0 && NativeResultsUI.CanStart
         && LocalLadder.Screen != "Starting" && LocalLadder.Screen != "Playing"

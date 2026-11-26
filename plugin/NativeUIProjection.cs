@@ -953,6 +953,11 @@ internal static class NativeUIProjection
     internal static PickerPlayStep PickerPlayStepFor(bool selected, int missing) =>
         !selected ? PickerPlayStep.None
             : PickerPlayRouteFor(missing) == PickerPlayRoute.Start ? PickerPlayStep.Start : PickerPlayStep.Editor;
+    // 改动47: whether ShowEditorCard keeps the pending card for another frame is one pure decision, so a runnable suite
+    // can pin "clear only once the collection really jumped": a view that is not the card pages, or a card page whose
+    // jump did not happen, keeps the intent; a jump that happened, a spent retry budget and a throwing page call clear it.
+    internal static bool PickerEditorKeepsPending(bool cardPages, bool jumped, bool overBudget, bool faulted) =>
+        !faulted && !overBudget && !(cardPages && jumped);
     // The card the collection opens at: the lowest card id of the missing list, read exactly as the refusal popup reads
     // it (blank rows name no card); null when the deck misses nothing.
     internal static string PickerPlayFirstMissingCard(IEnumerable<string> missing)
