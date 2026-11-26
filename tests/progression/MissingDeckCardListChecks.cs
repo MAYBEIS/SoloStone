@@ -11,6 +11,23 @@ internal static class MissingDeckCardListChecks
     // Nothing is owned, so every entry is missing exactly its own copies.
     private static List<string> Missing(LocalCustomDeck deck) => LocalCrafting.MissingDeckCardList(deck, (id, premium) => 0);
 
+    // 改动49 fixtures: a mage deck that holds a Past card makes the file Wild; EX1_287 is Standard and unowned in a
+    // fresh profile, while EX1_008 is owned by the starter collection.
+    private const string PastCard = "AT_004";
+    private const string UnownedCard = "EX1_287";
+    private const string OwnedCard = "EX1_008";
+
+    private static void WithProfile(string name, Action<LocalProfile> body)
+    {
+        string root = Path.Combine(Path.GetTempPath(), "hs-missingdecks-" + Guid.NewGuid());
+        Directory.CreateDirectory(root);
+        try
+        {
+            using (var profile = new LocalProfile(Path.Combine(root, name + ".xml"))) body(profile);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     // One card can be missing as a normal copy and a golden copy; the refusal must still name it once with the total.
     internal static void MissingDeckCardList_OneRowPerCardWithTotal()
     {
@@ -113,6 +130,89 @@ internal static class MissingDeckCardListChecks
         Check(!blank.Contains('\n'), "blank rows must add no line break: " + blank.Replace("\n", "\\n"));
     }
 
+    // 改动49: the picker's start refusal must come from the same gate the entry reads, so a Wild deck that misses a
+    // copy is refused before the click and the popup names the copy the player must acquire.
+    internal static void PickerStart_WildDeckWithUnownedCardRefusesStart()
+    {
+        WithProfile("start-wild", profile =>
+        {
+            var cards = LocalDecks.Get("mage").CardIds;
+            cards[0] = PastCard;          // Wild-admitted: owned by the Wild channel, never a missing copy
+            cards[1] = UnownedCard;       // Standard and unowned in a fresh profile: the one missing copy
+            profile.SaveDeck("Picker start wild", "HERO_08", cards);
+            LocalCustomDeck draft = profile.CustomDeck;
+
+            var rows = profile.MissingDeckCards(draft.Id);
+            Check(rows.Count == 1 && rows[0].StartsWith(UnownedCard, StringComparison.Ordinal),
+                "the fixture must miss only the unowned Standard copy: " + string.Join(" | ", rows));
+            Check(rows.All(row => !row.StartsWith(PastCard, StringComparison.Ordinal)),
+                "the Wild channel must own the Past card at deck start: " + string.Join(" | ", rows));
+
+            var gate = NativeUIProjection.PickerDeckGateFor(profile, true, draft);
+            Check(gate == NativeUIProjection.PickerDeckGate.MissingCards,
+                "a Wild deck missing a copy must be MissingCards: " + gate);
+            Check(!NativeUIProjection.PickerPlayEnabled(gate), "a deck missing a copy must not start the match");
+
+            string refusal = NativeUIProjection.PickerStartRefusal(gate, draft.Name, rows);
+            Check(refusal == NativeUIProjection.MissingCardRefusal(
+                    "Acquire missing cards and complete this deck before playing.", rows),
+                "StartPicked must refuse with the one missing-card text: " + (refusal ?? "null"));
+            Check(refusal != null && refusal.Contains(UnownedCard),
+                "the refusal must name the missing card: " + (refusal ?? "null"));
+        });
+    }
+
+    // 改动49: completing the same saved deck clears the refusal and gives the entry back.
+    internal static void PickerStart_CompletedDeckEnablesPlay()
+    {
+        WithProfile("start-restored", profile =>
+        {
+            var cards = LocalDecks.Get("mage").CardIds;
+            cards[0] = PastCard;
+            cards[1] = UnownedCard;
+            profile.SaveDeck("Picker start wild", "HERO_08", cards);
+            long id = profile.CustomDeck.Id;
+
+            cards[1] = OwnedCard;         // same saved deck, now every copy is owned
+            profile.SaveDeck("Picker start wild", "HERO_08", cards);
+            LocalCustomDeck draft = profile.CustomDeck;
+            Check(draft.Id == id, "the fixture must complete the same saved deck: " + draft.Id);
+
+            var rows = profile.MissingDeckCards(draft.Id);
+            Check(rows.Count == 0, "the completed deck must miss no card: " + string.Join(" | ", rows));
+            var gate = NativeUIProjection.PickerDeckGateFor(profile, true, draft);
+            Check(gate == NativeUIProjection.PickerDeckGate.Start, "the completed deck must be startable: " + gate);
+            Check(NativeUIProjection.PickerPlayEnabled(gate), "the completed deck must give the start back");
+            Check(NativeUIProjection.PickerStartRefusal(gate, draft.Name, rows) == null,
+                "a startable deck must have nothing left to refuse");
+        });
+    }
+
+    // 改动49: StartPicked keeps no completeness judgment of its own: it must read the same gate and the same refusal
+    // text as the entry, so the disabled state and the popup can never disagree. StartPicked is Unity-side and is not
+    // compiled into this suite, so the guard reads the plugin source; the sample below proves it flags the old line.
+    private static bool StartPickedHasOwnCompletenessJudgment(string body) =>
+        body.Contains("IsDeckComplete", StringComparison.Ordinal);
+
+    internal static void PickerStart_StartPickedTakesItsRefusalFromTheOneGate()
+    {
+        Check(StartPickedHasOwnCompletenessJudgment("if (custom != null && !Profile.IsDeckComplete(custom.Id)) { }"),
+            "the guard must flag the completeness judgment it forbids");
+
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the single-source guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin/NativeUIProbe.cs"));
+        int start = source.IndexOf("internal static void StartPicked(bool rematch)", StringComparison.Ordinal);
+        Check(start >= 0, "StartPicked must exist in NativeUIProbe.cs");
+        int end = source.IndexOf("private static bool HomeButtonGate()", start, StringComparison.Ordinal);
+        Check(end > start, "StartPicked must end before HomeButtonGate");
+        string body = source.Substring(start, end - start);
+        Check(!StartPickedHasOwnCompletenessJudgment(body),
+            "StartPicked must keep no completeness judgment: the picker gate is the only one");
+        Check(body.Contains("PickerStartRefusal", StringComparison.Ordinal),
+            "StartPicked must refuse through the picker's one start decision");
+    }
+
     internal static void Run()
     {
         MissingDeckCardRefusal_NoMissingCardsKeepsMessage();
@@ -123,5 +223,8 @@ internal static class MissingDeckCardListChecks
         MissingDeckCardRefusal_CountsShareOneRightEdge();
         MissingDeckCardRefusal_EndsWithMissingTotal();
         MissingCardRefusal_RowsReadInCardIdOrder();
+        PickerStart_WildDeckWithUnownedCardRefusesStart();
+        PickerStart_CompletedDeckEnablesPlay();
+        PickerStart_StartPickedTakesItsRefusalFromTheOneGate();
     }
 }

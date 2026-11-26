@@ -981,6 +981,13 @@ internal static class NativeUIProjection
     // The start refusal for an illegal deck, spelled the way the repository already refuses it (LocalShop.ValidateDeck
     // throws "Invalid local deck: <name>"). The missing-copy popup keeps its own text and card list.
     internal static string PickerIllegalDeckRefusal(string name) => "Invalid local deck: " + (name ?? "");
+    // 改动49: the start refusal is one decision taken from the same gate the entry reads. A deck that misses copies
+    // keeps the repository's missing-card list, an illegal deck keeps its own spelling, and a startable deck has
+    // nothing to refuse. StartPicked calls this, so no second completeness judgment can disagree with the button.
+    internal static string PickerStartRefusal(PickerDeckGate gate, string deckName, IEnumerable<string> missing) =>
+        gate == PickerDeckGate.MissingCards
+            ? MissingCardRefusal("Acquire missing cards and complete this deck before playing.", missing)
+            : gate == PickerDeckGate.IllegalDeck ? PickerIllegalDeckRefusal(deckName) : null;
     // 改动47: whether ShowEditorCard keeps the pending card for another frame is one pure decision, so a runnable suite
     // can pin "clear only once the collection really jumped": a view that is not the card pages, or a card page whose
     // jump did not happen, keeps the intent; a jump that happened, a spent retry budget and a throwing page call clear it.

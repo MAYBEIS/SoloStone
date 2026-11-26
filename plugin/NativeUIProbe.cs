@@ -1649,17 +1649,21 @@ internal static partial class NativeUIProbe
             var local = ValidateNative(native);
             selected = native.ID + "|" + native.Name + "|" + native.HeroCardID + "|" + string.Join(",", native.GetCardsWithCardID().OrderBy(id => id));
             LocalCustomDeck custom = Profile.GetDraft(native.ID);
-            // 改动48: the second gate reads the same states as the entry, so the popup names the reason the entry already
-            // showed instead of always blaming missing cards.
+            // 改动49: the second gate is the picker's one start decision: the same gate, the same refusal text and the
+            // same disabled state the entry shows, so StartPicked keeps no completeness judgment of its own.
             if (custom != null) {
                 var gate = NativeUIProjection.PickerDeckGateFor(Profile, true, custom);
-                if (gate != NativeUIProjection.PickerDeckGate.Start) {
+                IReadOnlyList<string> missing = null;
+                if (gate == NativeUIProjection.PickerDeckGate.MissingCards) {
+                    try { missing = Profile.MissingDeckCards(custom.Id); }
+                    catch (ArgumentException) { }
+                    catch (InvalidOperationException) { }
+                }
+                string refusal = NativeUIProjection.PickerStartRefusal(gate, custom.Name, missing);
+                if (refusal != null) {
                     DialogManager.Get()?.ShowPopup(new AlertPopup.PopupInfo {
                         m_headerText = NativeStrings.Get("GLUE_INCOMPLETE_DECK_HEADER", "Incomplete deck"),
-                        m_text = gate == NativeUIProjection.PickerDeckGate.MissingCards
-                            ? NativeUIProjection.MissingCardRefusal("Acquire missing cards and complete this deck before playing.",
-                                Profile.MissingDeckCards(custom.Id))
-                            : NativeUIProjection.PickerIllegalDeckRefusal(custom.Name),
+                        m_text = refusal,
                         m_responseDisplay = AlertPopup.ResponseDisplay.OK
                     });
                     return;
