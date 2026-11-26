@@ -80,6 +80,52 @@ internal static class PickerPlayEntryChecks
         });
     }
 
+    // 改动45: a deck that misses copies sends the Play click into the collection, at the first missing card,
+    // instead of leaving the greyed entry dead behind the refusal.
+    internal static void PickerPlay_MissingDeckOpensTheEditor()
+    {
+        WithProfile("editor", profile =>
+        {
+            var cards = LocalDecks.Get("mage").CardIds;
+            cards[0] = PastCard;      // Wild-admitted, owned at deck start
+            cards[1] = UnownedCard;   // Standard and unowned: the one missing copy
+            profile.SaveDeck("Picker wild", "HERO_08", cards);
+            LocalCustomDeck draft = profile.CustomDeck;
+            int missing = NativeUIProjection.PickerMissingCards(profile, draft);
+            Check(missing == 1, "the fixture must miss exactly one copy: " + missing);
+            Check(NativeUIProjection.PickerPlayRouteFor(missing) == NativeUIProjection.PickerPlayRoute.Editor,
+                "a deck that misses copies must send Play into the collection");
+            var rows = profile.MissingDeckCards(draft.Id);
+            Check(NativeUIProjection.PickerPlayFirstMissingCard(rows) == UnownedCard,
+                "the editor must open at the one missing card: " + NativeUIProjection.PickerPlayFirstMissingCard(rows));
+        });
+    }
+
+    // (2b) A complete deck keeps the start path and names no card to open.
+    internal static void PickerPlay_CompleteDeckStartsTheMatch()
+    {
+        WithProfile("start", profile =>
+        {
+            profile.SaveDeck("Picker play", "HERO_08", LocalDecks.Get("mage").CardIds);
+            LocalCustomDeck draft = profile.CustomDeck;
+            int missing = NativeUIProjection.PickerMissingCards(profile, draft);
+            Check(missing == 0, "a complete deck must miss no card: " + missing);
+            Check(NativeUIProjection.PickerPlayRouteFor(missing) == NativeUIProjection.PickerPlayRoute.Start,
+                "a complete deck must keep the start path");
+            Check(NativeUIProjection.PickerPlayFirstMissingCard(profile.MissingDeckCards(draft.Id)) == null,
+                "a complete deck must name no first missing card");
+        });
+    }
+
+    // (2c) The opened card is the lowest card id of the list, whatever order the rows arrive in, and blank rows
+    // name no card (the same reading the refusal list uses).
+    internal static void PickerPlay_FirstMissingCardReadsInCardIdOrder()
+    {
+        string first = NativeUIProjection.PickerPlayFirstMissingCard(new[] { "ZZZ_002 ×1", " ", "EX1_287 ×1", "AAA_001 ×2" });
+        Check(first == "AAA_001", "the first missing card must be the lowest card id: " + first);
+        Check(NativeUIProjection.PickerPlayFirstMissingCard(null) == null, "no rows must name no card");
+    }
+
     internal static void Run()
     {
         PickerPlay_CompleteDeckKeepsTheEntry();
@@ -88,5 +134,11 @@ internal static class PickerPlayEntryChecks
         Console.WriteLine("PASS picker Play entry names one missing copy and locks the deck");
         PickerPlay_CompletedDeckClearsTheEntry();
         Console.WriteLine("PASS picker Play entry clears the suffix once the same deck is complete");
+        PickerPlay_MissingDeckOpensTheEditor();
+        Console.WriteLine("PASS a deck missing one copy sends Play into the collection at its missing card");
+        PickerPlay_CompleteDeckStartsTheMatch();
+        Console.WriteLine("PASS a complete deck keeps the start path and names no card to open");
+        PickerPlay_FirstMissingCardReadsInCardIdOrder();
+        Console.WriteLine("PASS the opened card is the lowest missing card id");
     }
 }
