@@ -1103,10 +1103,44 @@ internal static class NativeUIProjection
     // 改动49: the start refusal is one decision taken from the same gate the entry reads. A deck that misses copies
     // keeps the repository's missing-card list, an illegal deck keeps its own spelling, and a startable deck has
     // nothing to refuse. StartPicked calls this, so no second completeness judgment can disagree with the button.
-    internal static string PickerStartRefusal(PickerDeckGate gate, string deckName, IEnumerable<string> missing) =>
+    internal static string PickerStartRefusal(PickerDeckGate gate, string deckName, IEnumerable<string> missing,
+        IEnumerable<string> deckCards = null, bool wild = false) =>
         gate == PickerDeckGate.MissingCards
-            ? MissingCardRefusal("Acquire missing cards and complete this deck before playing.", missing)
-            : gate == PickerDeckGate.IllegalDeck ? PickerIllegalDeckRefusal(deckName) : null;
+            ? PickerMissingCopiesRefusal(missing)
+            : gate == PickerDeckGate.IllegalDeck
+                ? PickerFormatRefusal(deckCards, wild) ?? PickerIllegalDeckRefusal(deckName)
+                : null;
+    // 改动56: a deck that misses copies says how many and which one comes first: every missing copy is tallied the way
+    // MissingCardRefusal tallies it, and the card is the first row (the lowest card id) the acquire entry opens, so the
+    // popup and the entry can never name different cards.
+    internal static string PickerMissingCopiesRefusal(IEnumerable<string> missing)
+    {
+        var rows = missing?.Where(row => !string.IsNullOrWhiteSpace(row))
+            .OrderBy(RowCardId, StringComparer.Ordinal).ToArray() ?? Array.Empty<string>();
+        if (rows.Length == 0) return "缺 0 张";
+        int copies = rows.Sum(row => MissingCopies(RowCount(row)));
+        return "缺 " + copies + " 张：" + RowCardId(rows[0]);
+    }
+    // 改动56: a card the current format does not admit can never be acquired, so its refusal must read as the format's
+    // own refusal and never as a missing copy. The Standard format admits the Standard sets; the Wild format admits
+    // those and the manifest's Past cards through the parallel Wild channel, so a Wild deck is never refused for its
+    // format and this names no card there. The predicate is the one LocalShop.ValidateDeck rejects with "Invalid
+    // Standard recipe deck", so the popup names the same card the save/start path refuses.
+    internal static string PickerFormatRefusal(IEnumerable<string> deckCards, bool wild)
+    {
+        if (wild || deckCards == null) return null;
+        string card = deckCards.FirstOrDefault(id => id != null
+            && !LocalDecks.IsCustomCard(id) && !LocalCardCatalog.IsCore(id)
+            && !LocalShop.IsStandardCard(SabberStoneCore.Model.Cards.FromId(id))
+            && !LocalProfile.IsWildAdmittedCard(id));
+        return card == null ? null : "此格式不允许 " + card;
+    }
+    // A row's count token follows its last space ("cardId ×N"); a row without one has no count token.
+    private static string RowCount(string row)
+    {
+        int space = row.LastIndexOf(' ');
+        return space < 0 ? string.Empty : row.Substring(space + 1);
+    }
     // 改动47: whether ShowEditorCard keeps the pending card for another frame is one pure decision, so a runnable suite
     // can pin "clear only once the collection really jumped": a view that is not the card pages, or a card page whose
     // jump did not happen, keeps the intent; a jump that happened, a spent retry budget and a throwing page call clear it.

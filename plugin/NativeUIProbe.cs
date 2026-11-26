@@ -1686,7 +1686,9 @@ internal static partial class NativeUIProbe
                     catch (ArgumentException) { }
                     catch (InvalidOperationException) { }
                 }
-                string refusal = NativeUIProjection.PickerStartRefusal(gate, custom.Name, missing);
+                // 改动56: the refusal names the reason: a missing copy says how many and which, a format-refused card
+                // says the format refuses it. The deck's cards and the save's format are read, never judged, here.
+                string refusal = NativeUIProjection.PickerStartRefusal(gate, custom.Name, missing, custom.Cards, Profile.PrefersWild);
                 if (refusal != null) {
                     ShowPickerStartRefusal(refusal, gate, missing);
                     return;

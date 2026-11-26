@@ -154,9 +154,9 @@ internal static class MissingDeckCardListChecks
             Check(!NativeUIProjection.PickerPlayEnabled(gate), "a deck missing a copy must not start the match");
 
             string refusal = NativeUIProjection.PickerStartRefusal(gate, draft.Name, rows);
-            Check(refusal == NativeUIProjection.MissingCardRefusal(
-                    "Acquire missing cards and complete this deck before playing.", rows),
-                "StartPicked must refuse with the one missing-card text: " + (refusal ?? "null"));
+            // 改动56: a deck that misses copies says how many and which card comes first, not the acquire sentence.
+            Check(refusal == "缺 1 张：" + UnownedCard,
+                "StartPicked must refuse with the missing-copy count and the first card: " + (refusal ?? "null"));
             Check(refusal != null && refusal.Contains(UnownedCard),
                 "the refusal must name the missing card: " + (refusal ?? "null"));
         });
@@ -854,6 +854,65 @@ internal static class MissingDeckCardListChecks
             "closing the popup must leave the picker's deck selection untouched");
     }
 
+    // 改动56 A: a deck that misses copies is refused with its own wording: the total number of missing copies and the
+    // card the acquire entry jumps to (the lowest card id, the same first row PickerPlayFirstMissingCard reads), so the
+    // popup and the entry can never name different cards and the reason reads as "missing", not as a format problem.
+    internal static void PickerStartRefusal_MissingCopiesNamesTheCountAndFirstCard()
+    {
+        var rows = new List<string> { "EX1_287 ×1", "AT_004 ×2" };
+        var gate = NativeUIProjection.PickerDeckGateFor(true, 3, false);
+        Check(gate == NativeUIProjection.PickerDeckGate.MissingCards, "three missing copies must be MissingCards: " + gate);
+
+        string refusal = NativeUIProjection.PickerStartRefusal(gate, "Deck", rows);
+        Check(refusal != null && refusal.Contains('缺'),
+            "a deck that misses copies must say so with the repository's missing wording: " + (refusal ?? "null"));
+        Check(refusal == "缺 3 张：AT_004",
+            "the refusal must tally every missing copy and name the first card in id order: " + (refusal ?? "null"));
+        Check(refusal != null && refusal.Contains("AT_004"),
+            "the refusal must name the first missing card by card id: " + (refusal ?? "null"));
+        Check(refusal != null && !refusal.Contains("此格式不允许"),
+            "a missing copy is not a format refusal: " + (refusal ?? "null"));
+        // The same first row the acquire entry opens, so the popup and the entry agree.
+        Check(NativeUIProjection.PickerCollectionRouteCard(gate, rows) == "AT_004",
+            "the refusal must name the card the acquire entry opens");
+    }
+
+    // 改动56 B: a card the current format does not admit cannot be acquired, so its refusal must say the format
+    // refuses it and must not read as a missing copy. BE_000 is a manifest Inactive card: outside the Standard sets and
+    // outside the Wild channel, so no format admits it. The predicate is the one LocalShop.ValidateDeck rejects with
+    // "Invalid Standard recipe deck", and a Wild deck is never refused for its format.
+    internal static void PickerStartRefusal_FormatRefusedCardSaysFormatNotMissing()
+    {
+        const string inactive = "BE_000";
+        Check(!LocalShop.IsStandardCard(SabberStoneCore.Model.Cards.FromId(inactive)),
+            "the fixture card must be outside the Standard sets: " + inactive);
+        Check(!LocalProfile.IsWildAdmittedCard(inactive),
+            "the fixture card must be outside the Wild channel too: " + inactive);
+
+        var cards = new List<string> { OwnedCard, inactive };
+        var gate = NativeUIProjection.PickerDeckGateFor(true, 0, false);
+        Check(gate == NativeUIProjection.PickerDeckGate.IllegalDeck,
+            "a complete deck the format refuses must be IllegalDeck: " + gate);
+
+        string refusal = NativeUIProjection.PickerStartRefusal(gate, "Deck", null, cards, false);
+        Check(refusal != null && refusal.Contains("此格式不允许"),
+            "a card the format refuses must say the format refuses it: " + (refusal ?? "null"));
+        Check(refusal != null && refusal.Contains(inactive),
+            "the refusal must name the card the format refuses: " + (refusal ?? "null"));
+        Check(refusal != null && !refusal.Contains('缺'),
+            "a format refusal must never read as a missing copy: " + (refusal ?? "null"));
+
+        // A Wild deck admits Standard and Past cards, so it has no format refusal to name; the illegal-deck wording stays.
+        Check(NativeUIProjection.PickerStartRefusal(gate, "Deck", null, cards, true)
+                == NativeUIProjection.PickerIllegalDeckRefusal("Deck"),
+            "a Wild deck's illegal deck must keep the repository's illegal-deck wording");
+        Check(NativeUIProjection.PickerStartRefusal(gate, "Deck", null, null, false)
+                == NativeUIProjection.PickerIllegalDeckRefusal("Deck"),
+            "a deck with no readable cards must keep the repository's illegal-deck wording");
+        Check(NativeUIProjection.PickerStartRefusal(gate, "Deck", new List<string>(), cards, false) == "此格式不允许 " + inactive,
+            "an empty missing list must not turn a format refusal into a missing one");
+    }
+
     internal static void Run()
     {
         MissingDeckCardRefusal_NoMissingCardsKeepsMessage();
@@ -867,6 +926,8 @@ internal static class MissingDeckCardListChecks
         PickerStart_WildDeckWithUnownedCardRefusesStart();
         PickerStart_CompletedDeckEnablesPlay();
         PickerStart_StartPickedTakesItsRefusalFromTheOneGate();
+        PickerStartRefusal_MissingCopiesNamesTheCountAndFirstCard();
+        PickerStartRefusal_FormatRefusedCardSaysFormatNotMissing();
         PickerPlayLabel_MissingThreeNamesTheCount();
         PickerCollectionRoute_MissingCardsOpensAtTheFirstMissingCard();
         PickerCollectionRoute_CompletedDeckHasNoEntry();
