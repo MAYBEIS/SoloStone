@@ -68,6 +68,9 @@ internal static partial class NativeUIProbe
     private static PackOpening armedPack;
     private static PackOpeningDirector revealDirector;
     private static object boundButton;
+    private static PlayButton pickerPlay;
+    private static string pickerPlayBase;
+    private static bool pickerPlayLocked;
     private static Box boundHubBox;
     private static SceneMgr.Mode target;
     private static long lastSelectedId;
@@ -1458,6 +1461,43 @@ internal static partial class NativeUIProbe
             ValidateNative(native);
             selected = native.ID + "|" + native.Name + "|" + native.HeroCardID + "|" + string.Join(",", native.GetCardsWithCardID().OrderBy(id => id));
         }
+        ProjectPickerPlay(tray, native);
+    }
+
+    // 改动44: Play itself states a saved deck's missing cards before the click: the label gains "（缺 N 张）" and the button
+    // is disabled, so an incomplete deck cannot be started from the picker. StartPicked keeps its refusal as the second gate.
+    private static void ProjectPickerPlay(DeckPickerTrayDisplay tray, CollectionDeck native)
+    {
+        var play = tray == null ? null : Field(tray, "m_playButton") as PlayButton;
+        if (play == null) { pickerPlay = null; pickerPlayBase = null; pickerPlayLocked = false; return; }
+        var text = PickerPlayText(play);
+        if (!ReferenceEquals(play, pickerPlay))
+        {
+            pickerPlay = play; pickerPlayLocked = false;
+            pickerPlayBase = text == null ? null : ProfileFormKit.TextOf(text);
+        }
+        // The label is laid out a frame after the picker appears; leaving it alone keeps the native entry untouched.
+        if (text == null || string.IsNullOrEmpty(pickerPlayBase)) return;
+        int missing = NativeUIProjection.PickerMissingCards(Profile, native == null ? null : Profile.GetDraft(native.ID));
+        string wanted = NativeUIProjection.PickerPlayLabel(pickerPlayBase, missing);
+        if (ProfileFormKit.TextOf(text) != wanted) ProfileFormKit.SetText(text, wanted);
+        bool locked = !NativeUIProjection.PickerPlayEnabled(missing);
+        if (locked == pickerPlayLocked) return;
+        play.Disable(locked);
+        pickerPlayLocked = locked;
+        log.LogInfo(locked ? "NATIVE_PICKER_PLAY locked missing=" + missing : "NATIVE_PICKER_PLAY unlocked");
+    }
+
+    // The Play button's own caption (UIBButton.m_ButtonText), taken from whichever class in its chain declares the field, so
+    // the projection does not depend on the client's inheritance from UIBButton.
+    private static Component PickerPlayText(PlayButton play)
+    {
+        for (var type = play.GetType(); type != null; type = type.BaseType)
+        {
+            var field = type.GetField("m_ButtonText", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            if (field != null) return field.GetValue(play) as Component;
+        }
+        return null;
     }
     // The ledger key a match on this native deck settles under (what StartPicked passes to LocalLadder.StartSelected); null when unmapped.
     internal static string DeckKeyOf(CollectionDeck native)

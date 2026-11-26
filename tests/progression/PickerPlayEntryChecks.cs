@@ -83,7 +83,10 @@ internal static class PickerPlayEntryChecks
     internal static void Run()
     {
         PickerPlay_CompleteDeckKeepsTheEntry();
+        Console.WriteLine("PASS picker Play entry keeps the native label and stays usable on a complete deck");
         PickerPlay_IncompleteDeckSaysHowManyAndLocks();
+        Console.WriteLine("PASS picker Play entry names one missing copy and locks the deck");
         PickerPlay_CompletedDeckClearsTheEntry();
+        Console.WriteLine("PASS picker Play entry clears the suffix once the same deck is complete");
     }
 }

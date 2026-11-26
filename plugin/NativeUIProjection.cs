@@ -934,6 +934,22 @@ internal static class NativeUIProjection
         return message + " Missing: " + string.Join("\n", aligned) + "\n"
             + parts.Sum(part => MissingCopies(part.Count)) + " cards missing.";
     }
+    // 改动44: the picker's Play entry states how far an incomplete deck is from playable before any click. A deck that
+    // misses copies keeps the native label and gains one "（缺 N 张）" suffix, and an entry that misses cards cannot start a
+    // match: the start refusal on click (NativeUIProbe.StartPicked) stays as the second gate.
+    internal static string PickerPlayLabel(string label, int missing) =>
+        missing > 0 ? (label ?? "") + "（缺 " + missing + " 张）" : label;
+    internal static bool PickerPlayEnabled(int missing) => missing <= 0;
+    // The missing slots of the selected saved draft, the same count the start refusal prints (LocalProfile
+    // .MissingDeckSlotCount, Wild-aware). A deck that cannot be measured (no saved draft, or a legacy slot outside the
+    // saved list) reports nothing, so the native Play button keeps the state the client gave it.
+    internal static int PickerMissingCards(LocalProfile profile, LocalCustomDeck draft)
+    {
+        if (profile == null || draft == null) return 0;
+        try { return profile.MissingDeckSlotCount(draft.Id); }
+        catch (ArgumentException) { return 0; }
+        catch (InvalidOperationException) { return 0; }
+    }
     // A row's card id stands before the first space (the count follows it); a row without a count is all id.
     private static string RowCardId(string row)
     {
