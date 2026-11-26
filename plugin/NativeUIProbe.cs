@@ -72,6 +72,7 @@ internal static partial class NativeUIProbe
     private static string pickerPlayBase;
     private static bool? pickerPlayLocked;
     private static string pickerEditorCard;
+    private static float pickerEditorDeadline;
     private static Box boundHubBox;
     private static SceneMgr.Mode target;
     private static long lastSelectedId;
@@ -368,6 +369,8 @@ internal static partial class NativeUIProbe
     {
         if (failure.Length != 0) return;
         failure = error.ToString(); ready = false; sceneWaiting = false;
+        // 改动46: a failed probe must not leave a pending editor card behind for the next collection visit.
+        pickerEditorCard = null; pickerEditorDeadline = 0;
         log.LogError("NATIVE_UI_BLOCKED " + failure); State("Blocked");
         ScreenCapture.CaptureScreenshot(Path.Combine(Reports, "native-ui-blocked.png"));
     }
@@ -1494,6 +1497,10 @@ internal static partial class NativeUIProbe
         int missing = NativeUIProjection.PickerMissingCards(Profile, native == null ? null : Profile.GetDraft(native.ID));
         string wanted = NativeUIProjection.PickerPlayLabel(pickerPlayBase, missing);
         if (ProfileFormKit.TextOf(text) != wanted) ProfileFormKit.SetText(text, wanted);
+        // 改动46: with no selected deck the missing count is unknown, not zero. Never touch the native enabled state
+        // then: a first projection used to force-enable a Play button the client had disabled, and a click would have
+        // had no deck to route. Resetting the applied state re-applies the look once a deck is really selected.
+        if (native == null) { pickerPlayLocked = null; return; }
         bool locked = !NativeUIProjection.PickerPlayEnabled(missing);
         if (locked == pickerPlayLocked) return;
         // Re-apply the look on every state change, so a format switch or a native re-layout cannot leave a stale label
@@ -1535,7 +1542,15 @@ internal static partial class NativeUIProbe
             var native = tray?.GetSelectedCollectionDeck();
             var draft = native == null ? null : Profile.GetDraft(native.ID);
             int missing = NativeUIProjection.PickerMissingCards(Profile, draft);
-            if (NativeUIProjection.PickerPlayRouteFor(missing) == NativeUIProjection.PickerPlayRoute.Start)
+            // 改动46: no selected deck means there is nothing to start and nothing to fix; before, the click fell through
+            // to StartPicked and ValidateNative(null) put the whole probe into Blocked.
+            var step = NativeUIProjection.PickerPlayStepFor(native != null, missing);
+            if (step == NativeUIProjection.PickerPlayStep.None)
+            {
+                log.LogInfo("NATIVE_PICKER_PLAY ignored: no selected deck");
+                return;
+            }
+            if (step == NativeUIProjection.PickerPlayStep.Start)
             {
                 StartPicked(false);
                 return;
@@ -1552,40 +1567,55 @@ internal static partial class NativeUIProbe
     // collection flips to the pending card (ShowEditorCard). No new UI is built.
     private static void OpenMissingCardEditor(string cardId)
     {
-        pickerEditorCard = cardId;
         var manager = CollectionManager.Get();
         if (manager == null) { log.LogWarning("NATIVE_PICKER_PLAY editor unavailable: no collection manager"); return; }
+        // 改动46: the pending card is written only once the transition really started. A refused navigation (a live
+        // scene, a running match, a blocked menu) used to leave the card behind, so the next manual visit to the
+        // collection jumped to the previous game's missing card.
+        if (!Navigate(SceneMgr.Mode.COLLECTIONMANAGER))
+        {
+            log.LogWarning("NATIVE_PICKER_PLAY editor navigation refused");
+            return;
+        }
         manager.NotifyOfBoxTransitionStart();
-        Navigate(SceneMgr.Mode.COLLECTIONMANAGER);
+        pickerEditorCard = cardId; pickerEditorDeadline = 0;
         log.LogInfo("NATIVE_PICKER_PLAY editor card=" + (cardId ?? "none"));
     }
-    // 改动45: once the collection is up, open the first missing card's page. The collection page manager has no row
-    // selection, so this is the deepest reach the existing structure offers: the collection stops on that card.
+    // 改动45/46: once the collection is up, open the first missing card's page. The collection page manager has no row
+    // selection, so this is the deepest reach the existing structure offers: the collection stops on that card. The
+    // pending card is cleared only after the collection really jumped there: a view that is not the card pages, or a
+    // page manager that is not ready, keeps it for the next frame instead of dropping the promise.
+    private const float PickerEditorRetrySeconds = 10f;
     private static void ShowEditorCard()
     {
         if (pickerEditorCard == null || sceneWaiting || !SceneMgr.IsInitialized()) return;
         SceneMgr.Mode? mode = SceneMgr.Get()?.GetMode();
         if (mode != SceneMgr.Mode.COLLECTIONMANAGER)
         {
-            if (mode != SceneMgr.Mode.TOURNAMENT) pickerEditorCard = null;
+            // Only the picker may keep the intent: any other scene is a leftover (the match started, the player left).
+            if (mode != SceneMgr.Mode.TOURNAMENT) { pickerEditorCard = null; pickerEditorDeadline = 0; }
             return;
         }
         var display = CollectionManager.Get()?.GetCollectibleDisplay() as CollectionManagerDisplay;
         var pages = display?.GetPageManager() as CollectionPageManager;
         if (display == null || pages == null || !display.IsReady()) return;
+        // The retry budget starts when the collection is first ready, not at the click, so scene loading does not eat it.
+        if (pickerEditorDeadline == 0) pickerEditorDeadline = Time.realtimeSinceStartup + PickerEditorRetrySeconds;
+        if (Time.realtimeSinceStartup > pickerEditorDeadline)
+        {
+            log.LogWarning("NATIVE_PICKER_PLAY editor no page for " + pickerEditorCard + " in view " + display.GetViewMode());
+            pickerEditorCard = null; pickerEditorDeadline = 0;
+            return;
+        }
         string card = pickerEditorCard;
-        pickerEditorCard = null;
         try
         {
-            if (display.GetViewMode() != CollectionUtils.ViewMode.CARDS)
-            {
-                log.LogInfo("NATIVE_PICKER_PLAY editor stopped in view " + display.GetViewMode());
-                return;
-            }
-            bool found = pages.JumpToPageWithCard(card, TAG_PREMIUM.NORMAL, null, null);
-            log.LogInfo(found ? "NATIVE_PICKER_PLAY editor page=" + card : "NATIVE_PICKER_PLAY editor no page for " + card);
+            if (display.GetViewMode() != CollectionUtils.ViewMode.CARDS) return;
+            if (!pages.JumpToPageWithCard(card, TAG_PREMIUM.NORMAL, null, null)) return;
+            pickerEditorCard = null; pickerEditorDeadline = 0;
+            log.LogInfo("NATIVE_PICKER_PLAY editor page=" + card);
         }
-        catch (Exception error) { log.LogWarning("NATIVE_PICKER_PLAY editor page failed: " + error.Message); }
+        catch (Exception error) { pickerEditorCard = null; pickerEditorDeadline = 0; log.LogWarning("NATIVE_PICKER_PLAY editor page failed: " + error.Message); }
     }
     internal static bool PickerCanStart => ready && !sceneWaiting && failure.Length == 0 && NativeResultsUI.CanStart
         && LocalLadder.Screen != "Starting" && LocalLadder.Screen != "Playing"
@@ -1727,12 +1757,14 @@ internal static partial class NativeUIProbe
         if (report) log.LogInfo("NATIVE_MENU home enabled=TRADITIONAL,OPEN_PACKS,COLLECTION; unsupported modes disabled with backlog tooltips; journal hidden");
     }
 
-    public static void Navigate(SceneMgr.Mode mode)
+    // 改动46: reports whether the transition really started, so a caller that arms state for the destination scene (the
+    // picker's pending editor card) can tell a refused navigation from a queued one.
+    public static bool Navigate(SceneMgr.Mode mode)
     {
         try
         {
-            if (!ready || sceneWaiting || replayRunning || LocalLadder.Screen == "Playing" || LocalLadder.Screen == "Starting") return;
-            if (!NativeResultsUI.CanNavigate(mode == SceneMgr.Mode.HUB)) return;
+            if (!ready || sceneWaiting || replayRunning || LocalLadder.Screen == "Playing" || LocalLadder.Screen == "Starting") return false;
+            if (!NativeResultsUI.CanNavigate(mode == SceneMgr.Mode.HUB)) return false;
             if (mode != SceneMgr.Mode.HUB && mode != SceneMgr.Mode.PACKOPENING && mode != SceneMgr.Mode.COLLECTIONMANAGER && mode != SceneMgr.Mode.TOURNAMENT)
                 throw new ArgumentException("Unsupported native UI target");
             if (mode == SceneMgr.Mode.PACKOPENING)
@@ -1755,8 +1787,9 @@ internal static partial class NativeUIProbe
             if (SplashScreen.Get() != null)
                 Processor.QueueJob("NativeUI.HideSplash", SplashScreen.Get().Hide(transition), Array.Empty<IJobDependency>());
             else Processor.QueueJob(transition);
+            return true;
         }
-        catch (Exception error) { Fail(error); }
+        catch (Exception error) { Fail(error); return false; }
     }
     private static IEnumerator<IAsyncJobResult> StageScene(SceneMgr.Mode mode)
     {

@@ -945,6 +945,14 @@ internal static class NativeUIProjection
     internal enum PickerPlayRoute { Start, Editor }
     internal static PickerPlayRoute PickerPlayRouteFor(int missing) =>
         missing > 0 ? PickerPlayRoute.Editor : PickerPlayRoute.Start;
+    // 改动46: what a Play click does is one pure function of "a deck is selected" and the missing count. A tray with no
+    // selected deck has no draft and reads as "nothing missing", which used to send the click into the start gate with a
+    // null deck (ValidateNative(null) blocked the probe); it now does nothing. A deck that misses copies can never take
+    // the start path, whatever its count.
+    internal enum PickerPlayStep { None, Start, Editor }
+    internal static PickerPlayStep PickerPlayStepFor(bool selected, int missing) =>
+        !selected ? PickerPlayStep.None
+            : PickerPlayRouteFor(missing) == PickerPlayRoute.Start ? PickerPlayStep.Start : PickerPlayStep.Editor;
     // The card the collection opens at: the lowest card id of the missing list, read exactly as the refusal popup reads
     // it (blank rows name no card); null when the deck misses nothing.
     internal static string PickerPlayFirstMissingCard(IEnumerable<string> missing)
