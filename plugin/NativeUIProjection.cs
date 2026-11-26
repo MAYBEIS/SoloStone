@@ -1145,6 +1145,24 @@ internal static class NativeUIProjection
         CollectionEntry entry = DeckEditorSlotEntry(cardId, missingRows, wild);
         return entry != null && entry.Missing ? entry.CardId : null;
     }
+    // 改动64: the editor slot the keyboard comes back to after a missing-copy jump. A click on a slot remembers that
+    // slot's card, and the next editor pass focuses it again through this same DeckEditorMissingState, so a slot that
+    // was completed while the collection was open (or a Wild-admitted card) is never focused. A click on the summary
+    // line remembers no slot and the pass lands on the first missing slot the line itself routes
+    // (PickerPlayFirstMissingCard); a deck that misses nothing names no slot at all.
+    internal static string FocusReturnCardId(DeckEditorMissingState state, string clickedCardId)
+    {
+        if (state == null) return null;
+        if (!string.IsNullOrWhiteSpace(clickedCardId))
+        {
+            CollectionEntry clicked = state.Slot(clickedCardId);
+            if (clicked != null && clicked.Missing) return clicked.CardId;
+        }
+        string first = PickerPlayFirstMissingCard(state.Rows);
+        if (first == null) return null;
+        CollectionEntry entry = state.Slot(first);
+        return entry != null && entry.Missing ? entry.CardId : null;
+    }
     // 改动53: a marked tile states what its click does - acquire the copies it still misses. The hint restates the
     // tile's own count, and a satisfied tile keeps no hint (and no click), so the promise never appears without the jump.
     internal static string CollectionMissingMarkHint(int missingCopies) =>

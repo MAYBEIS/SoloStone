@@ -1415,6 +1415,101 @@ internal static class MissingDeckCardListChecks
         Check(binding.Contains("HideTooltip", StringComparison.Ordinal), "the tooltip must hide when the entry leaves");
     }
 
+    // 改动64 A: a jump to the collection from a marked editor slot arms the slot it was taken from, and the editor pass
+    // that runs once the editor is back puts the keyboard focus on that slot again - the one missing state the marks
+    // read decides the target. The probe is Unity-side, so this guard reads the plugin source.
+    internal static void DeckEditorFocusReturn_FromSlotLandsBackOnThatSlot()
+    {
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the focus-return guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+        string click = ProbeBody(source, "private static void ClickMissingMark(Actor actor)", "private static long MissingMarkDeckId(");
+        Check(click.Contains("missingMarkReturnCard = ", StringComparison.Ordinal),
+            "a click on a marked slot must remember the slot it was taken from");
+        Check(click.Contains("CollectionDeckTileActor", StringComparison.Ordinal),
+            "the remembered slot must be the editor slot's own card, not a first-card guess");
+        Check(click.Contains("missingMarkReturnPending = true;", StringComparison.Ordinal),
+            "the click must arm the return, so the editor knows a jump is outstanding");
+        string marking = ProbeBody(source, "private static void MarkMissingDeckEditorCards()", "private static void BindMissingMarkTile");
+        Check(marking.Contains("NativeUIProjection.FocusReturnCardId(state, missingMarkReturnCard)", StringComparison.Ordinal),
+            "the editor pass must take the return target from the one missing state, not a second tally");
+        Check(!marking.Contains("PickerPlayFirstMissingCard(", StringComparison.Ordinal),
+            "the editor must not pick its own first missing card beside the projection");
+        Check(marking.Contains("FocusMissingMark(returnTile);", StringComparison.Ordinal),
+            "the return must use the slot's own focus ring and hint");
+        Check(marking.Contains("missingMarkReturnAway", StringComparison.Ordinal),
+            "the return must wait until the collection page has replaced the editor");
+
+        // The state half: the remembered slot wins while it still misses copies.
+        WithProfile("editor-focus-slot", profile =>
+        {
+            var unowned = MissingThreeFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            var state = NativeUIProjection.DeckEditorMissingStateFor(profile, draft.Id);
+            Check(state.Rows.Count == 3, "the fixture must miss three cards: " + string.Join(" | ", state.Rows));
+            string clicked = unowned[1];
+            Check(state.Slot(clicked) != null && state.Slot(clicked).Missing,
+                "premise: the clicked slot still misses copies: " + clicked);
+            Check(NativeUIProjection.FocusReturnCardId(state, clicked) == clicked,
+                "the return must land on the slot the jump was taken from: "
+                + (NativeUIProjection.FocusReturnCardId(state, clicked) ?? "null"));
+            string first = NativeUIProjection.PickerPlayFirstMissingCard(state.Rows);
+            Check(first != null, "premise: the state names a first missing card");
+            Check(NativeUIProjection.FocusReturnCardId(state, OwnedCard) == first,
+                "a remembered slot that no longer misses must fall back to the first missing slot: "
+                + (NativeUIProjection.FocusReturnCardId(state, OwnedCard) ?? "null") + " vs " + first);
+            Check(NativeUIProjection.FocusReturnCardId(null, clicked) == null,
+                "an editor with no measurable state must focus nothing");
+        });
+    }
+
+    // 改动64 B: a jump from the summary line names no slot, so the same return lands on the first missing slot of the
+    // one missing state - the card the summary line itself routes.
+    internal static void DeckEditorFocusReturn_FromSummaryLandsOnFirstMissingSlot()
+    {
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the focus-return guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+        string summaryClick = ProbeBody(source, "private static void ClickDeckEditorMissingSummary()", "private static void ClickMissingMark(Actor actor)");
+        Check(summaryClick.Contains("missingMarkReturnCard = null;", StringComparison.Ordinal),
+            "a summary-line jump must remember no slot");
+        Check(summaryClick.Contains("missingMarkReturnPending = true;", StringComparison.Ordinal),
+            "a summary-line jump must still arm the return");
+        string marking = ProbeBody(source, "private static void MarkMissingDeckEditorCards()", "private static void BindMissingMarkTile");
+        Check(marking.Contains("NativeUIProjection.FocusReturnCardId(state, missingMarkReturnCard)", StringComparison.Ordinal),
+            "the summary-line return must read the projection's first missing slot");
+        // The line has no tile of its own, so it must never leave a slot name from an earlier slot jump in place.
+        Check(!summaryClick.Contains("CollectionDeckTileActor", StringComparison.Ordinal),
+            "a summary-line jump must name no slot of its own");
+
+        // The state half: no remembered slot means the first missing slot of the same state.
+        WithProfile("editor-focus-summary", profile =>
+        {
+            MissingThreeFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            var state = NativeUIProjection.DeckEditorMissingStateFor(profile, draft.Id);
+            string first = NativeUIProjection.PickerPlayFirstMissingCard(state.Rows);
+            Check(first != null, "premise: the deck misses cards");
+            Check(NativeUIProjection.FocusReturnCardId(state, null) == first,
+                "a summary-line jump must land on the first missing slot: "
+                + (NativeUIProjection.FocusReturnCardId(state, null) ?? "null") + " vs " + first);
+            Check(NativeUIProjection.FocusReturnCardId(state, "  ") == first,
+                "a blank slot name must land on the first missing slot, not on no slot");
+        });
+        // A deck that misses nothing has no slot to focus at all.
+        WithProfile("editor-focus-complete", profile =>
+        {
+            profile.SaveDeck("Editor focus complete", "HERO_08", LocalDecks.Get("mage").CardIds);
+            LocalCustomDeck draft = profile.CustomDeck;
+            var state = NativeUIProjection.DeckEditorMissingStateFor(profile, draft.Id);
+            Check(state.Rows.Count == 0, "premise: the starter deck misses nothing: " + string.Join(" | ", state.Rows));
+            Check(NativeUIProjection.FocusReturnCardId(state, null) == null,
+                "an editor with no gap must focus no first-missing slot");
+            Check(NativeUIProjection.FocusReturnCardId(state, UnownedCard) == null,
+                "an editor with no gap must focus no slot, even for a remembered card");
+        });
+    }
+
     internal static void Run()
     {
         PickerPlayTooltip_MissingCardsNamesThreeAndTheTotal();
@@ -1466,6 +1561,8 @@ internal static class MissingDeckCardListChecks
         DeckEditorMissingSummaryKey_NoGapRoutesNoCard();
         DeckEditorMissingRefresh_AcquiringOneCopyDropsTheSlotCount();
         DeckEditorMissingRefresh_FillingEveryCopyDropsTheSummaryLine();
+        DeckEditorFocusReturn_FromSlotLandsBackOnThatSlot();
+        DeckEditorFocusReturn_FromSummaryLandsOnFirstMissingSlot();
         PickerRefusalDialog_DefaultFocusIsTheAcquireButton();
         PickerRefusalDialog_EscapeClosesWithoutChangingSelection();
     }

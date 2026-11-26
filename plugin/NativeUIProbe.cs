@@ -2557,6 +2557,13 @@ internal static partial class NativeUIProbe
     // the click are the 改动52/53 ones (MissingMark, BindMissingMarkTile, ClickMissingMark), so the editor keeps no
     // second missing-card count and no second route of its own.
     private static readonly HashSet<Actor> deckEditorMarkTiles = new HashSet<Actor>();
+    // 改动64: the editor slot a jump to the collection was taken from, so the keyboard comes back to it. A summary-line
+    // jump names no slot (null) and the return lands on the first missing slot. Pending is armed by the click and spent
+    // by the first editor pass that runs after the collection page has replaced the editor.
+    private static string missingMarkReturnCard;
+    private static long missingMarkReturnDeckId;
+    private static bool missingMarkReturnPending;
+    private static bool missingMarkReturnAway;
     // 改动62: the same pass the frame loop runs, callable the moment ownership changes. An acquisition rebuilds the
     // editor's tile list (UpdateCardList), so the marks and the summary line are recomputed right here from the
     // post-acquisition ownership instead of waiting for the next frame: a slot that is now full drops its mark and a
@@ -2566,6 +2573,9 @@ internal static partial class NativeUIProbe
     {
         CollectionManager manager = CollectionManager.Get();
         DeckTrayCardListContent content = CollectionDeckTray.Get()?.GetCardsContent();
+        // 改动64: the jump replaces the editor page with the collection, and the return pass starts once edit mode is
+        // back, so the focus lands on the rebuilt tiles and not on the ones the jump left behind.
+        if (missingMarkReturnPending && (manager == null || !manager.IsInEditMode())) missingMarkReturnAway = true;
         LocalCustomDeck draft = null;
         if (manager != null && content != null && Profile != null && manager.IsInEditMode())
         {
@@ -2628,6 +2638,26 @@ internal static partial class NativeUIProbe
         // A slot that left the editor - a deck switch, a removal, or the editor closing - drops its mark and its hint.
         foreach (Actor gone in deckEditorMarkTiles.Where(actor => actor == null || !seen.Contains(actor)).ToArray())
             HideDeckEditorMissingMark(gone);
+        // 改动64: back in the editor, the keyboard returns to the slot the jump was taken from - the remembered slot
+        // while it still misses copies, else the state's first missing slot (a summary-line jump, or a slot that was
+        // completed in the collection). The target is the one projection decision FocusReturnCardId takes from this
+        // pass's state, and the ring is the slot's own 改动54 focus.
+        if (missingMarkReturnPending && missingMarkReturnAway)
+        {
+            string returnCard = NativeUIProjection.FocusReturnCardId(state, missingMarkReturnCard);
+            if (returnCard == null || draft.Id != missingMarkReturnDeckId) ClearMissingMarkReturn();
+            else
+            {
+                CollectionDeckTileActor returnTile = content.GetComponentsInChildren<CollectionDeckTileActor>(true)
+                    .FirstOrDefault(tile => tile != null
+                        && string.Equals(tile.GetSlot()?.CardID, returnCard, StringComparison.Ordinal));
+                if (returnTile != null)
+                {
+                    ClearMissingMarkReturn();
+                    FocusMissingMark(returnTile);
+                }
+            }
+        }
         // 改动61: Enter on the focused summary line runs the same click as the pointer; a line that is hidden or not
         // focused answers nothing, so a completed deck can never route.
         if (deckEditorMissingSummaryFocused
@@ -2778,6 +2808,11 @@ internal static partial class NativeUIProbe
             string card = NativeUIProjection.PickerCollectionRouteCard(gate, rows);
             if (card == null) return;
             missingMarkDeckId = deckId;
+            // 改动64: the line names no slot, so the return lands on the first missing slot the line routes.
+            missingMarkReturnCard = null;
+            missingMarkReturnDeckId = deckId;
+            missingMarkReturnPending = true;
+            missingMarkReturnAway = false;
             pickerEditorCard = card;
             pickerEditorDeadline = 0;
             log.LogInfo("NATIVE_COLLECTION_MARK summary deck=" + deckId + " card=" + card);
@@ -2811,6 +2846,12 @@ internal static partial class NativeUIProbe
                 : NativeUIProjection.PickerCollectionRouteCard(gate, rows);
             if (card == null) return;
             missingMarkDeckId = deckId;
+            // 改动64: the slot the keyboard must come back to; a collection-page tile names no editor slot and keeps
+            // the first-missing fallback the summary line takes.
+            missingMarkReturnCard = (actor as CollectionDeckTileActor)?.GetSlot()?.CardID;
+            missingMarkReturnDeckId = deckId;
+            missingMarkReturnPending = true;
+            missingMarkReturnAway = false;
             pickerEditorCard = card;
             pickerEditorDeadline = 0;
             log.LogInfo("NATIVE_COLLECTION_MARK click deck=" + deckId + " card=" + card);
@@ -2883,6 +2924,15 @@ internal static partial class NativeUIProbe
         if (!missingKeyActions.TryGetValue(actor, out string action)) return;
         if (action != NativeUIProjection.CollectionMissingKeyAction) return;
         ClickMissingMark(actor);
+    }
+    // A return that landed, or that named no card at all, is spent. An editor page that is still rebuilding keeps
+    // its pending return, so the focus is not dropped before the tiles exist.
+    private static void ClearMissingMarkReturn()
+    {
+        missingMarkReturnCard = null;
+        missingMarkReturnDeckId = 0;
+        missingMarkReturnPending = false;
+        missingMarkReturnAway = false;
     }
 #if !SOLOSTONE_RELEASE
     private static string[] CollectionActorStatus(CollectionManager manager)
