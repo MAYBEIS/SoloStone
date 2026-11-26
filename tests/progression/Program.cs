@@ -55,6 +55,7 @@ if (args.Length == 0)
     WildStartPastOwnedChecks.Run();
     WildStartE2EChecks.Run();
     MissingDeckCardListChecks.Run();
+    PickerPlayEntryChecks.Run();
     StandardChannelGuardChecks.Run();
     TurnTimerOptionChecks.Run();
     FpsCounterOptionChecks.Run();
