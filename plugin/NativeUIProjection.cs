@@ -1084,6 +1084,17 @@ internal static class NativeUIProjection
     // The one tile text: how many copies the deck still misses, or nothing when the demand is satisfied.
     internal static string CollectionMissingMarkText(int missingCopies) =>
         missingCopies > 0 ? "缺 " + missingCopies + " 份" : null;
+    // 改动58: the deck editor's own slot states the copies that slot still misses. It reads them through the same
+    // CollectionMissingEntries - and so the same "cardId ×N" rows, the same Wild rule and the one
+    // CollectionMissingCopiesByCard tally - and renders them with the same CollectionMissingMarkText, so the editor and
+    // the collection page cannot state two different numbers. The wrapper adds no judgment of its own.
+    internal static CollectionEntry DeckEditorSlotEntry(string cardId, IEnumerable<string> missingRows, bool wild)
+    {
+        if (string.IsNullOrWhiteSpace(cardId)) return null;
+        return CollectionMissingEntries(new[] { cardId }, missingRows, wild)[0];
+    }
+    internal static string DeckEditorSlotMarkText(string cardId, IEnumerable<string> missingRows, bool wild) =>
+        CollectionMissingMarkText(DeckEditorSlotEntry(cardId, missingRows, wild)?.MissingCopies ?? 0);
     // 改动53: a marked tile states what its click does - acquire the copies it still misses. The hint restates the
     // tile's own count, and a satisfied tile keeps no hint (and no click), so the promise never appears without the jump.
     internal static string CollectionMissingMarkHint(int missingCopies) =>

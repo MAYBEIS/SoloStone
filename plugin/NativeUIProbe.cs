@@ -426,6 +426,7 @@ internal static partial class NativeUIProbe
             NativeWelcomeUI.Update(Profile, WelcomeContextReady, WelcomeScrollHubReady);
             NativeCollectionStatus.Update();
             MarkMissingCollectionCards();
+            MarkMissingDeckEditorCards();
             PickerRefusalKeyboard();
             NativeFormatLock.Update();
             NativeHelpUI.Update(AtHome());
@@ -2471,6 +2472,82 @@ internal static partial class NativeUIProbe
             && (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Return)
                 || UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.KeypadEnter)))
             ActivateMissingMarkKeyboard();
+    }
+    // 改动58: while a deck is open in the editor, each of its own slots states how many copies that slot still misses,
+    // and a click on a marked slot takes the collection's acquire entry. The count comes from the edited deck's own
+    // missing list through DeckEditorSlotEntry (the same projection the page reads), and the mark, the hover hint and
+    // the click are the 改动52/53 ones (MissingMark, BindMissingMarkTile, ClickMissingMark), so the editor keeps no
+    // second missing-card count and no second route of its own.
+    private static readonly HashSet<Actor> deckEditorMarkTiles = new HashSet<Actor>();
+    private static void MarkMissingDeckEditorCards()
+    {
+        CollectionManager manager = CollectionManager.Get();
+        DeckTrayCardListContent content = CollectionDeckTray.Get()?.GetCardsContent();
+        LocalCustomDeck draft = null;
+        if (manager != null && content != null && Profile != null && manager.IsInEditMode())
+        {
+            CollectionDeck edited = manager.GetEditedDeck();
+            if (edited != null && edited.ID > 0) draft = Profile.GetDraft(edited.ID);
+        }
+        if (draft == null)
+        {
+            HideDeckEditorMissingMarks();
+            return;
+        }
+        List<string> rows;
+        try { rows = Profile.MissingDeckCards(draft.Id); }
+        catch (InvalidOperationException) { HideDeckEditorMissingMarks(); return; }
+        var seen = new List<Actor>();
+        foreach (CollectionDeckTileActor tile in content.GetComponentsInChildren<CollectionDeckTileActor>(true))
+        {
+            if (tile == null) continue;
+            seen.Add(tile);
+            NativeUIProjection.CollectionEntry entry =
+                NativeUIProjection.DeckEditorSlotEntry(tile.GetSlot()?.CardID, rows, Profile.PrefersWild);
+            int missing = entry == null ? 0 : entry.MissingCopies;
+            missingMarks.TryGetValue(tile, out Component mark);
+            if (missing <= 0)
+            {
+                HideMissingHint(tile);
+                if (mark != null) mark.gameObject.SetActive(false);
+                missingMarkCopies.Remove(tile);
+                if (ReferenceEquals(missingFocusedTile, tile)) missingFocusedTile = null;
+                continue;
+            }
+            if (mark == null)
+            {
+                mark = MissingMark(tile, missing);
+                if (mark == null) continue;
+                missingMarks[tile] = mark;
+            }
+            // The editor stays open while the deck changes, so the count under a slot follows its deck.
+            else if (!missingMarkCopies.TryGetValue(tile, out int shown) || shown != missing)
+            {
+                ProfileFormKit.SetText(mark, NativeUIProjection.CollectionMissingMarkText(missing));
+                ProfileFormKit.UpdateNow(mark);
+            }
+            missingMarkCopies[tile] = missing;
+            deckEditorMarkTiles.Add(tile);
+            BindMissingMarkTile(tile);
+            bool hintShown = missingHints.TryGetValue(tile, out Component shownHint) && shownHint != null && shownHint.gameObject.activeSelf;
+            mark.gameObject.SetActive(!hintShown);
+        }
+        // A slot that left the editor - a deck switch, a removal, or the editor closing - drops its mark and its hint.
+        foreach (Actor gone in deckEditorMarkTiles.Where(actor => actor == null || !seen.Contains(actor)).ToArray())
+            HideDeckEditorMissingMark(gone);
+    }
+    private static void HideDeckEditorMissingMarks()
+    {
+        foreach (Actor actor in deckEditorMarkTiles.ToArray()) HideDeckEditorMissingMark(actor);
+    }
+    private static void HideDeckEditorMissingMark(Actor actor)
+    {
+        deckEditorMarkTiles.Remove(actor);
+        if (actor == null) return;
+        HideMissingHint(actor);
+        if (missingMarks.TryGetValue(actor, out Component mark) && mark != null) mark.gameObject.SetActive(false);
+        missingMarkCopies.Remove(actor);
+        if (ReferenceEquals(missingFocusedTile, actor)) missingFocusedTile = null;
     }
     // 改动53: the tile's own element already gets clicks and hover from the page, so the probe listens there instead of
     // hooking a widget method; binding once per tile keeps the per-frame loop from stacking listeners on a recycled actor.
