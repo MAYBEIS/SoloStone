@@ -978,6 +978,18 @@ internal static class NativeUIProjection
     internal static PickerPlayStep PickerPlayStepFor(PickerDeckGate gate) =>
         gate == PickerDeckGate.NoSelection ? PickerPlayStep.None
             : PickerPlayRouteFor(gate) == PickerPlayRoute.Start ? PickerPlayStep.Start : PickerPlayStep.Editor;
+
+    // 改动50: a deck that misses copies offers one entry that goes straight to where the copies can be acquired: the
+    // collection, opened at the first missing card. Whether the entry exists and where it lands is one pure decision,
+    // so a suite can pin "no entry unless the deck misses copies" and "the entry lands on the first missing card"
+    // without a Unity scene. The picker reuses the collection scene it already navigates to; no second page is built.
+    internal enum PickerCollectionRoute { None, CollectionManager }
+    internal static PickerCollectionRoute PickerCollectionRouteFor(PickerDeckGate gate) =>
+        gate == PickerDeckGate.MissingCards ? PickerCollectionRoute.CollectionManager : PickerCollectionRoute.None;
+    // The card the collection opens at once the entry lands: the first missing card, read exactly as the refusal lists
+    // it, so the entry, the popup and the jump can never name different cards. No entry names no card.
+    internal static string PickerCollectionRouteCard(PickerDeckGate gate, IEnumerable<string> missing) =>
+        PickerCollectionRouteFor(gate) == PickerCollectionRoute.None ? null : PickerPlayFirstMissingCard(missing);
     // The start refusal for an illegal deck, spelled the way the repository already refuses it (LocalShop.ValidateDeck
     // throws "Invalid local deck: <name>"). The missing-copy popup keeps its own text and card list.
     internal static string PickerIllegalDeckRefusal(string name) => "Invalid local deck: " + (name ?? "");

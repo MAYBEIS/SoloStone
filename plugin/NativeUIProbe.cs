@@ -1505,6 +1505,9 @@ internal static partial class NativeUIProbe
         // then: a first projection used to force-enable a Play button the client had disabled, and a click would have
         // had no deck to route. Resetting the applied state re-applies the look once a deck is really selected.
         if (native == null) { pickerPlayLocked = null; return; }
+        // 改动50: the same gate decides whether the entry starts the match or jumps to where the copies are acquired.
+        // The missing-copy entry stays clickable (greyed, not disabled) so the route can run; only its look is locked.
+        bool collectionEntry = NativeUIProjection.PickerCollectionRouteFor(gate) != NativeUIProjection.PickerCollectionRoute.None;
         bool locked = !NativeUIProjection.PickerPlayEnabled(gate);
         if (locked == pickerPlayLocked) return;
         // Re-apply the look on every state change, so a format switch or a native re-layout cannot leave a stale label
@@ -1514,6 +1517,7 @@ internal static partial class NativeUIProbe
         pickerPlayLocked = locked;
         log.LogInfo(locked
             ? "NATIVE_PICKER_PLAY locked gate=" + gate + (gate == NativeUIProjection.PickerDeckGate.MissingCards ? " missing=" + missing : "")
+                + (collectionEntry ? " entry=collection" : "")
             : "NATIVE_PICKER_PLAY unlocked");
     }
 
@@ -1561,13 +1565,16 @@ internal static partial class NativeUIProbe
                 StartPicked(false);
                 return;
             }
-            // Missing copies open that card's page; an illegal deck (nothing to acquire) opens the collection on the
-            // deck's own list so the user can finish it.
+            // 改动50: the "acquire the missing copies" entry is one pure route decision. A deck that misses copies
+            // lands on the collection at the first missing card, the same card the refusal lists first; an illegal
+            // deck (nothing to acquire) opens the collection on the deck's own list so the user can finish it.
             string card = null;
-            if (gate == NativeUIProjection.PickerDeckGate.MissingCards) {
-                try { card = NativeUIProjection.PickerPlayFirstMissingCard(Profile.MissingDeckCards(draft.Id)); }
+            if (NativeUIProjection.PickerCollectionRouteFor(gate) == NativeUIProjection.PickerCollectionRoute.CollectionManager) {
+                IReadOnlyList<string> rows = null;
+                try { rows = Profile.MissingDeckCards(draft.Id); }
                 catch (ArgumentException) { }
                 catch (InvalidOperationException) { }
+                card = NativeUIProjection.PickerCollectionRouteCard(gate, rows);
             }
             log.LogInfo("NATIVE_PICKER_PLAY editor gate=" + gate);
             OpenMissingCardEditor(card);
