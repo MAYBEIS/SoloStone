@@ -1145,6 +1145,69 @@ internal static class MissingDeckCardListChecks
             "an unmeasurable deck must render no summary line");
     }
 
+    // 改动61 A: the missing summary line under the editor's title is a click and Enter target. It takes the one
+    // 改动50 gate and the one first-missing card the acquire entry reads, and arms the same pending card the
+    // existing ShowEditorCard follows, so the line, the entry and the popup cannot name different cards.
+    internal static void DeckEditorMissingSummaryKey_EnterRoutesTheFirstMissingCard()
+    {
+        var rows = new List<string> { "EX1_287 ×1", "AT_004 ×2" };
+        var gate = NativeUIProjection.PickerDeckGateFor(true, 3, false);
+        Check(gate == NativeUIProjection.PickerDeckGate.MissingCards, "premise: the fixture deck misses copies: " + gate);
+        string first = NativeUIProjection.PickerPlayFirstMissingCard(rows);
+        Check(first == "AT_004", "premise: the first missing card is the lowest id: " + (first ?? "null"));
+        Check(NativeUIProjection.PickerCollectionRouteCard(gate, rows) == first,
+            "the summary line must open the first missing card the acquire entry opens");
+
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the summary route guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+        string click = ProbeBody(source, "private static void ClickDeckEditorMissingSummary()", "private static void ClickMissingMark(Actor actor)");
+        Check(click.Contains("PickerDeckGateFor(", StringComparison.Ordinal)
+            && click.Contains("PickerCollectionRouteCard(", StringComparison.Ordinal),
+            "the summary click must take the one gate and the one first-missing route");
+        Check(click.Contains("pickerEditorCard = card;", StringComparison.Ordinal),
+            "the summary click must arm the existing pending card, not a second jump");
+        Check(!click.Contains("OrderBy", StringComparison.Ordinal)
+            && !click.Contains("PickerPlayFirstMissingCard(", StringComparison.Ordinal)
+            && !click.Contains("foreach", StringComparison.Ordinal)
+            && !click.Contains("while", StringComparison.Ordinal),
+            "the summary click must not pick its own card or loop over the deck");
+        string marking = ProbeBody(source, "private static void MarkMissingDeckEditorCards()", "private static void BindMissingMarkTile");
+        Check(marking.Contains("deckEditorMissingSummaryFocused", StringComparison.Ordinal)
+            && marking.Contains("ClickDeckEditorMissingSummary();", StringComparison.Ordinal)
+            && marking.Contains("UnityEngine.KeyCode.Return", StringComparison.Ordinal)
+            && marking.Contains("UnityEngine.KeyCode.KeypadEnter", StringComparison.Ordinal),
+            "Enter and KeypadEnter on the focused summary must run the same click");
+        string show = ProbeBody(source, "private static void ShowDeckEditorMissingSummary(", "private static void HideDeckEditorMissingSummary()");
+        Check(show.Contains("UIEventType.RELEASE", StringComparison.Ordinal)
+            && show.Contains("ClickDeckEditorMissingSummary", StringComparison.Ordinal),
+            "a click on the summary line must run the same route");
+    }
+
+    // 改动61 B: a deck that misses nothing shows no summary line, so the line routes no card at all: the shared
+    // gate has no collection route, and the probe only answers Enter while a shown line holds focus.
+    internal static void DeckEditorMissingSummaryKey_NoGapRoutesNoCard()
+    {
+        var empty = new List<string>();
+        var start = NativeUIProjection.PickerDeckGateFor(true, 0, true);
+        Check(start == NativeUIProjection.PickerDeckGate.Start, "premise: a complete deck is startable: " + start);
+        Check(NativeUIProjection.PickerCollectionRouteFor(start) == NativeUIProjection.PickerCollectionRoute.None,
+            "a startable deck must keep no collection route");
+        Check(NativeUIProjection.PickerCollectionRouteCard(start, empty) == null,
+            "a deck with no gap must route no card from its summary line");
+        Check(NativeUIProjection.PickerCollectionRouteCard(NativeUIProjection.PickerDeckGate.MissingCards, empty) == null,
+            "a missing gate with no missing row must route no card");
+        Check(NativeUIProjection.DeckEditorMissingSummary(empty, false) == null,
+            "a deck with no gap must show no summary line to click");
+
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the no-gap summary guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+        string hide = ProbeBody(source, "private static void HideDeckEditorMissingSummary()", "private static Component DeckEditorTitleLabel");
+        Check(hide.Contains("deckEditorMissingSummaryFocused = false", StringComparison.Ordinal),
+            "hiding the summary must drop its focus, so a completed deck routes nothing");
+    }
+
     internal static void Run()
     {
         MissingDeckCardRefusal_NoMissingCardsKeepsMessage();
@@ -1189,6 +1252,8 @@ internal static class MissingDeckCardListChecks
         DeckEditorSlotClick_UnmarkedSlotStaysInTheEditor();
         DeckEditorMissingSummary_ThreeCopiesTwoKindsSaysBoth();
         DeckEditorMissingSummary_NoGapRendersNoLine();
+        DeckEditorMissingSummaryKey_EnterRoutesTheFirstMissingCard();
+        DeckEditorMissingSummaryKey_NoGapRoutesNoCard();
         PickerRefusalDialog_DefaultFocusIsTheAcquireButton();
         PickerRefusalDialog_EscapeClosesWithoutChangingSelection();
     }

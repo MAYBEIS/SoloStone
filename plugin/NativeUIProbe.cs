@@ -2545,6 +2545,12 @@ internal static partial class NativeUIProbe
         // A slot that left the editor - a deck switch, a removal, or the editor closing - drops its mark and its hint.
         foreach (Actor gone in deckEditorMarkTiles.Where(actor => actor == null || !seen.Contains(actor)).ToArray())
             HideDeckEditorMissingMark(gone);
+        // 改动61: Enter on the focused summary line runs the same click as the pointer; a line that is hidden or not
+        // focused answers nothing, so a completed deck can never route.
+        if (deckEditorMissingSummaryFocused
+            && (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Return)
+                || UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.KeypadEnter)))
+            ClickDeckEditorMissingSummary();
     }
     private static void HideDeckEditorMissingMarks()
     {
@@ -2564,6 +2570,9 @@ internal static partial class NativeUIProbe
     // the same "cardId xN" rows the slots read - so the header and the per-slot marks show one number. It clones the
     // editor's own title label, and a deck that misses nothing keeps no line: the label is cleared and hidden.
     private static Component deckEditorMissingSummary;
+    // 改动61: the summary line takes the pointer and keyboard focus like a marked slot, so Enter runs its click.
+    private static bool deckEditorMissingSummaryFocused;
+    private static bool deckEditorMissingSummaryHitTarget;
     private static void ShowDeckEditorMissingSummary(CollectionDeckTray tray, string deckName, string text)
     {
         if (text == null) { HideDeckEditorMissingSummary(); return; }
@@ -2576,15 +2585,35 @@ internal static partial class NativeUIProbe
             clone.transform.localPosition = title.transform.localPosition + new Vector3(0f, -0.34f, -0.01f);
             clone.transform.localRotation = title.transform.localRotation;
             clone.transform.localScale = title.transform.localScale;
+            // 改动61: the line is a click target too. It clones the title's label, so the hit target is the label's own
+            // rendered box, and its roll-over takes focus from any open slot so Enter answers the line, not the slot.
+            if (clone.GetComponent<Collider>() == null) clone.gameObject.AddComponent<BoxCollider>();
+            var element = clone.GetComponent<PegUIElement>();
+            if (element == null) element = clone.gameObject.AddComponent<PegUIElement>();
+            element.AddEventListener(UIEventType.ROLLOVER, _ => { BlurMissingMark(missingFocusedTile); deckEditorMissingSummaryFocused = true; });
+            element.AddEventListener(UIEventType.ROLLOUT, _ => { deckEditorMissingSummaryFocused = false; });
+            element.AddEventListener(UIEventType.RELEASE, _ => ClickDeckEditorMissingSummary());
             deckEditorMissingSummary = clone;
         }
         ProfileFormKit.SetText(deckEditorMissingSummary, text);
         ProfileFormKit.SetColor(deckEditorMissingSummary, new Color(1f, 0.35f, 0.3f));
         ProfileFormKit.UpdateNow(deckEditorMissingSummary);
+        if (!deckEditorMissingSummaryHitTarget)
+        {
+            Bounds? bounds = ProfileFormKit.RenderedBounds(deckEditorMissingSummary);
+            var box = deckEditorMissingSummary.GetComponent<BoxCollider>();
+            if (box != null && bounds.HasValue)
+            {
+                box.center = deckEditorMissingSummary.transform.InverseTransformPoint(bounds.Value.center);
+                box.size = deckEditorMissingSummary.transform.InverseTransformVector(bounds.Value.size);
+                deckEditorMissingSummaryHitTarget = true;
+            }
+        }
         deckEditorMissingSummary.gameObject.SetActive(true);
     }
     private static void HideDeckEditorMissingSummary()
     {
+        deckEditorMissingSummaryFocused = false;
         if (deckEditorMissingSummary == null) return;
         ProfileFormKit.SetText(deckEditorMissingSummary, string.Empty);
         deckEditorMissingSummary.gameObject.SetActive(false);
@@ -2643,6 +2672,34 @@ internal static partial class NativeUIProbe
         hint.gameObject.SetActive(false);
         if (!missingMarkCopies.ContainsKey(actor)) return;
         if (missingMarks.TryGetValue(actor, out Component mark) && mark != null) mark.gameObject.SetActive(true);
+    }
+    // The summary line under the editor title takes the pointer and Enter like a marked slot. It reads the one gate
+    // and the one first-missing card of the acquire entry (PickerCollectionRouteCard) and arms the pending card the
+    // existing ShowEditorCard follows, so the line, the entry and the popup name one card. A deck with no gap shows
+    // no line and this names no card.
+    private static void ClickDeckEditorMissingSummary()
+    {
+        try
+        {
+            if (Profile == null) return;
+            long deckId = MissingMarkDeckId(CollectionManager.Get());
+            if (deckId == 0) return;
+            LocalCustomDeck draft = Profile.GetDraft(deckId);
+            if (draft == null) return;
+            var gate = NativeUIProjection.PickerDeckGateFor(Profile, true, draft);
+            if (NativeUIProjection.PickerCollectionRouteFor(gate) != NativeUIProjection.PickerCollectionRoute.CollectionManager) return;
+            IReadOnlyList<string> rows;
+            try { rows = Profile.MissingDeckCards(draft.Id); }
+            catch (ArgumentException) { return; }
+            catch (InvalidOperationException) { return; }
+            string card = NativeUIProjection.PickerCollectionRouteCard(gate, rows);
+            if (card == null) return;
+            missingMarkDeckId = deckId;
+            pickerEditorCard = card;
+            pickerEditorDeadline = 0;
+            log.LogInfo("NATIVE_COLLECTION_MARK summary deck=" + deckId + " card=" + card);
+        }
+        catch (Exception error) { log.LogWarning("NATIVE_COLLECTION_MARK summary failed: " + error.Message); }
     }
     // 改动53: clicking a marked tile goes where the 改动50 entry goes. Whether the collection is the target and which
     // card it opens at are the projection's decisions (PickerCollectionRouteFor / PickerCollectionRouteCard); the probe
