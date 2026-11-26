@@ -142,6 +142,23 @@ internal static class PickerPlayEntryChecks
             "a selected deck that misses copies must open the collection, never start");
     }
 
+    // 改动47: whether the pending editor card survives a tick of ShowEditorCard is one pure function, so the rule
+    // "clear only once the collection really jumped" (and its retry budget and fault branch) is pinned here instead of
+    // by reading a call site that only the net48 client build compiles.
+    internal static void PickerEditor_ClearsOnlyAfterTheJump()
+    {
+        Check(NativeUIProjection.PickerEditorKeepsPending(true, false, false, false),
+            "a card page that did not jump must keep the pending card for the next frame");
+        Check(!NativeUIProjection.PickerEditorKeepsPending(true, true, false, false),
+            "a successful card-page jump must clear the pending card");
+        Check(NativeUIProjection.PickerEditorKeepsPending(false, true, false, false),
+            "a view that is not the card pages must keep the pending card, whatever the jump said");
+        Check(!NativeUIProjection.PickerEditorKeepsPending(false, false, true, false),
+            "a card still unresolved past the retry budget must clear, whatever the view");
+        Check(!NativeUIProjection.PickerEditorKeepsPending(false, false, false, true),
+            "a throwing page call must clear instead of retrying");
+    }
+
     internal static void Run()
     {
         PickerPlay_CompleteDeckKeepsTheEntry();
@@ -158,5 +175,7 @@ internal static class PickerPlayEntryChecks
         Console.WriteLine("PASS the opened card is the lowest missing card id");
         PickerPlay_NoSelectedDeckDoesNotStart();
         Console.WriteLine("PASS a click with no selected deck neither starts nor opens the editor");
+        PickerEditor_ClearsOnlyAfterTheJump();
+        Console.WriteLine("PASS the pending editor card clears only after a real jump, its budget or a fault");
     }
 }
