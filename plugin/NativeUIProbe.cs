@@ -419,6 +419,7 @@ internal static partial class NativeUIProbe
             if (sceneWaiting && Time.realtimeSinceStartup - sceneBegan > 60)
                 throw new TimeoutException("Native scene did not finish: " + target);
             ShowEditorCard();
+            ShowMissingCraftingEntry();
             NativeResultsUI.Update();
             NativeAchievementToast.Update();
             NativeAchievements.Update();
@@ -2903,6 +2904,105 @@ internal static partial class NativeUIProbe
         if (!missingMarkCopies.ContainsKey(actor)) return;
         if (missingMarks.TryGetValue(actor, out Component mark) && mark != null) mark.gameObject.SetActive(true);
     }
+    // 改动68: a marked tile opens that card's own crafting entry - the native crafting view a collection card tile
+    // already answers to a right click (CollectionCardVisual.OnRightClick -> EnterCraftingMode) - instead of only
+    // stating the gap. Which of craft / collection jump / readable fallback the click runs is the projection's one
+    // decision (CollectionEntryRouteFor); this side only finds the tile and takes the entry the page already has, so
+    // no second crafting page is built. The visual member is reached by name, like CollectionCardVisual.OnDrag in
+    // NativeUiGestures: a compile-time member reference would add a client binding a release build must keep stable,
+    // and the type itself is already bound (NativeAchievements enters the hero-skin preview with it).
+    private static readonly MethodInfo MissingCraftRightClick =
+        AccessTools.Method(typeof(CollectionCardVisual), "OnRightClick", Type.EmptyTypes);
+    // The card the click asked to craft, and the budget for finding and taking its entry once the collection is up.
+    private static string missingCraftCard;
+    private static float missingCraftDeadline;
+    private const float MissingCraftRetrySeconds = 10f;
+
+    // A card with no crafting entry still says so in words: the click keeps the collection landing page it had and
+    // states this text in the popup channel the start refusal already uses, so the entry is never a silent no-op.
+    private static void ShowMissingCraftText(string card)
+    {
+        try
+        {
+            var info = new AlertPopup.PopupInfo
+            {
+                m_headerText = NativeStrings.Get("GLUE_COLLECTION_CRAFTING_UNAVAILABLE", "无法合成"),
+                m_text = NativeUIProjection.CollectionEntryNoCraftText(card),
+                m_responseDisplay = AlertPopup.ResponseDisplay.OK
+            };
+            DialogManager.Get()?.ShowPopup(info);
+            log.LogInfo("NATIVE_COLLECTION_MARK craft unavailable card=" + (card ?? "none"));
+        }
+        catch (Exception error) { log.LogWarning("NATIVE_COLLECTION_MARK craft text failed: " + error.Message); }
+    }
+
+    // 改动68: once a marked tile asked for its crafting entry, this step finds that card's own tile on the card pages
+    // and takes the entry its right click already reaches. The tile is not searched for separately: the page pass
+    // marks every missing card it shows, so the mark set names the tile - the page tile the click came from, or the
+    // page tile the existing collection jump lands on for an editor slot. A card that is not on the page yet keeps
+    // that jump pending and retries; a spent budget, or a card whose tile cannot be clicked, says so in words.
+    private static void ShowMissingCraftingEntry()
+    {
+        if (missingCraftCard == null || sceneWaiting || !SceneMgr.IsInitialized()) return;
+        SceneMgr.Mode? mode = SceneMgr.Get()?.GetMode();
+        if (mode != SceneMgr.Mode.COLLECTIONMANAGER)
+        {
+            // Only the collection may keep the intent: any other scene is a leftover (the match started, the player left).
+            if (mode != SceneMgr.Mode.TOURNAMENT) { missingCraftCard = null; missingCraftDeadline = 0; }
+            return;
+        }
+        var display = CollectionManager.Get()?.GetCollectibleDisplay() as CollectionManagerDisplay;
+        if (display == null || !display.IsReady()) return;
+        // The retry budget starts when the collection is first ready, not at the click, so scene loading does not eat it.
+        if (missingCraftDeadline == 0) missingCraftDeadline = Time.realtimeSinceStartup + MissingCraftRetrySeconds;
+        string card = missingCraftCard;
+        bool overBudget = Time.realtimeSinceStartup > missingCraftDeadline;
+        // A deck editor slot is no collection card tile: only the page's own marked actor takes the right click.
+        try
+        {
+            if (display.GetViewMode() != CollectionUtils.ViewMode.CARDS)
+            {
+                if (!overBudget) return;
+                missingCraftCard = null; missingCraftDeadline = 0;
+                log.LogWarning("NATIVE_COLLECTION_MARK craft no cards view for " + card + " in view " + display.GetViewMode());
+                ShowMissingCraftText(card);
+                return;
+            }
+            Actor tile = missingMarks.Keys.FirstOrDefault(candidate => candidate != null
+                && candidate.gameObject.activeInHierarchy
+                && !(candidate is CollectionDeckTileActor)
+                && string.Equals(candidate.GetEntityDef()?.GetCardId(), card, StringComparison.Ordinal));
+            if (tile != null)
+            {
+                CollectionCardVisual visual = tile.GetComponentInParent<CollectionCardVisual>();
+                missingCraftCard = null; missingCraftDeadline = 0;
+                if (visual == null || MissingCraftRightClick == null)
+                {
+                    ShowMissingCraftText(card);
+                    return;
+                }
+                MissingCraftRightClick.Invoke(visual, null);
+                log.LogInfo("NATIVE_COLLECTION_MARK craft card=" + card);
+                return;
+            }
+            if (overBudget)
+            {
+                missingCraftCard = null; missingCraftDeadline = 0;
+                log.LogWarning("NATIVE_COLLECTION_MARK craft no tile for " + card + " in view " + display.GetViewMode());
+                ShowMissingCraftText(card);
+                return;
+            }
+            // The card's page is not built yet, so the existing jump is what reaches it; the next frame retries on it.
+            if (pickerEditorCard == null) { pickerEditorCard = card; pickerEditorDeadline = 0; }
+        }
+        catch (Exception error)
+        {
+            missingCraftCard = null; missingCraftDeadline = 0;
+            log.LogWarning("NATIVE_COLLECTION_MARK craft failed: " + error.Message);
+            ShowMissingCraftText(card);
+        }
+    }
+
     // 改动67: the action removes every copy the open deck still misses, through the one projection, and recomputes the
     // editor in the same click: the saved deck loses those slots, the tray shows the deck it now holds, and the marks
     // and the summary line - all read from the same rows - disappear before the next frame.
@@ -2967,6 +3067,9 @@ internal static partial class NativeUIProbe
     // 改动53: clicking a marked tile goes where the 改动50 entry goes. Whether the collection is the target and which
     // card it opens at are the projection's decisions (PickerCollectionRouteFor / PickerCollectionRouteCard); the probe
     // only arms the pending card the existing ShowEditorCard already knows how to jump to.
+    // 改动68: the tile now opens its OWN card's crafting entry, and only falls back to the collection jump - with a
+    // readable line - when that card has no entry. The projection still names the action, the card and the wording, so
+    // the popup, the jump and the crafting view cannot name three different cards.
     private static void ClickMissingMark(Actor actor)
     {
         HideMissingHint(actor);
@@ -2984,12 +3087,19 @@ internal static partial class NativeUIProbe
             try { rows = Profile.MissingDeckCards(draft.Id); }
             catch (ArgumentException) { return; }
             catch (InvalidOperationException) { return; }
-            // 改动59: a deck editor slot opens the collection at its own card; a collection page tile keeps the
-            // 改动50 first missing card. Both branches ask the same PickerCollectionRouteFor gate.
+            // 改动59: a deck editor slot opens the collection at its own card. 改动68: a collection page tile opens its
+            // own card too, and a tile that cannot name its card keeps the 改动50 first-missing answer, so the click can
+            // never target a neighbour of the tile the player picked.
             string card = actor is CollectionDeckTileActor deckTile
                 ? NativeUIProjection.DeckEditorSlotRouteCard(gate, deckTile.GetSlot()?.CardID, rows, Profile.PrefersWild)
-                : NativeUIProjection.PickerCollectionRouteCard(gate, rows);
+                : actor.GetEntityDef()?.GetCardId() ?? NativeUIProjection.PickerCollectionRouteCard(gate, rows);
             if (card == null) return;
+            // 改动68: an entry exists only where the card really is craftable and its native view is reachable; the
+            // projection turns the tile's own numbers into the action, the card and the wording.
+            bool craftingEntry = MissingCraftRightClick != null
+                && LocalCrafting.GetIneligibility(card) == CraftIneligibility.None;
+            var route = NativeUIProjection.CollectionEntryRouteFor(card, false, copies, craftingEntry);
+            if (route == null) return;
             missingMarkDeckId = deckId;
             // 改动64: the slot the keyboard must come back to; a collection-page tile names no editor slot and keeps
             // the first-missing fallback the summary line takes.
@@ -2997,9 +3107,22 @@ internal static partial class NativeUIProbe
             missingMarkReturnDeckId = deckId;
             missingMarkReturnPending = true;
             missingMarkReturnAway = false;
-            pickerEditorCard = card;
-            pickerEditorDeadline = 0;
-            log.LogInfo("NATIVE_COLLECTION_MARK click deck=" + deckId + " card=" + card);
+            // The crafting view has no collection page of its own, so the jump is armed only for the two collection
+            // routes; the crafting step asks for the card's page itself when the tile is not built yet.
+            if (route.Action != NativeUIProjection.CollectionEntryRoute.Crafting)
+            {
+                pickerEditorCard = card;
+                pickerEditorDeadline = 0;
+            }
+            if (route.Action == NativeUIProjection.CollectionEntryRoute.Crafting)
+            {
+                missingCraftCard = card;
+                missingCraftDeadline = 0;
+                ShowMissingCraftingEntry();
+            }
+            else if (route.Action == NativeUIProjection.CollectionEntryRoute.Fallback)
+                ShowMissingCraftText(card);
+            log.LogInfo("NATIVE_COLLECTION_MARK click deck=" + deckId + " card=" + card + " route=" + route.Action);
         }
         catch (Exception error) { log.LogWarning("NATIVE_COLLECTION_MARK click failed: " + error.Message); }
     }

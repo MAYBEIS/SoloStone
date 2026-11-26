@@ -1241,6 +1241,42 @@ internal static class NativeUIProjection
     internal static bool CollectionMissingKeyFocusable(int missingCopies) => missingCopies > 0;
     internal static string CollectionMissingKeyActionFor(int missingCopies) =>
         CollectionMissingKeyFocusable(missingCopies) ? CollectionMissingKeyAction : null;
+    // 改动68: a click on a marked tile opens that card's crafting entry - the native crafting view the tile's own right
+    // click already reaches - instead of only stating the gap. Whether the click crafts, keeps the collection jump it
+    // had, or says in words why it cannot is one pure decision of the entry's own numbers: its card, whether the
+    // collection owns it, the copies the deck still misses, and whether a crafting entry exists for that card. The probe
+    // owns the native route and the wording; this names the action, the card and the message, never a UI object.
+    internal enum CollectionEntryRoute { None, Collection, Crafting, Fallback }
+    internal sealed class CollectionEntryRoutePlan
+    {
+        internal CollectionEntryRoutePlan(CollectionEntryRoute action, string cardId, string message)
+        {
+            Action = action;
+            CardId = cardId;
+            Message = message;
+        }
+        internal CollectionEntryRoute Action { get; }
+        internal string CardId { get; }
+        internal string Message { get; }
+    }
+    // An entry the collection already owns, and one that misses nothing, keep the collection route and are never sent
+    // to crafting, so a satisfied tile cannot turn a click into a purchase. A missing card opens its own crafting entry
+    // when it has one; a card without one falls back to the same collection jump plus the readable text below, never to
+    // a silent no-op.
+    internal static CollectionEntryRoutePlan CollectionEntryRouteFor(string cardId, bool owned, int missingCopies,
+        bool craftingEntry)
+    {
+        if (string.IsNullOrWhiteSpace(cardId)) return null;
+        string id = cardId.Trim();
+        if (owned || missingCopies <= 0) return new CollectionEntryRoutePlan(CollectionEntryRoute.Collection, id, null);
+        return craftingEntry
+            ? new CollectionEntryRoutePlan(CollectionEntryRoute.Crafting, id, null)
+            : new CollectionEntryRoutePlan(CollectionEntryRoute.Fallback, id, CollectionEntryNoCraftText(id));
+    }
+    // The one wording of the no-entry fallback: the card the click landed on, and what it could not open. The probe
+    // shows this text in the native popup channel, so a card without a crafting entry is explained rather than ignored.
+    internal static string CollectionEntryNoCraftText(string cardId) =>
+        (string.IsNullOrWhiteSpace(cardId) ? "该卡" : cardId.Trim()) + " 暂无可用的合成入口，已在收藏页定位到它";
     // The start refusal for an illegal deck, spelled the way the repository already refuses it (LocalShop.ValidateDeck
     // throws "Invalid local deck: <name>"). The missing-copy popup keeps its own text and card list.
     internal static string PickerIllegalDeckRefusal(string name) => "Invalid local deck: " + (name ?? "");

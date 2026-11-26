@@ -1729,6 +1729,132 @@ internal static class MissingDeckCardListChecks
             "hiding the action must deactivate the label it cloned");
     }
 
+    // 改动68 A: a marked tile opens THAT card's crafting entry, not the deck's first missing card. Whether a click
+    // crafts, keeps the collection jump it had, or says in words why it cannot is one pure decision of the entry's own
+    // numbers - its card, whether the collection owns it, the copies the deck still misses, and whether a crafting
+    // entry exists - so the suite pins the action and the card without a Unity scene.
+    internal static void CollectionMissingEntry_CraftingEntryTargetsTheClickedCard()
+    {
+        // The clicked card is really craftable, so "has a crafting entry" is a premise the fixtures cannot fake: the
+        // craftable set is the shop's standard collection minus core, free, starter and grant-only cards.
+        string clicked = LocalCrafting.CraftableCardIds.FirstOrDefault(id => LocalCrafting.GetIneligibility(id) == CraftIneligibility.None
+            && string.CompareOrdinal(id, PastCard) > 0);
+        Check(clicked != null, "premise: a craftable card must exist to take the crafted entry");
+        Check(LocalCrafting.GetIneligibility(clicked) == CraftIneligibility.None,
+            "premise: the clicked card must be craftable: " + clicked + " " + LocalCrafting.GetIneligibility(clicked));
+
+        // The deck misses two kinds of card and the lower id sorts first, so a route that fell back to the deck's
+        // first missing card would name a neighbour instead of the tile the player clicked.
+        var rows = new[] { PastCard + " ×2", clicked + " ×1" };
+        Check(NativeUIProjection.PickerPlayFirstMissingCard(rows) == PastCard,
+            "premise: another missing card sorts first: " + NativeUIProjection.PickerPlayFirstMissingCard(rows));
+
+        // The card is craftable, so the click opens its crafting entry.
+        var plan = NativeUIProjection.CollectionEntryRouteFor(clicked, false, 1, true);
+        Check(plan != null, "a marked tile must name a route");
+        Check(plan?.Action == NativeUIProjection.CollectionEntryRoute.Crafting,
+            "a missing, craftable card must open its crafting entry: " + plan?.Action);
+        Check(plan?.CardId == clicked, "the crafting entry must name the clicked card: " + plan?.CardId);
+        Check(plan?.CardId != NativeUIProjection.PickerPlayFirstMissingCard(rows),
+            "the click must not land on the deck's first missing card: " + plan?.CardId);
+        Check(plan?.Message == null, "a crafting entry needs no fallback text: " + (plan?.Message ?? "null"));
+
+        // Two copies missing is still the same card's entry.
+        var pair = NativeUIProjection.CollectionEntryRouteFor(clicked, false, 2, true);
+        Check(pair?.Action == NativeUIProjection.CollectionEntryRoute.Crafting && pair?.CardId == clicked,
+            "two missing copies must open the same card's crafting entry: " + pair?.Action + " " + pair?.CardId);
+
+        // The probe must take this decision and arm exactly that card, and the crafting view is the native right click
+        // the card tiles already answer - no second crafting page is built.
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the crafting-entry guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+        string click = ProbeBody(source, "private static void ClickMissingMark(Actor actor)", "private static long MissingMarkDeckId(");
+        Check(click.Contains("CollectionEntryRouteFor(", StringComparison.Ordinal),
+            "the click must take the one crafting-entry decision");
+        Check(click.Contains("missingCraftCard = ", StringComparison.Ordinal),
+            "the click must arm the card whose crafting entry opens");
+        string entry = ProbeBody(source, "// 改动68: a marked tile opens that card's own crafting entry",
+            "private static void ShowMissingCraftText(");
+        Check(entry.Contains("\"OnRightClick\"", StringComparison.Ordinal),
+            "the entry must be the native right click a card tile already answers");
+        string craft = ProbeBody(source, "private static void ShowMissingCraftingEntry(", "private static void ClickMissingMark(Actor actor)");
+        Check(craft.Contains("MissingCraftRightClick.Invoke(", StringComparison.Ordinal),
+            "the crafting step must take that right click on the card's own tile");
+        Check(craft.Contains("pickerEditorCard = ", StringComparison.Ordinal),
+            "a card that is not on the page yet must still reach its own page first");
+    }
+
+    // 改动68 B: an owned card keeps exactly the route the click had - the collection, opened at that card. It never
+    // enters crafting, so a satisfied tile cannot turn a click into a purchase.
+    internal static void CollectionMissingEntry_OwnedCardKeepsTheOldRoute()
+    {
+        var rows = new[] { UnownedCard + " ×1" };
+        var gate = NativeUIProjection.PickerDeckGateFor(true, 1, false);
+        Check(NativeUIProjection.PickerCollectionRouteFor(gate) == NativeUIProjection.PickerCollectionRoute.CollectionManager,
+            "premise: the marked route is still the 改动50 collection route");
+        Check(NativeUIProjection.DeckEditorSlotRouteCard(gate, OwnedCard, rows, false) == null,
+            "premise: the owned card names no collection card today");
+
+        var plan = NativeUIProjection.CollectionEntryRouteFor(OwnedCard, true, 0, true);
+        Check(plan != null, "an owned tile must still name a route");
+        Check(plan?.Action == NativeUIProjection.CollectionEntryRoute.Collection,
+            "an owned card must keep the collection route it had: " + plan?.Action);
+        Check((plan?.Action == NativeUIProjection.CollectionEntryRoute.Collection)
+            == (NativeUIProjection.PickerCollectionRouteFor(gate) == NativeUIProjection.PickerCollectionRoute.CollectionManager),
+            "an owned card's route must be the collection branch, unchanged");
+        Check(plan?.CardId == OwnedCard, "an owned card must keep its own card: " + plan?.CardId);
+        Check(plan?.Message == null, "an owned card needs no text: " + (plan?.Message ?? "null"));
+
+        // Owned wins even when the caller passes a gap and a crafting entry: the collection's own count is what the
+        // owner sees, and a click on it never costs anything.
+        var ownedWithCount = NativeUIProjection.CollectionEntryRouteFor(OwnedCard, true, 2, true);
+        Check(ownedWithCount?.Action == NativeUIProjection.CollectionEntryRoute.Collection,
+            "an owned card must not be routed to crafting by a stale gap: " + ownedWithCount?.Action);
+
+        // A tile that misses nothing is no purchase entry either, and a tile with no card names no route at all.
+        var satisfied = NativeUIProjection.CollectionEntryRouteFor(UnownedCard, false, 0, true);
+        Check(satisfied?.Action == NativeUIProjection.CollectionEntryRoute.Collection,
+            "a tile that misses nothing must keep the collection route: " + satisfied?.Action);
+        Check(NativeUIProjection.CollectionEntryRouteFor(null, false, 1, true) == null,
+            "no card must name no route");
+    }
+
+    // 改动68 C: a marked card with no crafting entry (an uncraftable card: free, core, grant-only) says so in words and
+    // keeps the collection jump the click already had. It is never a silent no-op.
+    internal static void CollectionMissingEntry_NoCraftingEntrySaysSoReadably()
+    {
+        // The fixture is really uncraftable, so "no entry" is a premise, not an assumption.
+        Check(LocalCrafting.GetIneligibility(OwnedCard) != CraftIneligibility.None,
+            "premise: the fixture must have no crafting entry: " + LocalCrafting.GetIneligibility(OwnedCard));
+
+        var plan = NativeUIProjection.CollectionEntryRouteFor(OwnedCard, false, 1, false);
+        Check(plan != null, "a marked tile must name a route");
+        Check(plan?.Action == NativeUIProjection.CollectionEntryRoute.Fallback,
+            "a missing card without a crafting entry must fall back: " + plan?.Action);
+        Check(plan?.CardId == OwnedCard, "the fallback must still name the clicked card: " + plan?.CardId);
+        Check(!string.IsNullOrWhiteSpace(plan?.Message), "the fallback must say why in words, not fail silently");
+        Check(plan != null && plan.Message.Contains(OwnedCard, StringComparison.Ordinal),
+            "the fallback text must name the card: " + (plan?.Message ?? "null"));
+        Check(plan?.Message == NativeUIProjection.CollectionEntryNoCraftText(OwnedCard),
+            "there must be one spelling of the fallback text");
+
+        // The probe shows that text to the player and still lands them on the card's collection page.
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the fallback guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+        string click = ProbeBody(source, "private static void ClickMissingMark(Actor actor)", "private static long MissingMarkDeckId(");
+        Check(click.Contains("CollectionEntryRoute.Fallback", StringComparison.Ordinal),
+            "the click must handle the no-entry fallback the decision hands it");
+        Check(click.Contains("ShowMissingCraftText(", StringComparison.Ordinal),
+            "the fallback must show its text, not only log it");
+        string text = ProbeBody(source, "private static void ShowMissingCraftText(", "private static void ShowMissingCraftingEntry(");
+        Check(text.Contains("m_text", StringComparison.Ordinal) && text.Contains("ShowPopup(", StringComparison.Ordinal),
+            "the fallback text must reach a native popup the player can read");
+        Check(text.Contains("DialogManager.Get()", StringComparison.Ordinal),
+            "the fallback text must use the dialog channel the start refusal already uses");
+    }
+
     internal static void Run()
     {
         PickerPlayTooltip_MissingCardsNamesThreeAndTheTotal();
@@ -1789,5 +1915,8 @@ internal static class MissingDeckCardListChecks
         DeckEditorRemoveMissing_ClearsGapsAndKeepsOwnedCards();
         DeckEditorRemoveMissing_ClearsMarksAndSummaryLine();
         DeckEditorRemoveMissing_NoGapShowsNoAction();
+        CollectionMissingEntry_CraftingEntryTargetsTheClickedCard();
+        CollectionMissingEntry_OwnedCardKeepsTheOldRoute();
+        CollectionMissingEntry_NoCraftingEntrySaysSoReadably();
     }
 }
