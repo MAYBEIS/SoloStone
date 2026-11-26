@@ -1510,6 +1510,70 @@ internal static class MissingDeckCardListChecks
         });
     }
 
+    // 改动66: the collection keeps the search box and the card-set filter of an earlier visit, and a card they hide
+    // has no page on the page manager (JumpToPageWithCard answers false on an empty page list), so the jump lands on a
+    // blank list. The jump therefore reads one plan first: a leftover search text, or a set filter that hides the
+    // card's sets, is cleared before the page manager is asked for the card.
+    internal static void CollectionJumpClear_LeftoverSearchIsDroppedBeforeTheJump()
+    {
+        Check(NativeUIProjection.CollectionJumpClearFor("rag", false) == NativeUIProjection.CollectionJumpClear.Search,
+            "a leftover search text must clear the search before the jump");
+        Check(NativeUIProjection.CollectionJumpClearFor("rag", true)
+                == (NativeUIProjection.CollectionJumpClear.Search | NativeUIProjection.CollectionJumpClear.CardSets),
+            "a leftover search text and a restricted set filter must both be dropped");
+        Check(NativeUIProjection.CollectionJumpClearFor("", true) == NativeUIProjection.CollectionJumpClear.CardSets,
+            "an empty search box must not clear the search");
+        // The visible result the ticket names: the target card is on the list once the leftover search is gone.
+        bool Visible(string searchText) => string.IsNullOrWhiteSpace(searchText)
+            || UnownedCard.IndexOf(searchText, StringComparison.OrdinalIgnoreCase) >= 0;
+        string search = "rag";
+        Check(!Visible(search), "premise: the leftover search text hides the target card");
+        if ((NativeUIProjection.CollectionJumpClearFor(search, false) & NativeUIProjection.CollectionJumpClear.Search) != 0)
+            search = null;
+        Check(Visible(search), "the jump must clear the leftover search, so the target card is on the list");
+
+        // The jump chain: the clear must run on the real jump path, before the page manager is asked for the card.
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the jump-clear guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+        string jump = ProbeBody(source, "private static void ShowEditorCard()", "internal static bool PickerCanStart =>");
+        int cleared = jump.IndexOf("ClearCollectionResidualBeforeJump(display, pages);", StringComparison.Ordinal);
+        int page = jump.IndexOf("pages.JumpToPageWithCard(card, TAG_PREMIUM.NORMAL, null, null);", StringComparison.Ordinal);
+        Check(cleared >= 0, "the jump path must clear the collection's leftover filters");
+        Check(page >= 0 && cleared < page, "the clear must run before the page manager is asked for the card");
+        string clear = ProbeBody(source, "private static void ClearCollectionResidualBeforeJump(",
+            "private const float PickerEditorRetrySeconds");
+        Check(clear.Contains("NativeUIProjection.CollectionJumpClearFor(", StringComparison.Ordinal),
+            "the clear must read the projection's one plan");
+        Check(clear.Contains("NativeUIProjection.CollectionSetFilterRestricted(", StringComparison.Ordinal),
+            "the set filter must be judged by the projection, not by the probe");
+        Check(!clear.Contains("m_text =", StringComparison.Ordinal), "the clear must use the page's own entries");
+    }
+
+    // 改动66 B: a collection that kept no filter is not touched at all, so a jump without leftovers stays exactly the
+    // jump it was. A failed probe reads as "no filter", and a Standard collection shows no Wild sets by design.
+    internal static void CollectionJumpClear_NoLeftoverKeepsTheJumpAsItWas()
+    {
+        Check(NativeUIProjection.CollectionJumpClearFor(null, false) == NativeUIProjection.CollectionJumpClear.None,
+            "an empty search box and a full set filter must clear nothing");
+        Check(NativeUIProjection.CollectionJumpClearFor("", false) == NativeUIProjection.CollectionJumpClear.None,
+            "an empty search text must clear nothing");
+        Check(NativeUIProjection.CollectionJumpClearFor("   ", false) == NativeUIProjection.CollectionJumpClear.None,
+            "a blank search text must clear nothing");
+        Check(!NativeUIProjection.CollectionSetFilterRestricted(false, true, false),
+            "a Standard collection's full set filter is not a leftover");
+        Check(!NativeUIProjection.CollectionSetFilterRestricted(false, false, false),
+            "a Standard collection shows no Wild sets by design, so that filter is not a leftover");
+        Check(!NativeUIProjection.CollectionSetFilterRestricted(true, null, null),
+            "an unreadable set filter must never be cleared");
+        Check(NativeUIProjection.CollectionSetFilterRestricted(true, false, false),
+            "a Wild collection filtered to the Standard sets hides a Wild card");
+        Check(NativeUIProjection.CollectionSetFilterRestricted(false, null, true),
+            "the Classic-only filter hides the card in either format");
+        Check(NativeUIProjection.CollectionJumpClearFor(null, false) == NativeUIProjection.CollectionJumpClear.None,
+            "no leftover must mean no clear, so the jump keeps its current result");
+    }
+
     internal static void Run()
     {
         PickerPlayTooltip_MissingCardsNamesThreeAndTheTotal();
@@ -1563,6 +1627,8 @@ internal static class MissingDeckCardListChecks
         DeckEditorMissingRefresh_FillingEveryCopyDropsTheSummaryLine();
         DeckEditorFocusReturn_FromSlotLandsBackOnThatSlot();
         DeckEditorFocusReturn_FromSummaryLandsOnFirstMissingSlot();
+        CollectionJumpClear_LeftoverSearchIsDroppedBeforeTheJump();
+        CollectionJumpClear_NoLeftoverKeepsTheJumpAsItWas();
         PickerRefusalDialog_DefaultFocusIsTheAcquireButton();
         PickerRefusalDialog_EscapeClosesWithoutChangingSelection();
     }

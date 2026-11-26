@@ -1703,6 +1703,71 @@ internal static partial class NativeUIProbe
     // selection, so this is the deepest reach the existing structure offers: the collection stops on that card. The
     // pending card is cleared only after the collection really jumped there: a view that is not the card pages, or a
     // page manager that is not ready, keeps it for the next frame instead of dropping the promise.
+    // 改动66: the collection page keeps the search text and the card-set filter of an earlier visit. Both are real
+    // filters on the page manager, so a jump to a card they hide finds no page (JumpToPageWithCard answers false). The
+    // plan is one pure decision (NativeUIProjection.CollectionJumpClearFor): a blank box and a filter that shows every
+    // set clear nothing, so a jump without leftovers is not touched. Only the page's own clear entries are used - no
+    // field is written by hand - and every read is optional, so a client without one of them leaves that filter alone
+    // instead of guessing at its state.
+    private static void ClearCollectionResidualBeforeJump(CollectionManagerDisplay display, CollectionPageManager pages)
+    {
+        try
+        {
+            var clear = NativeUIProjection.CollectionJumpClearFor(SearchTextOf(display),
+                NativeUIProjection.CollectionSetFilterRestricted(LocalDeckFormat == FormatType.FT_WILD,
+                    BoolOf(pages, "CardSetFilterIncludesWild"), BoolOf(pages, "CardSetFilterIsClassic")));
+            if (clear == NativeUIProjection.CollectionJumpClear.None) return;
+            var cleared = new List<string>();
+            if ((clear & NativeUIProjection.CollectionJumpClear.Search) != 0 && ClearCollectionSearch(display, pages))
+                cleared.Add("search");
+            if ((clear & NativeUIProjection.CollectionJumpClear.CardSets) != 0 && ClearCollectionSetFilter(pages))
+                cleared.Add("card sets");
+            if (cleared.Count == 0)
+                log.LogWarning("NATIVE_PICKER_PLAY editor filters kept: no clear entry for " + clear);
+            else
+                log.LogInfo("NATIVE_PICKER_PLAY editor cleared " + string.Join(",", cleared));
+        }
+        catch (Exception error) { log.LogWarning("NATIVE_PICKER_PLAY editor filters kept: " + error.Message); }
+    }
+    private static object CollectionSearchBox(CollectionManagerDisplay display) =>
+        display == null ? null : Field(display, "m_search");
+    private static string SearchTextOf(CollectionManagerDisplay display)
+    {
+        object box = CollectionSearchBox(display);
+        return ProbeMethod(box, "GetText", 0)?.Invoke(box, null) as string;
+    }
+    private static bool? BoolOf(object target, string name) =>
+        ProbeMethod(target, name, 0)?.Invoke(target, null) as bool?;
+    // A client method by name and arity, so a filter the bindings do not name is still reachable without new IL lines.
+    private static MethodInfo ProbeMethod(object target, string name, int parameters) =>
+        target == null ? null : target.GetType().GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            .FirstOrDefault(method => method.Name == name && method.GetParameters().Length == parameters);
+    // CollectibleDisplay.ResetFilters runs the search box's own clear path: the text, the filter, and the listener that
+    // tells the page manager - so the list the jump needs is the list the page shows.
+    private static bool ClearCollectionSearch(CollectionManagerDisplay display, CollectionPageManager pages)
+    {
+        MethodInfo reset = ProbeMethod(display, "ResetFilters", 1);
+        if (reset != null) { reset.Invoke(display, new object[] { true }); return true; }
+        MethodInfo remove = ProbeMethod(pages, "RemoveSearchTextFilter", 1);
+        if (remove != null) { remove.Invoke(pages, new object[] { true }); return true; }
+        object box = CollectionSearchBox(display);
+        MethodInfo clear = ProbeMethod(box, "ClearFilter", 1);
+        if (clear == null) return false;
+        clear.Invoke(box, new object[] { true });
+        return true;
+    }
+    // An empty set filter means every set (CollectionPageManager.FilterByCardSets), which is exactly the page a card
+    // the filter hid comes back on.
+    private static bool ClearCollectionSetFilter(CollectionPageManager pages)
+    {
+        MethodInfo filter = ProbeMethod(pages, "FilterByCardSets", 2);
+        if (filter != null) { filter.Invoke(pages, new object[] { null, false }); return true; }
+        filter = ProbeMethod(pages, "FilterByCardSets", 1);
+        if (filter == null) return false;
+        filter.Invoke(pages, new object[] { null });
+        return true;
+    }
+
     private const float PickerEditorRetrySeconds = 10f;
     private static void ShowEditorCard()
     {
@@ -1732,6 +1797,9 @@ internal static partial class NativeUIProbe
                 if (display.GetViewMode() == CollectionUtils.ViewMode.CARDS)
                 {
                     cardPages = true;
+                    // 改动66: a card the collection's own search text or set filter hides has no page, so the jump
+                    // would stay on a blank list. A collection that kept no filter is not touched at all.
+                    ClearCollectionResidualBeforeJump(display, pages);
                     jumped = pages.JumpToPageWithCard(card, TAG_PREMIUM.NORMAL, null, null);
                     if (jumped) log.LogInfo("NATIVE_PICKER_PLAY editor page=" + card);
                 }

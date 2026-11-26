@@ -1163,6 +1163,20 @@ internal static class NativeUIProjection
         CollectionEntry entry = state.Slot(first);
         return entry != null && entry.Missing ? entry.CardId : null;
     }
+    // 改动66: the collection keeps the search box and the card-set filter of an earlier visit, and a card they hide
+    // has no page at all, so the jump from a missing-copy entry lands on a blank list. The jump reads this plan before
+    // it asks the page manager for the card: a leftover search text, or a set filter that hides the card's sets, is
+    // cleared first. A collection that kept nothing clears nothing, so a jump without leftovers stays what it was.
+    internal enum CollectionJumpClear { None = 0, Search = 1, CardSets = 2 }
+    internal static CollectionJumpClear CollectionJumpClearFor(string searchText, bool setFilterRestricted) =>
+        (string.IsNullOrWhiteSpace(searchText) ? CollectionJumpClear.None : CollectionJumpClear.Search)
+        | (setFilterRestricted ? CollectionJumpClear.CardSets : CollectionJumpClear.None);
+    // A set filter counts as restricted only when it really hides other sets: the Classic-only filter always, and a
+    // filter without the Wild sets only while the collection is in Wild format (a Standard collection shows no Wild
+    // sets by design). A probe that cannot read the filter is never restricted, so a failed read clears nothing.
+    internal static bool CollectionSetFilterRestricted(bool wildFormat, bool? includesWild, bool? classicOnly) =>
+        classicOnly == true || (wildFormat && includesWild == false);
+
     // 改动53: a marked tile states what its click does - acquire the copies it still misses. The hint restates the
     // tile's own count, and a satisfied tile keeps no hint (and no click), so the promise never appears without the jump.
     internal static string CollectionMissingMarkHint(int missingCopies) =>
