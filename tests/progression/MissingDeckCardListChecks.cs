@@ -305,6 +305,74 @@ internal static class MissingDeckCardListChecks
                 "a startable deck keeps the native label");
         });
     }
+    // 改动51 fixtures: the collection page lists the mage page; these Standard cards are unowned in a fresh profile.
+    private static string[] UnownedStandardMageCards(LocalProfile profile, int take)
+    {
+        var unowned = LocalShop.StandardCollectionCards
+            .Where(card => card != null && card.Implemented && LocalCardCatalog.InActiveMeta(card)
+                && LocalDecks.IsAllowedInDeck(card, SabberStoneCore.Enums.CardClass.MAGE)
+                && !profile.OwnedCards.Any(owned => owned.Id == card.Id))
+            .Select(card => card.Id).Distinct(StringComparer.Ordinal).Take(take).ToArray();
+        Check(unowned.Length == take, "the fixture must find " + take + " unowned Standard cards: " + unowned.Length);
+        return unowned;
+    }
+
+    private static string Marked(NativeUIProjection.CollectionEntry[] entries) =>
+        string.Join(",", entries.Where(entry => entry.Missing).Select(entry => entry.CardId));
+
+    // 改动51 A: a Wild page that misses two copies marks exactly those two entries. A Past card is owned by the Wild
+    // channel even though the ledger has no copy, so it must never be marked.
+    internal static void CollectionEntries_WildMissingCardsAreMarked()
+    {
+        WithProfile("collection-mark-two", profile =>
+        {
+            var unowned = UnownedStandardMageCards(profile, 2);
+            var page = LocalDecks.Get("mage").CardIds.Concat(unowned).Concat(new[] { PastCard }).ToArray();
+            var entries = NativeUIProjection.CollectionEntries(page, profile.Collection, true);
+            Check(entries.Length == page.Distinct(StringComparer.Ordinal).Count(),
+                "the page projection must keep one entry per card: " + entries.Length + " of " + page.Length);
+            var marked = entries.Where(entry => entry.Missing).Select(entry => entry.CardId).ToArray();
+            Check(marked.Length == 2, "a Wild page missing two cards must mark two entries: " + Marked(entries));
+            Check(unowned.All(id => marked.Contains(id, StringComparer.Ordinal)),
+                "both unowned Standard cards must carry the mark: " + Marked(entries));
+            Check(!marked.Contains(PastCard, StringComparer.Ordinal),
+                "a Wild-admitted Past card is owned by the Wild channel and must not be marked: " + Marked(entries));
+        });
+    }
+
+    // 改动51 B: an owned card and a Wild-admitted Past card keep no mark; the page carries the mark only on unowned cards.
+    internal static void CollectionEntries_OwnedCardsKeepNoMark()
+    {
+        WithProfile("collection-mark-owned", profile =>
+        {
+            var page = LocalDecks.Get("mage").CardIds.Concat(new[] { OwnedCard, PastCard }).ToArray();
+            var entries = NativeUIProjection.CollectionEntries(page, profile.Collection, true);
+            Check(entries.Length == page.Distinct(StringComparer.Ordinal).Count(), "one entry per owned page card: " + entries.Length);
+            Check(entries.All(entry => !entry.Missing), "an owned Wild page must carry no missing mark: " + Marked(entries));
+            Check(entries.Single(entry => entry.CardId == OwnedCard).Missing == false, "an owned card must not be marked");
+            Check(entries.Single(entry => entry.CardId == PastCard).Missing == false, "a Wild-admitted Past card must not be marked");
+        });
+    }
+
+    // 改动51 C: acquiring the two missing copies drops their marks from the same page projection.
+    internal static void CollectionEntries_CompletedCardsLoseTheMark()
+    {
+        WithProfile("collection-mark-restored", profile =>
+        {
+            var unowned = UnownedStandardMageCards(profile, 2);
+            var page = LocalDecks.Get("mage").CardIds.Concat(unowned).ToArray();
+            var before = NativeUIProjection.CollectionEntries(page, profile.Collection, true);
+            Check(before.Count(entry => entry.Missing) == 2, "premise: the page marks the two unowned copies: " + Marked(before));
+
+            var owned = profile.Collection.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+            foreach (string id in unowned) owned[id] = 2;
+            var after = NativeUIProjection.CollectionEntries(page, owned, true);
+            Check(after.Count(entry => entry.Missing) == 0,
+                "the completed page must drop every mark: " + Marked(after));
+            Check(after.All(entry => !entry.Missing), "no entry may stay marked once its copies are owned");
+        });
+    }
+
     internal static void Run()
     {
         MissingDeckCardRefusal_NoMissingCardsKeepsMessage();
@@ -321,5 +389,8 @@ internal static class MissingDeckCardListChecks
         PickerPlayLabel_MissingThreeNamesTheCount();
         PickerCollectionRoute_MissingCardsOpensAtTheFirstMissingCard();
         PickerCollectionRoute_CompletedDeckHasNoEntry();
+        CollectionEntries_WildMissingCardsAreMarked();
+        CollectionEntries_OwnedCardsKeepNoMark();
+        CollectionEntries_CompletedCardsLoseTheMark();
     }
 }

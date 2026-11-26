@@ -990,6 +990,29 @@ internal static class NativeUIProjection
     // it, so the entry, the popup and the jump can never name different cards. No entry names no card.
     internal static string PickerCollectionRouteCard(PickerDeckGate gate, IEnumerable<string> missing) =>
         PickerCollectionRouteFor(gate) == PickerCollectionRoute.None ? null : PickerPlayFirstMissingCard(missing);
+    // 改动51: the collection page marks the cards the open deck still misses, one entry per card the page shows. The
+    // mark reads the same Wild rule the start gate reads (a Wild-admitted Past card is owned by the Wild channel), so a
+    // Wild page never marks a card the player can already play. Pure, so a suite pins it without a Unity scene.
+    internal sealed class CollectionEntry
+    {
+        internal CollectionEntry(string cardId, bool missing) { CardId = cardId; Missing = missing; }
+        internal string CardId { get; }
+        internal bool Missing { get; }
+    }
+    internal static bool CollectionEntryMissing(string cardId, int ownedCount, bool wild) =>
+        !(wild && LocalProfile.IsWildAdmittedCard(cardId)) && ownedCount <= 0;
+    internal static bool CollectionEntryMissing(string cardId, IReadOnlyDictionary<string, int> owned, bool wild)
+    {
+        int count = 0;
+        if (owned != null && cardId != null) owned.TryGetValue(cardId, out count);
+        return CollectionEntryMissing(cardId, count, wild);
+    }
+    internal static CollectionEntry[] CollectionEntries(IEnumerable<string> cardIds,
+        IReadOnlyDictionary<string, int> owned, bool wild) =>
+        (cardIds ?? Enumerable.Empty<string>()).Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.Ordinal)
+            .Select(id => new CollectionEntry(id, CollectionEntryMissing(id, owned, wild)))
+            .ToArray();
     // The start refusal for an illegal deck, spelled the way the repository already refuses it (LocalShop.ValidateDeck
     // throws "Invalid local deck: <name>"). The missing-copy popup keeps its own text and card list.
     internal static string PickerIllegalDeckRefusal(string name) => "Invalid local deck: " + (name ?? "");

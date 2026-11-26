@@ -409,6 +409,7 @@ internal static partial class NativeUIProbe
             NativeTierRewards.Update();
             NativeWelcomeUI.Update(Profile, WelcomeContextReady, WelcomeScrollHubReady);
             NativeCollectionStatus.Update();
+            MarkMissingCollectionCards();
             NativeFormatLock.Update();
             NativeHelpUI.Update(AtHome());
             RoutePendingRewardHome();
@@ -2336,6 +2337,56 @@ internal static partial class NativeUIProbe
         return string.Join(",", pending.Distinct());
     }
 #endif
+    // 改动51: the collection page marks the cards the open deck still misses, so the entry that lands here names the
+    // same cards the page shows. Each tile keeps one cloned UberText of its own label; the Wild rule comes from the same
+    // projection the suite pins, so a Wild-admitted Past card is never marked.
+    private static readonly Dictionary<Actor, GameObject> missingMarks = new Dictionary<Actor, GameObject>();
+    internal static void MarkMissingCollectionCards()
+    {
+        CollectionManager manager = CollectionManager.Get();
+        var groups = Field(manager?.GetCollectibleDisplay(), "m_cardActors") as List<CollectionCardActors>;
+        if (groups == null) return;
+        foreach (var dead in missingMarks.Where(pair => pair.Key == null || pair.Value == null).Select(pair => pair.Key).ToArray())
+            missingMarks.Remove(dead);
+        bool wild = Profile != null && Profile.PrefersWild;
+        foreach (Actor actor in groups.Where(group => group != null)
+            .SelectMany(group => Field(group, "m_cardActors") as List<Actor> ?? new List<Actor>()))
+        {
+            if (actor == null) continue;
+            string id = actor.GetEntityDef()?.GetCardId();
+            bool missing = !string.IsNullOrEmpty(id)
+                && NativeUIProjection.CollectionEntryMissing(id, manager.GetTotalOwnedCount(id), wild);
+            missingMarks.TryGetValue(actor, out GameObject mark);
+            if (!missing)
+            {
+                if (mark != null) mark.SetActive(false);
+                continue;
+            }
+            if (mark == null)
+            {
+                mark = MissingMark(actor);
+                if (mark == null) continue;
+                missingMarks[actor] = mark;
+            }
+            mark.SetActive(true);
+        }
+    }
+    // The mark is a copy of the tile's own label, so it inherits the font, size and material the page already uses; it
+    // sits just under that label and is red so it reads as a warning, not as another count.
+    private static GameObject MissingMark(Actor actor)
+    {
+        var template = actor.GetComponentsInChildren(ProfileFormKit.TextType, true).FirstOrDefault(text => text != null);
+        if (template == null) return null;
+        var clone = UnityEngine.Object.Instantiate(template, template.transform.parent, false);
+        clone.name = "SoloStoneMissingMark";
+        clone.transform.localPosition = template.transform.localPosition + new Vector3(0f, -0.34f, -0.01f);
+        clone.transform.localRotation = template.transform.localRotation;
+        clone.transform.localScale = template.transform.localScale;
+        ProfileFormKit.SetText(clone, "缺");
+        ProfileFormKit.SetColor(clone, new Color(1f, 0.35f, 0.3f));
+        ProfileFormKit.UpdateNow(clone);
+        return clone.gameObject;
+    }
 #if !SOLOSTONE_RELEASE
     private static string[] CollectionActorStatus(CollectionManager manager)
     {
