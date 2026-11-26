@@ -1143,10 +1143,35 @@ internal static class NativeUIProjection
     internal static List<LocalDeckCard> DeckEditorEntriesWithoutMissing(IReadOnlyList<LocalDeckCard> entries,
         IEnumerable<string> missingRows)
     {
+        return DeckEditorEntriesWithoutMissing(entries, missingRows, out _);
+    }
+    // 改动69: one removed slot, exactly as the deck held it - its position in the main list, its card id and its
+    // premium. The snapshot is this list and nothing else: Undo never re-reads a whole deck copy, so a deck edited
+    // between the removal and the Undo still gets only the slots the removal took put back.
+    internal sealed class DeckEditorRemovedSlot
+    {
+        internal int Index;
+        internal string CardId;
+        internal int Premium;
+    }
+    // 改动69: what the last removal took, keyed to the deck it edited so another deck's editor never offers it. The
+    // next removal replaces it whole, so two removals in a row never stack and nothing is removed twice.
+    internal sealed class DeckEditorRemoveSnapshot
+    {
+        internal long DeckId;
+        internal IReadOnlyList<DeckEditorRemovedSlot> Slots;
+    }
+    // 改动69: the same removal, also naming the slots it took in their original order (ascending), which is what Undo
+    // inserts back. Removing from the tail keeps every original index valid, because a removal never shifts a slot
+    // before it.
+    internal static List<LocalDeckCard> DeckEditorEntriesWithoutMissing(IReadOnlyList<LocalDeckCard> entries,
+        IEnumerable<string> missingRows, out List<DeckEditorRemovedSlot> removedSlots)
+    {
         var kept = entries == null
             ? new List<LocalDeckCard>()
             : entries.Where(card => card != null)
                 .Select(card => new LocalDeckCard { Id = card.Id, Premium = card.Premium }).ToList();
+        removedSlots = new List<DeckEditorRemovedSlot>();
         var remove = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (KeyValuePair<string, int> pair in CollectionMissingCopiesByCard(missingRows))
             remove[pair.Key] = pair.Value;
@@ -1156,10 +1181,33 @@ internal static class NativeUIProjection
         {
             string cardId = kept[index].Id;
             if (cardId == null || !remove.TryGetValue(cardId, out int copies) || copies <= 0) continue;
+            removedSlots.Add(new DeckEditorRemovedSlot { Index = index, CardId = cardId, Premium = kept[index].Premium });
             kept.RemoveAt(index);
             if (copies == 1) remove.Remove(cardId); else remove[cardId] = copies - 1;
         }
+        removedSlots.Sort((left, right) => left.Index.CompareTo(right.Index));
         return kept;
+    }
+    // 改动69: Undo is the removal's inverse on the main list only - every named slot goes back at the position it had,
+    // card id and premium unchanged, so the list reads slot-for-slot as it did before the removal. A slot whose
+    // position no longer exists (the list was shortened meanwhile) lands at the end rather than being dropped.
+    internal static List<LocalDeckCard> DeckEditorEntriesWithRestored(IReadOnlyList<LocalDeckCard> entries,
+        IReadOnlyList<DeckEditorRemovedSlot> slots)
+    {
+        var restored = entries == null
+            ? new List<LocalDeckCard>()
+            : entries.Where(card => card != null)
+                .Select(card => new LocalDeckCard { Id = card.Id, Premium = card.Premium }).ToList();
+        if (slots == null) return restored;
+        foreach (DeckEditorRemovedSlot slot in slots)
+        {
+            if (slot == null || slot.CardId == null) continue;
+            int index = slot.Index;
+            if (index < 0) index = 0;
+            if (index > restored.Count) index = restored.Count;
+            restored.Insert(index, new LocalDeckCard { Id = slot.CardId, Premium = slot.Premium });
+        }
+        return restored;
     }
     // The action's count and caption state the copies the rows tally, through the one CollectionMissingCopiesByCard the
     // marks and the summary line already read; a deck that misses nothing names no action at all.
@@ -1175,16 +1223,46 @@ internal static class NativeUIProjection
     // are. Returns the copies removed; 0 means the deck is not written at all.
     internal static int RemoveDeckEditorMissingCards(LocalProfile profile, long deckId)
     {
+        return RemoveDeckEditorMissingCards(profile, deckId, out _);
+    }
+    // 改动69: the same action, also handing the caller what it took, so the Undo entry it enables names exactly those
+    // slots. A removal that writes nothing leaves no snapshot (null): there is nothing to put back.
+    internal static int RemoveDeckEditorMissingCards(LocalProfile profile, long deckId,
+        out DeckEditorRemoveSnapshot snapshot)
+    {
+        snapshot = null;
         LocalCustomDeck draft = profile?.GetDraft(deckId);
         if (draft == null) return 0;
         DeckEditorMissingState state = DeckEditorMissingStateFor(profile, deckId);
         if (state == null) return 0;
-        List<LocalDeckCard> kept = DeckEditorEntriesWithoutMissing(draft.CardEntries, state.Rows);
+        List<LocalDeckCard> kept = DeckEditorEntriesWithoutMissing(draft.CardEntries, state.Rows, out List<DeckEditorRemovedSlot> removedSlots);
         int removed = (draft.CardEntries?.Count ?? 0) - kept.Count;
         if (removed <= 0) return 0;
         SaveNativeDraft(profile, deckId, draft.Name, draft.Hero, kept,
             draft.Sideboards ?? new List<LocalSideboard>(), draft.SortOrder, null);
+        snapshot = new DeckEditorRemoveSnapshot { DeckId = deckId, Slots = removedSlots };
         return removed;
+    }
+    // 改动69: Undo writes the named slots back through the one SaveNativeDraft the removal itself writes with, keeping
+    // the deck's sideboards and sort order as they are now. A deck that cannot be read, or a snapshot that names no
+    // slot, writes nothing and returns 0.
+    internal static int RestoreDeckEditorMissingCards(LocalProfile profile, long deckId,
+        IReadOnlyList<DeckEditorRemovedSlot> slots)
+    {
+        LocalCustomDeck draft = profile?.GetDraft(deckId);
+        if (draft == null || slots == null || slots.Count == 0) return 0;
+        List<LocalDeckCard> restored = DeckEditorEntriesWithRestored(draft.CardEntries, slots);
+        SaveNativeDraft(profile, deckId, draft.Name, draft.Hero, restored,
+            draft.Sideboards ?? new List<LocalSideboard>(), draft.SortOrder, null);
+        return slots.Count(slot => slot != null && slot.CardId != null);
+    }
+    // 改动69: the Undo entry's caption counts the slots the last removal took, and it names no deck other than the one
+    // the snapshot belongs to, so a deck switch (or a second removal) never offers another deck's slots.
+    internal static string DeckEditorUndoRemoveMissingLabel(long deckId, DeckEditorRemoveSnapshot snapshot)
+    {
+        if (snapshot == null || snapshot.DeckId != deckId || snapshot.Slots == null) return null;
+        int slots = snapshot.Slots.Count(slot => slot != null && slot.CardId != null);
+        return slots > 0 ? "撤销移除（" + slots + "）" : null;
     }
     // 改动59: a click on a marked editor slot opens the collection at THAT slot's card. Whether a click goes to the
     // collection is still the one 改动50 route (PickerCollectionRouteFor), and whether this slot is marked is still

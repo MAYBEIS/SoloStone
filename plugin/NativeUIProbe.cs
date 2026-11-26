@@ -2656,18 +2656,34 @@ internal static partial class NativeUIProbe
             HideDeckEditorMissingMarks();
             HideDeckEditorMissingSummary();
             HideDeckEditorRemoveMissingAction();
+            HideDeckEditorUndoRemoveMissingAction();
             return;
         }
         NativeUIProjection.DeckEditorMissingState state;
         try { state = NativeUIProjection.DeckEditorMissingStateFor(Profile, draft.Id); }
-        catch (InvalidOperationException) { HideDeckEditorMissingMarks(); HideDeckEditorMissingSummary(); HideDeckEditorRemoveMissingAction(); return; }
-        if (state == null) { HideDeckEditorMissingMarks(); HideDeckEditorMissingSummary(); HideDeckEditorRemoveMissingAction(); return; }
+        catch (InvalidOperationException)
+        {
+            HideDeckEditorMissingMarks(); HideDeckEditorMissingSummary(); HideDeckEditorRemoveMissingAction();
+            HideDeckEditorUndoRemoveMissingAction();
+            return;
+        }
+        if (state == null)
+        {
+            HideDeckEditorMissingMarks(); HideDeckEditorMissingSummary(); HideDeckEditorRemoveMissingAction();
+            HideDeckEditorUndoRemoveMissingAction();
+            return;
+        }
         // 改动60/62: the line under the editor's title tallies the same snapshot the slots read, through the one
         // projection, and disappears when the deck misses nothing. 改动62 takes that snapshot from the profile as
         // it is now, never from the ownership the editor saw when it opened.
         ShowDeckEditorMissingSummary(CollectionDeckTray.Get(), draft.Name, state.Summary);
         ShowDeckEditorRemoveMissingAction(CollectionDeckTray.Get(), draft.Name,
             NativeUIProjection.DeckEditorRemoveMissingLabel(state.Rows));
+        // 改动69: the Undo entry is offered only for the deck this snapshot belongs to; switching decks drops it, so
+        // one deck's removal is never put back into another.
+        if (deckEditorRemovedSnapshot != null && deckEditorRemovedSnapshot.DeckId != draft.Id) deckEditorRemovedSnapshot = null;
+        ShowDeckEditorUndoRemoveMissingAction(CollectionDeckTray.Get(), draft.Name,
+            NativeUIProjection.DeckEditorUndoRemoveMissingLabel(draft.Id, deckEditorRemovedSnapshot));
         var seen = new List<Actor>();
         foreach (CollectionDeckTileActor tile in content.GetComponentsInChildren<CollectionDeckTileActor>(true))
         {
@@ -2849,6 +2865,52 @@ internal static partial class NativeUIProbe
         ProfileFormKit.SetText(deckEditorRemoveMissingAction, string.Empty);
         deckEditorRemoveMissingAction.gameObject.SetActive(false);
     }
+    // 改动69: the Undo entry under the remove action. It exists only while the removal it reverses is still this
+    // editor's own, so the caption counts exactly the slots that removal took, and a deck switch (or a second removal)
+    // replaces the snapshot instead of stacking entries.
+    private static Component deckEditorUndoRemoveMissingAction;
+    private static bool deckEditorUndoRemoveMissingHitTarget;
+    private static NativeUIProjection.DeckEditorRemoveSnapshot deckEditorRemovedSnapshot;
+    private static void ShowDeckEditorUndoRemoveMissingAction(CollectionDeckTray tray, string deckName, string text)
+    {
+        if (text == null) { HideDeckEditorUndoRemoveMissingAction(); return; }
+        if (deckEditorUndoRemoveMissingAction == null)
+        {
+            Component title = DeckEditorTitleLabel(tray, deckName);
+            if (title == null) return;
+            var clone = UnityEngine.Object.Instantiate(title, title.transform.parent, false);
+            clone.name = "SoloStoneDeckUndoRemoveMissing";
+            clone.transform.localPosition = title.transform.localPosition + new Vector3(0f, -0.90f, -0.01f);
+            clone.transform.localRotation = title.transform.localRotation;
+            clone.transform.localScale = title.transform.localScale;
+            if (clone.GetComponent<Collider>() == null) clone.gameObject.AddComponent<BoxCollider>();
+            var element = clone.GetComponent<PegUIElement>();
+            if (element == null) element = clone.gameObject.AddComponent<PegUIElement>();
+            element.AddEventListener(UIEventType.RELEASE, _ => ClickDeckEditorUndoRemoveMissing());
+            deckEditorUndoRemoveMissingAction = clone;
+        }
+        ProfileFormKit.SetText(deckEditorUndoRemoveMissingAction, text);
+        ProfileFormKit.SetColor(deckEditorUndoRemoveMissingAction, new Color(0.55f, 0.85f, 1f));
+        ProfileFormKit.UpdateNow(deckEditorUndoRemoveMissingAction);
+        if (!deckEditorUndoRemoveMissingHitTarget)
+        {
+            Bounds? bounds = ProfileFormKit.RenderedBounds(deckEditorUndoRemoveMissingAction);
+            var box = deckEditorUndoRemoveMissingAction.GetComponent<BoxCollider>();
+            if (box != null && bounds.HasValue)
+            {
+                box.center = deckEditorUndoRemoveMissingAction.transform.InverseTransformPoint(bounds.Value.center);
+                box.size = deckEditorUndoRemoveMissingAction.transform.InverseTransformVector(bounds.Value.size);
+                deckEditorUndoRemoveMissingHitTarget = true;
+            }
+        }
+        deckEditorUndoRemoveMissingAction.gameObject.SetActive(true);
+    }
+    private static void HideDeckEditorUndoRemoveMissingAction()
+    {
+        if (deckEditorUndoRemoveMissingAction == null) return;
+        ProfileFormKit.SetText(deckEditorUndoRemoveMissingAction, string.Empty);
+        deckEditorUndoRemoveMissingAction.gameObject.SetActive(false);
+    }
     // The title is the editor's own label that carries the open deck's name, so the line lands under the real title;
     // without that label the line stays off rather than hanging in the wrong place.
     private static Component DeckEditorTitleLabel(CollectionDeckTray tray, string deckName)
@@ -3016,8 +3078,9 @@ internal static partial class NativeUIProbe
             CollectionDeck edited = manager.GetEditedDeck();
             if (edited == null || edited.ID <= 0) return;
             if (MissingMarkDeckId(manager) != edited.ID) return;
-            int removed = NativeUIProjection.RemoveDeckEditorMissingCards(Profile, edited.ID);
+            int removed = NativeUIProjection.RemoveDeckEditorMissingCards(Profile, edited.ID, out NativeUIProjection.DeckEditorRemoveSnapshot removedSnapshot);
             log.LogInfo("NATIVE_DECK remove-missing deck=" + edited.ID + " cards=" + removed);
+            if (removed > 0) deckEditorRemovedSnapshot = removedSnapshot;
             if (removed <= 0) { RefreshDeckEditorMissing(); return; }
             LocalCustomDeck saved = Profile.GetDraft(edited.ID);
             if (saved != null)
@@ -3030,6 +3093,37 @@ internal static partial class NativeUIProbe
             RefreshDeckEditorMissing();
         }
         catch (Exception error) { log.LogWarning("NATIVE_DECK remove-missing failed: " + error.Message); }
+    }
+    // 改动69: Undo puts back exactly the slots the last removal took, at their old positions, through the same save
+    // path, and recomputes the editor in the same click: the tray shows the restored deck and the marks and the
+    // summary line return to the numbers they showed before the removal. The snapshot is spent once it is written.
+    private static void ClickDeckEditorUndoRemoveMissing()
+    {
+        try
+        {
+            CollectionManager manager = CollectionManager.Get();
+            DeckTrayCardListContent content = CollectionDeckTray.Get()?.GetCardsContent();
+            if (manager == null || content == null || Profile == null || !manager.IsInEditMode()) return;
+            CollectionDeck edited = manager.GetEditedDeck();
+            if (edited == null || edited.ID <= 0) return;
+            NativeUIProjection.DeckEditorRemoveSnapshot snapshot = deckEditorRemovedSnapshot;
+            if (snapshot == null || snapshot.DeckId != edited.ID) return;
+            if (MissingMarkDeckId(manager) != edited.ID) return;
+            int restored = NativeUIProjection.RestoreDeckEditorMissingCards(Profile, edited.ID, snapshot.Slots);
+            log.LogInfo("NATIVE_DECK undo-remove-missing deck=" + edited.ID + " cards=" + restored);
+            deckEditorRemovedSnapshot = null;
+            if (restored <= 0) { RefreshDeckEditorMissing(); return; }
+            LocalCustomDeck saved = Profile.GetDraft(edited.ID);
+            if (saved != null)
+            {
+                ProjectMissingDraftCards(edited, saved, true);
+                ProjectSideboards(edited, saved.Sideboards);
+            }
+            content.UpdateCardList();
+            CollectionDeckTray.Get()?.GetDecksContent()?.RefreshMissingCardIndicators();
+            RefreshDeckEditorMissing();
+        }
+        catch (Exception error) { log.LogWarning("NATIVE_DECK undo-remove-missing failed: " + error.Message); }
     }
     // The summary line under the editor title takes the pointer and Enter like a marked slot. It reads the one gate
     // and the one first-missing card of the acquire entry (PickerCollectionRouteCard) and arms the pending card the

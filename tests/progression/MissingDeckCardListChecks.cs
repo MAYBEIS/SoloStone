@@ -1729,6 +1729,134 @@ internal static class MissingDeckCardListChecks
             "hiding the action must deactivate the label it cloned");
     }
 
+    // 改动69 A: the removal keeps a snapshot of exactly the slots it took - their position, card id and premium -
+    // and Undo puts every one of them back at that position, so the deck reads slot-for-slot as it did before the
+    // removal, sideboards included, through the one SaveNativeDraft path the removal already writes with.
+    internal static void DeckEditorRemoveMissingUndo_RestoresEverySlotInPlace()
+    {
+        WithProfile("editor-remove-undo", profile =>
+        {
+            var unowned = MissingTwoFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            // The action is about the main slot list only: the sideboards the deck already holds must survive both the
+            // removal and the undo, so they are read before and compared after.
+            LocalCustomDeck before = profile.GetDraft(draft.Id);
+            string[] beforeSlots = before.CardEntries.Select(card => card.Id + ":" + card.Premium).ToArray();
+            string[] beforeBoards = before.Sideboards
+                .Select(board => board.Source + ":" + string.Join(",", board.CardEntries.Select(card => card.Id + ":" + card.Premium)))
+                .ToArray();
+
+            int removed = NativeUIProjection.RemoveDeckEditorMissingCards(profile, draft.Id, out var snapshot);
+            Check(removed == 2, "the action must remove the two missing copies: " + removed);
+            Check(snapshot != null && snapshot.DeckId == draft.Id && snapshot.Slots.Count == 2,
+                "the removal must snapshot exactly the two removed slots, keyed to the deck it edited");
+            Check(snapshot.Slots.Select(slot => slot.CardId).OrderBy(id => id, StringComparer.Ordinal)
+                    .SequenceEqual(unowned.OrderBy(id => id, StringComparer.Ordinal)),
+                "the snapshot must name the removed cards: " + string.Join(",", snapshot.Slots.Select(slot => slot.CardId)));
+            Check(snapshot.Slots.Select(slot => slot.Index).SequenceEqual(snapshot.Slots.Select(slot => slot.Index).OrderBy(index => index)),
+                "the snapshot must list the slots in their original order");
+            foreach (var slot in snapshot.Slots)
+                Check(slot.Index >= 0 && slot.Index < beforeSlots.Length
+                        && beforeSlots[slot.Index] == slot.CardId + ":" + slot.Premium,
+                    "slot " + slot.Index + " must name the card and premium it held before the removal: "
+                    + (slot.Index >= 0 && slot.Index < beforeSlots.Length ? beforeSlots[slot.Index] : "out of range"));
+            Check(profile.GetDraft(draft.Id).Cards.Count == beforeSlots.Length - 2,
+                "the removal must leave only the kept slots");
+
+            int restored = NativeUIProjection.RestoreDeckEditorMissingCards(profile, draft.Id, snapshot.Slots);
+            Check(restored == 2, "Undo must put back the two removed slots: " + restored);
+            LocalCustomDeck after = profile.GetDraft(draft.Id);
+            Check(after.CardEntries.Select(card => card.Id + ":" + card.Premium).SequenceEqual(beforeSlots),
+                "Undo must restore the card id, version and slot position of every removed copy: "
+                + string.Join(",", after.CardEntries.Select(card => card.Id + ":" + card.Premium)));
+            Check(after.Sideboards
+                    .Select(board => board.Source + ":" + string.Join(",", board.CardEntries.Select(card => card.Id + ":" + card.Premium)))
+                    .SequenceEqual(beforeBoards),
+                "Undo must leave every sideboard row as it was");
+        });
+    }
+
+    // 改动69 B: the editor states the same gap again after Undo - the slot marks, the "cardId xN" rows, the summary
+    // line and the remove action all read the one state, so the numbers return to what they were before the removal.
+    internal static void DeckEditorRemoveMissingUndo_RestoresTheMissingSummary()
+    {
+        WithProfile("editor-remove-undo-summary", profile =>
+        {
+            MissingTwoFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            var before = NativeUIProjection.DeckEditorMissingStateFor(profile, draft.Id);
+            Check(before.Summary == "此牌库共缺 2 张（2 种卡）",
+                "premise: the fixture must state its two missing cards: " + (before.Summary ?? "null"));
+            string labelBefore = NativeUIProjection.DeckEditorRemoveMissingLabel(before.Rows);
+            Check(labelBefore == "移除缺失卡（2）", "premise: the action states the two missing copies: " + (labelBefore ?? "null"));
+
+            Check(NativeUIProjection.RemoveDeckEditorMissingCards(profile, draft.Id, out var snapshot) == 2,
+                "the action must remove the two missing copies");
+            var emptied = NativeUIProjection.DeckEditorMissingStateFor(profile, draft.Id);
+            Check(emptied.Rows.Count == 0 && emptied.Summary == null,
+                "the emptied deck must state no gap and no summary line");
+            Check(NativeUIProjection.DeckEditorUndoRemoveMissingLabel(draft.Id, snapshot) == "撤销移除（2）",
+                "the Undo entry must state the slots it will put back: "
+                + (NativeUIProjection.DeckEditorUndoRemoveMissingLabel(draft.Id, snapshot) ?? "null"));
+            Check(NativeUIProjection.DeckEditorUndoRemoveMissingLabel(draft.Id + 1, snapshot) == null,
+                "an Undo snapshot must not be offered on another deck");
+
+            Check(NativeUIProjection.RestoreDeckEditorMissingCards(profile, draft.Id, snapshot.Slots) == 2,
+                "Undo must put back the two removed slots");
+            var after = NativeUIProjection.DeckEditorMissingStateFor(profile, draft.Id);
+            Check(after.Rows.SequenceEqual(before.Rows),
+                "the restored deck must name the same missing rows in the same order: " + string.Join(" | ", after.Rows));
+            Check(after.Summary == before.Summary,
+                "the summary line must return to the number it showed before the removal: " + (after.Summary ?? "null"));
+            Check(NativeUIProjection.DeckEditorRemoveMissingLabel(after.Rows) == labelBefore,
+                "the remove action must state the original count again after Undo: "
+                + (NativeUIProjection.DeckEditorRemoveMissingLabel(after.Rows) ?? "null"));
+        });
+    }
+
+    // 改动69 C: remove, Undo, remove again takes exactly the same slots and leaves exactly the same deck - the second
+    // removal replaces the snapshot, so the two removals are item-for-item identical and nothing is removed twice.
+    internal static void DeckEditorRemoveMissingUndo_SecondRemovalIsIdempotent()
+    {
+        // The pure half: the positions the snapshot names put the original list back together, premium included.
+        var entries = new List<LocalDeckCard> { Copy("A"), Copy("B", 1), Copy("C"), Copy("D") };
+        var rows = new[] { "A ×1", "C ×1" };
+        var kept = NativeUIProjection.DeckEditorEntriesWithoutMissing(entries, rows, out var slots);
+        Check(string.Join(",", kept.Select(card => card.Id)) == "B,D",
+            "the fixture must keep only the unnamed copies: " + string.Join(",", kept.Select(card => card.Id)));
+        Check(slots.Select(slot => slot.Index).SequenceEqual(new[] { 0, 2 }),
+            "the snapshot must name the original slot positions: " + string.Join(",", slots.Select(slot => slot.Index)));
+        var putBack = NativeUIProjection.DeckEditorEntriesWithRestored(kept, slots);
+        Check(putBack.Select(card => card.Id + ":" + card.Premium)
+                .SequenceEqual(entries.Select(card => card.Id + ":" + card.Premium)),
+            "restoring the named positions must rebuild the original list exactly: "
+            + string.Join(",", putBack.Select(card => card.Id + ":" + card.Premium)));
+
+        WithProfile("editor-remove-undo-idempotent", profile =>
+        {
+            MissingTwoFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            string before = string.Join(",", profile.GetDraft(draft.Id).CardEntries.Select(card => card.Id + ":" + card.Premium));
+
+            Check(NativeUIProjection.RemoveDeckEditorMissingCards(profile, draft.Id, out var first) == 2,
+                "the first action must remove the two missing copies");
+            string once = string.Join(",", profile.GetDraft(draft.Id).CardEntries.Select(card => card.Id + ":" + card.Premium));
+            Check(NativeUIProjection.RestoreDeckEditorMissingCards(profile, draft.Id, first.Slots) == 2,
+                "Undo must put back the two removed slots");
+            Check(string.Join(",", profile.GetDraft(draft.Id).CardEntries.Select(card => card.Id + ":" + card.Premium)) == before,
+                "Undo must return the deck to its pre-removal list");
+
+            Check(NativeUIProjection.RemoveDeckEditorMissingCards(profile, draft.Id, out var second) == 2,
+                "the second action must remove the same two missing copies");
+            Check(second.Slots.Select(slot => slot.Index + ":" + slot.CardId + ":" + slot.Premium)
+                    .SequenceEqual(first.Slots.Select(slot => slot.Index + ":" + slot.CardId + ":" + slot.Premium)),
+                "the second removal must snapshot the same slots as the first: "
+                + string.Join(",", second.Slots.Select(slot => slot.Index + ":" + slot.CardId)));
+            Check(string.Join(",", profile.GetDraft(draft.Id).CardEntries.Select(card => card.Id + ":" + card.Premium)) == once,
+                "the second removal must leave exactly the deck the first removal left");
+        });
+    }
+
     // 改动68 A: a marked tile opens THAT card's crafting entry, not the deck's first missing card. Whether a click
     // crafts, keeps the collection jump it had, or says in words why it cannot is one pure decision of the entry's own
     // numbers - its card, whether the collection owns it, the copies the deck still misses, and whether a crafting
@@ -1915,6 +2043,9 @@ internal static class MissingDeckCardListChecks
         DeckEditorRemoveMissing_ClearsGapsAndKeepsOwnedCards();
         DeckEditorRemoveMissing_ClearsMarksAndSummaryLine();
         DeckEditorRemoveMissing_NoGapShowsNoAction();
+        DeckEditorRemoveMissingUndo_RestoresEverySlotInPlace();
+        DeckEditorRemoveMissingUndo_RestoresTheMissingSummary();
+        DeckEditorRemoveMissingUndo_SecondRemovalIsIdempotent();
         CollectionMissingEntry_CraftingEntryTargetsTheClickedCard();
         CollectionMissingEntry_OwnedCardKeepsTheOldRoute();
         CollectionMissingEntry_NoCraftingEntrySaysSoReadably();
