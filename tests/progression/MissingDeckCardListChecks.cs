@@ -55,11 +55,25 @@ internal static class MissingDeckCardListChecks
         Check(text == header + " Missing: EX1_287 ×2.", "the single-line text must not change: " + text);
     }
 
+    // The counts share one right edge, so a longer id or count never pushes its ×N out of line.
+    internal static void MissingDeckCardRefusal_CountsShareOneRightEdge()
+    {
+        const string header = "Acquire missing cards and complete this deck before playing.";
+        var rows = new List<string> { "AT_004 ×3", "CS2_029 ×1", "NEW1_008 ×12" };
+        string text = NativeUIProjection.MissingCardRefusal(header, rows);
+        var lines = text.Split('\n');
+        Check(lines.Length == 3, "three missing cards must span three lines: " + text.Replace("\n", "\\n"));
+        Check(lines[0] == header + " Missing: AT_004    ×3", "the first count must end at the shared right edge: " + lines[0]);
+        Check(lines[1] == "CS2_029   ×1", "the second count must end at the shared right edge: " + lines[1]);
+        Check(lines[2] == "NEW1_008 ×12.", "the last count must end at the shared right edge and keep the period: " + lines[2]);
+    }
+
     internal static void Run()
     {
         MissingDeckCardList_OneRowPerCardWithTotal();
         MissingDeckCardList_SortsByCardId();
         MissingDeckCardRefusal_OneCardPerLine();
         MissingDeckCardRefusal_SingleCardStaysOnOneLine();
+        MissingDeckCardRefusal_CountsShareOneRightEdge();
     }
 }
