@@ -2350,6 +2350,10 @@ internal static partial class NativeUIProbe
     // and material already fit the page - and stands in for the plain mark while the pointer is on the tile.
     private static readonly Dictionary<Actor, Component> missingHints = new Dictionary<Actor, Component>();
     private static readonly HashSet<Actor> missingHintTiles = new HashSet<Actor>();
+    // 改动54: the keyboard view of a marked tile. Both values come from the tile's CollectionEntry (Focusable,
+    // KeyboardAction), so the focus target and the action Enter runs exist exactly where the mark exists.
+    private static readonly Dictionary<Actor, string> missingKeyActions = new Dictionary<Actor, string>();
+    private static Actor missingFocusedTile;
     // The deck the missing-copy entry tried to start, kept for the page it lands on: that page opens without an edited
     // deck, so this is what tells its tiles which deck's copies to count.
     private static long missingMarkDeckId;
@@ -2364,25 +2368,30 @@ internal static partial class NativeUIProbe
             missingMarkCopies.Remove(dead);
             missingHints.Remove(dead);
             missingHintTiles.Remove(dead);
+            missingKeyActions.Remove(dead);
+            if (ReferenceEquals(missingFocusedTile, dead)) missingFocusedTile = null;
         }
         var actors = groups.Where(group => group != null)
             .SelectMany(group => Field(group, "m_cardActors") as List<Actor> ?? new List<Actor>())
             .Where(actor => actor != null).ToArray();
-        IReadOnlyDictionary<string, int> copies = MissingCopiesOnPage(manager, actors);
+        IReadOnlyDictionary<string, NativeUIProjection.CollectionEntry> entries = MissingEntriesOnPage(manager, actors);
         foreach (Actor actor in actors)
         {
-            int missing = 0;
-            if (copies != null)
+            NativeUIProjection.CollectionEntry entry = null;
+            if (entries != null)
             {
                 string id = actor.GetEntityDef()?.GetCardId();
-                if (!string.IsNullOrEmpty(id)) copies.TryGetValue(id, out missing);
+                if (!string.IsNullOrEmpty(id)) entries.TryGetValue(id, out entry);
             }
+            int missing = entry == null ? 0 : entry.MissingCopies;
             missingMarks.TryGetValue(actor, out Component mark);
             if (missing <= 0)
             {
                 HideMissingHint(actor);
                 if (mark != null) mark.gameObject.SetActive(false);
                 missingMarkCopies.Remove(actor);
+                missingKeyActions.Remove(actor);
+                if (ReferenceEquals(missingFocusedTile, actor)) missingFocusedTile = null;
                 continue;
             }
             if (mark == null)
@@ -2403,11 +2412,22 @@ internal static partial class NativeUIProbe
                 }
             }
             missingMarkCopies[actor] = missing;
+            // 改动54: the tile's own entry decides whether it takes keyboard focus and which action Enter runs; a
+            // satisfied tile names no action and leaves the focus map, so Enter can never jump from a card without a gap.
+            string keyAction = entry.Focusable ? entry.KeyboardAction : null;
+            if (keyAction == null) missingKeyActions.Remove(actor); else missingKeyActions[actor] = keyAction;
             BindMissingMarkTile(actor);
             // While the hint is up it stands in for the mark: the frame loop must not switch the mark back on over it.
             bool hintShown = missingHints.TryGetValue(actor, out Component shownHint) && shownHint != null && shownHint.gameObject.activeSelf;
             mark.gameObject.SetActive(!hintShown);
         }
+        // 改动54: Enter on the focused marked tile runs that tile's projected action through the 改动53 click path. The
+        // same PickerCollectionRouteFor / PickerCollectionRouteCard decision arms the existing pickerEditorCard and the
+        // existing ShowEditorCard does the jump, so no second first-card selection lives here.
+        if (missingKeyActions.Count > 0
+            && (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Return)
+                || UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.KeypadEnter)))
+            ActivateMissingMarkKeyboard();
     }
     // 改动53: the tile's own element already gets clicks and hover from the page, so the probe listens there instead of
     // hooking a widget method; binding once per tile keeps the per-frame loop from stacking listeners on a recycled actor.
@@ -2416,8 +2436,10 @@ internal static partial class NativeUIProbe
         if (actor == null || !missingHintTiles.Add(actor)) return;
         var element = actor.GetComponent<PegUIElement>();
         if (element == null) { missingHintTiles.Remove(actor); return; }
-        element.AddEventListener(UIEventType.ROLLOVER, _ => ShowMissingHint(actor));
-        element.AddEventListener(UIEventType.ROLLOUT, _ => HideMissingHint(actor));
+        // 改动54: roll-over both shows the hint and focuses the tile for Enter; the focus ring reuses the same cloned
+        // label channel, so keyboard focus needs no new art, material or PegasusShared type.
+        element.AddEventListener(UIEventType.ROLLOVER, _ => { FocusMissingMark(actor); ShowMissingHint(actor); });
+        element.AddEventListener(UIEventType.ROLLOUT, _ => { BlurMissingMark(actor); HideMissingHint(actor); });
         element.AddEventListener(UIEventType.PRESS, _ => ShowMissingHint(actor));
         element.AddEventListener(UIEventType.RELEASE, _ => ClickMissingMark(actor));
     }
@@ -2491,7 +2513,10 @@ internal static partial class NativeUIProbe
     }
     // The copies each page card still misses, straight from the open deck's own missing list read through the projection
     // the suite pins. A page that belongs to no deck has no demand, so its tiles carry no mark.
-    private static IReadOnlyDictionary<string, int> MissingCopiesOnPage(CollectionManager manager, Actor[] actors)
+    // 改动54: the page keeps the whole projection entry per card, not only its count, so the tile reads the missing
+    // copies, the focus flag and the Enter action from the same decision.
+    private static IReadOnlyDictionary<string, NativeUIProjection.CollectionEntry> MissingEntriesOnPage(
+        CollectionManager manager, Actor[] actors)
     {
         try
         {
@@ -2501,7 +2526,7 @@ internal static partial class NativeUIProbe
             if (draft == null) return null;
             return NativeUIProjection.CollectionMissingEntries(actors.Select(actor => actor.GetEntityDef()?.GetCardId()),
                     Profile.MissingDeckCards(draft.Id), Profile.PrefersWild)
-                .ToDictionary(entry => entry.CardId, entry => entry.MissingCopies, StringComparer.Ordinal);
+                .ToDictionary(entry => entry.CardId, entry => entry, StringComparer.Ordinal);
         }
         catch (ArgumentException) { return null; }
         catch (InvalidOperationException) { return null; }
@@ -2521,6 +2546,30 @@ internal static partial class NativeUIProbe
         ProfileFormKit.SetColor(clone, new Color(1f, 0.35f, 0.3f));
         ProfileFormKit.UpdateNow(clone);
         return clone;
+    }
+    // 改动54: keyboard focus for a marked tile. Only a tile the projection made focusable enters the focus map, and the
+    // focus ring is the 改动53 clone's own colour channel - no new art, material or PegasusShared type.
+    private static void FocusMissingMark(Actor actor)
+    {
+        if (actor == null || !missingKeyActions.ContainsKey(actor)) return;
+        missingFocusedTile = actor;
+        ShowMissingHint(actor);
+    }
+    private static void BlurMissingMark(Actor actor)
+    {
+        if (actor == null || !ReferenceEquals(missingFocusedTile, actor)) return;
+        missingFocusedTile = null;
+    }
+    // 改动54: Enter runs the action the tile's projection entry names, and that action is the 改动53 click: the same
+    // PickerCollectionRouteFor / PickerCollectionRouteCard arms the existing pickerEditorCard, which ShowEditorCard
+    // already knows how to follow. This handler picks no card of its own.
+    private static void ActivateMissingMarkKeyboard()
+    {
+        Actor actor = missingFocusedTile;
+        if (actor == null) return;
+        if (!missingKeyActions.TryGetValue(actor, out string action)) return;
+        if (action != NativeUIProjection.CollectionMissingKeyAction) return;
+        ClickMissingMark(actor);
     }
 #if !SOLOSTONE_RELEASE
     private static string[] CollectionActorStatus(CollectionManager manager)

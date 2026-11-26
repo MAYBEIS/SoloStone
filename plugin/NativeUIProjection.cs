@@ -1002,6 +1002,10 @@ internal static class NativeUIProjection
         // 改动51 callers that only ask "is it marked" keep working.
         internal int MissingCopies { get; }
         internal bool Missing => MissingCopies > 0;
+        // 改动54: the keyboard view of the same entry. The probe reads these two fields off the tile's entry, so the
+        // focus ring and Enter exist exactly where the mark exists, and the action key is the one shared constant.
+        internal bool Focusable => CollectionMissingKeyFocusable(MissingCopies);
+        internal string KeyboardAction => CollectionMissingKeyActionFor(MissingCopies);
     }
     internal static bool CollectionEntryMissing(string cardId, int ownedCount, bool wild) =>
         !(wild && LocalProfile.IsWildAdmittedCard(cardId)) && ownedCount <= 0;
@@ -1056,6 +1060,15 @@ internal static class NativeUIProjection
     // tile's own count, and a satisfied tile keeps no hint (and no click), so the promise never appears without the jump.
     internal static string CollectionMissingMarkHint(int missingCopies) =>
         missingCopies > 0 ? "还缺 " + missingCopies + " 份，点击补齐" : null;
+    // 改动54: a marked tile is a keyboard target too. The page names the action Enter runs with one shared key name, so
+    // the probe and the suite cannot drift; only a tile that still misses copies takes focus, and a satisfied or unasked
+    // tile names no action, so Enter can never jump from a card the deck does not need. The action lands on the 改动50
+    // route (PickerCollectionRouteFor -> CollectionManager, first card by PickerCollectionRouteCard), never a selection
+    // of its own.
+    internal const string CollectionMissingKeyAction = "collection-missing-copies";
+    internal static bool CollectionMissingKeyFocusable(int missingCopies) => missingCopies > 0;
+    internal static string CollectionMissingKeyActionFor(int missingCopies) =>
+        CollectionMissingKeyFocusable(missingCopies) ? CollectionMissingKeyAction : null;
     // The start refusal for an illegal deck, spelled the way the repository already refuses it (LocalShop.ValidateDeck
     // throws "Invalid local deck: <name>"). The missing-copy popup keeps its own text and card list.
     internal static string PickerIllegalDeckRefusal(string name) => "Invalid local deck: " + (name ?? "");

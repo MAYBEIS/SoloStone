@@ -559,6 +559,81 @@ internal static class MissingDeckCardListChecks
             "the click must hand the card to the existing editor jump");
     }
 
+    // 改动54 A: only a tile that still misses copies is a keyboard target, and its Enter action is the one shared key
+    // name. A satisfied or unasked tile takes no focus and names no action, so Enter never jumps from a full card.
+    internal static void CollectionMissingKey_FocusableOnlyForGapTiles()
+    {
+        var rows = MissingWithOwned(UnownedCard, 2, 0);
+        NativeUIProjection.CollectionEntry gap =
+            NativeUIProjection.CollectionMissingEntries(new[] { UnownedCard }, rows, false).Single();
+        Check(gap.Missing && gap.MissingCopies == 2, "premise: the deck misses both copies: " + gap.MissingCopies);
+        Check(gap.Focusable, "a marked tile must take keyboard focus");
+        Check(!string.IsNullOrEmpty(gap.KeyboardAction), "a marked tile must name the Enter action: " + gap.KeyboardAction);
+        Check(gap.KeyboardAction == NativeUIProjection.CollectionMissingKeyAction,
+            "the Enter action must be the shared key name: " + gap.KeyboardAction);
+
+        var satisfied = NativeUIProjection.CollectionMissingEntries(new[] { UnownedCard },
+            MissingWithOwned(UnownedCard, 2, 2), false).Single();
+        Check(!satisfied.Missing && satisfied.MissingCopies == 0, "premise: two owned copies satisfy the demand");
+        Check(!satisfied.Focusable, "a satisfied tile must not take keyboard focus");
+        Check(satisfied.KeyboardAction == null, "a satisfied tile must name no Enter action: " + satisfied.KeyboardAction);
+
+        var page = NativeUIProjection.CollectionEntries(new[] { UnownedCard, OwnedCard },
+            new Dictionary<string, int>(StringComparer.Ordinal) { { OwnedCard, 2 } }, false);
+        Check(page.All(entry => entry.Focusable == entry.Missing), "focus must follow the mark exactly");
+        Check(page.Single(entry => entry.CardId == OwnedCard).KeyboardAction == null,
+            "an owned page card must name no Enter action");
+    }
+
+    // 改动54 B: pressing Enter runs the same route as clicking. The keyboard action exists only for the missing-copy
+    // gate, that gate routes to the collection at the first missing card, and the probe's handler only calls the 改动53
+    // click. The samples below prove the guard flags a hardcoded string and its own card ordering.
+    private static bool ProbeHardcodesCjk(string body) =>
+        body.Any(text => text >= '\u4e00' && text <= '\u9fff');
+
+    internal static void CollectionMissingKey_EnterTakesTheSameRouteAsTheClick()
+    {
+        var rows = MissingWithOwned(UnownedCard, 2, 0);
+        var gate = NativeUIProjection.PickerDeckGateFor(true, 2, false);
+        Check(gate == NativeUIProjection.PickerDeckGate.MissingCards, "premise: the deck misses copies: " + gate);
+        string clickCard = NativeUIProjection.PickerCollectionRouteCard(gate, rows);
+        Check(clickCard != null && clickCard == NativeUIProjection.PickerPlayFirstMissingCard(rows),
+            "the route must open at the first missing card: " + clickCard);
+        Check(NativeUIProjection.PickerCollectionRouteFor(gate) == NativeUIProjection.PickerCollectionRoute.CollectionManager,
+            "the missing-copy gate must route to the collection");
+        Check(NativeUIProjection.CollectionMissingKeyActionFor(2) == NativeUIProjection.CollectionMissingKeyAction,
+            "a tile with a gap must name the Enter action");
+        Check(NativeUIProjection.CollectionMissingKeyActionFor(0) == null,
+            "a tile with no gap must name no Enter action");
+
+        Check(ProbeHardcodesCjk("log.LogInfo(\"缺卡\");"), "the guard must flag hardcoded Chinese in the handler");
+        Check(ProbeHardcodesCjk("var action = \"自己的首卡\";"), "the guard must flag a hardcoded own card text");
+        Check(!ProbeHardcodesCjk("log.LogInfo(\"missing\");"), "the guard must accept ASCII probe text");
+
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the keyboard guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin/NativeUIProbe.cs"));
+        string keyboard = ProbeBody(source, "private static void ActivateMissingMarkKeyboard()", "#if !SOLOSTONE_RELEASE");
+        Check(!ProbeHardcodesCjk(keyboard), "the Enter handler must not hardcode Chinese wording");
+        Check(keyboard.Contains("CollectionMissingKeyAction", StringComparison.Ordinal),
+            "Enter must run the action key the projection names");
+        Check(keyboard.Contains("ClickMissingMark", StringComparison.Ordinal),
+            "Enter must take the 改动53 click path");
+        Check(!keyboard.Contains("OrderBy", StringComparison.Ordinal)
+                && !keyboard.Contains("PickerPlayFirstMissingCard", StringComparison.Ordinal)
+                && !keyboard.Contains("MissingDeckCards", StringComparison.Ordinal),
+            "the Enter handler must not pick its own first missing card");
+
+        string marking = ProbeBody(source, "internal static void MarkMissingCollectionCards()", "private static void BindMissingMarkTile");
+        Check(marking.Contains("Focusable", StringComparison.Ordinal) && marking.Contains("KeyboardAction", StringComparison.Ordinal),
+            "the tile build must carry both projected keyboard fields");
+        Check(marking.Contains("ActivateMissingMarkKeyboard", StringComparison.Ordinal),
+            "the tile build must answer Enter through the keyboard handler");
+        string binding = ProbeBody(source, "private static void BindMissingMarkTile(Actor actor)", "private static void ShowMissingHint(Actor actor)");
+        Check(binding.Contains("FocusMissingMark", StringComparison.Ordinal),
+            "a marked tile must take keyboard focus on roll-over");
+    }
+
     internal static void Run()
     {
         MissingDeckCardRefusal_NoMissingCardsKeepsMessage();
@@ -586,5 +661,7 @@ internal static class MissingDeckCardListChecks
         CollectionMissingMarkHint_StatesTheClickAndKeepsTheRoute();
         CollectionMissingMarkHint_NoGapKeepsNoHintAndNoJump();
         CollectionMissingMarkHint_NativeTileReadsTheProjection();
+        CollectionMissingKey_FocusableOnlyForGapTiles();
+        CollectionMissingKey_EnterTakesTheSameRouteAsTheClick();
     }
 }
