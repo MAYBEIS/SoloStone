@@ -969,6 +969,77 @@ internal static class MissingDeckCardListChecks
                 "a startable deck must keep no collection entry");
         });
     }
+    // 改动58 A/B/C: the deck the editor has open shows on each of its own slots how many copies that slot still
+    // misses - the same "cardId ×N" rows the refusal prints and the same "缺 N 份" text the page shows, so the
+    // editor and the page cannot state two different numbers.
+    internal static void DeckEditorSlot_TwoDemandedZeroOwnedSaysTwo()
+    {
+        var rows = MissingWithOwned(UnownedCard, 2, 0);
+        Check(rows.Count == 1 && rows[0] == UnownedCard + " ×2",
+            "premise: the edited deck misses both demanded copies: " + string.Join(" | ", rows));
+        var entry = NativeUIProjection.DeckEditorSlotEntry(UnownedCard, rows, false);
+        Check(entry != null && entry.CardId == UnownedCard, "the editor slot keeps its card");
+        Check(entry.MissingCopies == 2, "the editor slot must carry the two missing copies: " + entry.MissingCopies);
+        Check(entry.Missing, "an editor slot that misses copies keeps the boolean mark");
+        Check(NativeUIProjection.DeckEditorSlotMarkText(UnownedCard, rows, false) == "缺 2 份",
+            "the editor slot must read how many copies are missing: "
+            + (NativeUIProjection.DeckEditorSlotMarkText(UnownedCard, rows, false) ?? "null"));
+    }
+
+    internal static void DeckEditorSlot_TwoDemandedOneOwnedSaysOne()
+    {
+        var rows = MissingWithOwned(UnownedCard, 2, 1);
+        Check(rows.Count == 1 && rows[0] == UnownedCard + " ×1",
+            "premise: the edited deck misses the second copy: " + string.Join(" | ", rows));
+        var entry = NativeUIProjection.DeckEditorSlotEntry(UnownedCard, rows, false);
+        Check(entry.MissingCopies == 1, "one owned copy must leave one missing copy on the slot: " + entry.MissingCopies);
+        Check(NativeUIProjection.DeckEditorSlotMarkText(UnownedCard, rows, false) == "缺 1 份",
+            "the editor slot must read the single missing copy: "
+            + (NativeUIProjection.DeckEditorSlotMarkText(UnownedCard, rows, false) ?? "null"));
+    }
+
+    internal static void DeckEditorSlot_SatisfiedDemandKeepsNoMark()
+    {
+        var rows = MissingWithOwned(UnownedCard, 2, 2);
+        Check(rows.Count == 0, "premise: two owned copies satisfy the demand: " + string.Join(" | ", rows));
+        var entry = NativeUIProjection.DeckEditorSlotEntry(UnownedCard, rows, false);
+        Check(entry.MissingCopies == 0, "a satisfied slot must carry no missing copy: " + entry.MissingCopies);
+        Check(!entry.Missing, "a satisfied slot must keep no mark");
+        Check(NativeUIProjection.DeckEditorSlotMarkText(UnownedCard, rows, false) == null,
+            "a satisfied slot must keep no mark text: "
+            + (NativeUIProjection.DeckEditorSlotMarkText(UnownedCard, rows, false) ?? "null"));
+    }
+
+    // 改动58 D: the editor's per-frame marking takes its count from the one projection and its rows from the edited
+    // deck's own missing list, and it hands the click to the same route the page uses. The samples below are the
+    // lines the guard forbids, so a second owned-copy tally in the editor fails even when a fixed fixture passes.
+    internal static void DeckEditorMissingMark_NativeSlotsReadTheProjection()
+    {
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the editor-slot guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+        string marking = ProbeBody(source, "private static void MarkMissingDeckEditorCards()",
+            "private static void BindMissingMarkTile");
+        Check(marking.Contains("DeckEditorSlotEntry(", StringComparison.Ordinal)
+            || marking.Contains("DeckEditorSlotMarkText(", StringComparison.Ordinal),
+            "the editor slots must take their count from the projection, not tally owned copies themselves");
+        Check(marking.Contains("MissingDeckCards(", StringComparison.Ordinal),
+            "the editor slots must read the edited deck's own missing rows");
+        Check(!marking.Contains("OwnedCount", StringComparison.Ordinal)
+            && !marking.Contains(".Owned", StringComparison.Ordinal),
+            "the editor must not add a second missing-card count beside the deck's own list");
+        Check(marking.Contains("CollectionDeckTileActor", StringComparison.Ordinal),
+            "the editor marks must ride the deck editor's own slots");
+        Check(!marking.Contains("pickerEditorCard", StringComparison.Ordinal),
+            "the editor must hand its click to ClickMissingMark, not arm the editor card itself");
+        string click = ProbeBody(source, "private static void ClickMissingMark(Actor actor)", "#if !SOLOSTONE_RELEASE");
+        Check(click.Contains("PickerCollectionRouteFor(", StringComparison.Ordinal),
+            "the editor's click must reuse the one collection route");
+        Check(ProbeCount("GetTotalOwnedCount(Profile) + 1;", "GetTotalOwnedCount(") == 1
+            && ProbeCount("slot.Owned;", ".Owned") == 1,
+            "the sample lines prove the editor guard flags a second owned-copy tally");
+    }
+
     internal static void Run()
     {
         MissingDeckCardRefusal_NoMissingCardsKeepsMessage();
@@ -1005,6 +1076,10 @@ internal static class MissingDeckCardListChecks
         CollectionMissingKey_KeypadEnterTakesTheSameActivation();
         CollectionMissingKey_RepeatedEnterCannotArmAnotherCard();
         CollectionMissingKey_EnterWithHintShownClearsHintAndRoutes();
+        DeckEditorSlot_TwoDemandedZeroOwnedSaysTwo();
+        DeckEditorSlot_TwoDemandedOneOwnedSaysOne();
+        DeckEditorSlot_SatisfiedDemandKeepsNoMark();
+        DeckEditorMissingMark_NativeSlotsReadTheProjection();
         PickerRefusalDialog_DefaultFocusIsTheAcquireButton();
         PickerRefusalDialog_EscapeClosesWithoutChangingSelection();
     }
