@@ -1135,6 +1135,57 @@ internal static class NativeUIProjection
         if (profile == null || deckId <= 0) return null;
         return new DeckEditorMissingState(profile.MissingDeckCards(deckId), profile.PrefersWild);
     }
+
+    // 改动67: the deck editor's own "remove every missing copy" action. It removes exactly the copies the deck's
+    // missing rows name - the same "cardId ×N" rows DeckEditorMissingState reads - from the deck's main entry list,
+    // and nothing else: an owned copy is never in those rows, so it keeps its slot, and the sideboards are not part of
+    // the list at all. Pure (one entry list plus the rows), so a suite pins the removal without a Unity scene.
+    internal static List<LocalDeckCard> DeckEditorEntriesWithoutMissing(IReadOnlyList<LocalDeckCard> entries,
+        IEnumerable<string> missingRows)
+    {
+        var kept = entries == null
+            ? new List<LocalDeckCard>()
+            : entries.Where(card => card != null)
+                .Select(card => new LocalDeckCard { Id = card.Id, Premium = card.Premium }).ToList();
+        var remove = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (KeyValuePair<string, int> pair in CollectionMissingCopiesByCard(missingRows))
+            remove[pair.Key] = pair.Value;
+        // From the tail, so the copies the deck still keeps stay where they were; a row that names more copies than the
+        // main list holds removes the ones that are there (the rest sits in a sideboard this list does not hold).
+        for (int index = kept.Count - 1; index >= 0 && remove.Count > 0; index--)
+        {
+            string cardId = kept[index].Id;
+            if (cardId == null || !remove.TryGetValue(cardId, out int copies) || copies <= 0) continue;
+            kept.RemoveAt(index);
+            if (copies == 1) remove.Remove(cardId); else remove[cardId] = copies - 1;
+        }
+        return kept;
+    }
+    // The action's count and caption state the copies the rows tally, through the one CollectionMissingCopiesByCard the
+    // marks and the summary line already read; a deck that misses nothing names no action at all.
+    internal static int DeckEditorRemoveMissingCopies(IEnumerable<string> missingRows) =>
+        CollectionMissingCopiesByCard(missingRows).Values.Sum();
+    internal static string DeckEditorRemoveMissingLabel(IEnumerable<string> missingRows)
+    {
+        int copies = DeckEditorRemoveMissingCopies(missingRows);
+        return copies > 0 ? "移除缺失卡（" + copies + "）" : null;
+    }
+    // The action a click runs, shared by the probe and the suite: the open deck loses the copies its own rows name, and
+    // the save is the existing SaveNativeDraft path, with the deck's sideboards and cosmetics passed through as they
+    // are. Returns the copies removed; 0 means the deck is not written at all.
+    internal static int RemoveDeckEditorMissingCards(LocalProfile profile, long deckId)
+    {
+        LocalCustomDeck draft = profile?.GetDraft(deckId);
+        if (draft == null) return 0;
+        DeckEditorMissingState state = DeckEditorMissingStateFor(profile, deckId);
+        if (state == null) return 0;
+        List<LocalDeckCard> kept = DeckEditorEntriesWithoutMissing(draft.CardEntries, state.Rows);
+        int removed = (draft.CardEntries?.Count ?? 0) - kept.Count;
+        if (removed <= 0) return 0;
+        SaveNativeDraft(profile, deckId, draft.Name, draft.Hero, kept,
+            draft.Sideboards ?? new List<LocalSideboard>(), draft.SortOrder, null);
+        return removed;
+    }
     // 改动59: a click on a marked editor slot opens the collection at THAT slot's card. Whether a click goes to the
     // collection is still the one 改动50 route (PickerCollectionRouteFor), and whether this slot is marked is still
     // DeckEditorSlotEntry's missing flag, so an unmarked slot (no gap, or a startable deck) names no card and keeps

@@ -230,6 +230,24 @@ internal static class MissingDeckCardListChecks
         return unowned;
     }
 
+    // 改动67 fixture: a mage deck that replaces two starter cards with unowned Standard copies, so the edited deck has
+    // exactly two missing slots through the one missing list every 改动 before this one already reads.
+    private static string[] MissingTwoFixture(LocalProfile profile)
+    {
+        var cards = LocalDecks.Get("mage").CardIds.ToArray();
+        var unowned = LocalShop.StandardCollectionCards
+            .Where(card => card != null && card.Implemented && LocalCardCatalog.InActiveMeta(card)
+                && LocalDecks.IsAllowedInDeck(card, SabberStoneCore.Enums.CardClass.MAGE)
+                && !profile.OwnedCards.Any(owned => owned.Id == card.Id)
+                && !cards.Contains(card.Id))
+            .Select(card => card.Id).Distinct(StringComparer.Ordinal).Take(2).ToArray();
+        Check(unowned.Length == 2, "the fixture must find two unowned Standard cards: " + unowned.Length);
+        cards[0] = unowned[0];
+        cards[1] = unowned[1];
+        profile.SaveDeck("Editor remove missing", "HERO_08", cards);
+        return unowned;
+    }
+
     // 改动50 A: a deck that misses three copies keeps the native label and names the missing count on the entry.
     // The count is the one MissingDeckCards/PickerMissingCards figure, not a second tally of the deck.
     internal static void PickerPlayLabel_MissingThreeNamesTheCount()
@@ -1574,6 +1592,143 @@ internal static class MissingDeckCardListChecks
             "no leftover must mean no clear, so the jump keeps its current result");
     }
 
+    // 改动67 A: the editor's "remove missing cards" action removes exactly the copies the open deck's own missing
+    // rows name - the same "cardId xN" rows 改动58/62 read - and nothing else: an owned card keeps its slot, and the
+    // action never rewrites a card the deck does not miss.
+    internal static void DeckEditorRemoveMissing_ClearsGapsAndKeepsOwnedCards()
+    {
+        // The pure projection first: only the named copies leave the main entry list, walking it from the tail so the
+        // first copies stay in place, and a row asking for more copies than the list holds removes what is there.
+        var entries = new List<LocalDeckCard> { Copy(UnownedCard), Copy(UnownedCard), Copy(OwnedCard), Copy(PastCard), Copy(PastCard) };
+        var kept = NativeUIProjection.DeckEditorEntriesWithoutMissing(entries, new[] { UnownedCard + " ×2", PastCard + " ×1" });
+        Check(string.Join(",", kept.Select(card => card.Id)) == OwnedCard + "," + PastCard,
+            "only the named copies must leave the main list: " + string.Join(",", kept.Select(card => card.Id)));
+        Check(NativeUIProjection.DeckEditorEntriesWithoutMissing(entries, Array.Empty<string>()).Count == entries.Count,
+            "no rows must leave the entry list exactly as it is");
+        Check(NativeUIProjection.DeckEditorEntriesWithoutMissing(null, new[] { UnownedCard + " ×1" }).Count == 0,
+            "a deck with no entries must remove nothing");
+
+        WithProfile("editor-remove-missing", profile =>
+        {
+            var unowned = MissingTwoFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            var before = NativeUIProjection.DeckEditorMissingStateFor(profile, draft.Id);
+            Check(before.Rows.Count == 2, "premise: the fixture must miss two cards: " + string.Join(" | ", before.Rows));
+            Check(NativeUIProjection.DeckEditorRemoveMissingLabel(before.Rows) == "移除缺失卡（2）",
+                "the action must state the copies the same rows tally: "
+                + (NativeUIProjection.DeckEditorRemoveMissingLabel(before.Rows) ?? "null"));
+            string owned = draft.Cards.First(id => id != unowned[0] && id != unowned[1]);
+            int cardsBefore = draft.Cards.Count;
+
+            int removed = NativeUIProjection.RemoveDeckEditorMissingCards(profile, draft.Id);
+            Check(removed == 2, "the action must remove the two missing copies: " + removed);
+
+            LocalCustomDeck after = profile.GetDraft(draft.Id);
+            Check(after.Cards.Count == cardsBefore - 2,
+                "the deck must shrink by exactly the missing copies: " + after.Cards.Count + " vs " + (cardsBefore - 2));
+            Check(!after.Cards.Contains(unowned[0]) && !after.Cards.Contains(unowned[1]),
+                "every missing slot must leave the deck: " + string.Join(",", after.Cards));
+            Check(after.Cards.Contains(owned), "an owned card must keep its slot: " + owned);
+            Check(after.Sideboards.Count == draft.Sideboards.Count,
+                "the action must leave the saved sideboards as they are");
+        });
+    }
+
+    // 改动67 B: once the missing slots are gone the editor pass reads no gap at all - the summary line and every slot
+    // mark disappear in the same pass, and the action itself has nothing left to name.
+    internal static void DeckEditorRemoveMissing_ClearsMarksAndSummaryLine()
+    {
+        WithProfile("editor-remove-missing-refresh", profile =>
+        {
+            var unowned = MissingTwoFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            var before = NativeUIProjection.DeckEditorMissingStateFor(profile, draft.Id);
+            Check(before.Summary != null, "premise: the gap must render the summary line: " + (before.Summary ?? "null"));
+
+            Check(NativeUIProjection.RemoveDeckEditorMissingCards(profile, draft.Id) == 2,
+                "the action must remove the two missing copies");
+
+            var after = NativeUIProjection.DeckEditorMissingStateFor(profile, draft.Id);
+            Check(after.Rows.Count == 0, "the emptied deck must miss no card: " + string.Join(" | ", after.Rows));
+            Check(after.Summary == null, "the emptied deck must render no summary line: " + (after.Summary ?? "null"));
+            Check(after.Slot(unowned[0]) == null || after.Slot(unowned[0]).MissingCopies == 0,
+                "a removed slot must carry no missing copy: "
+                + (after.Slot(unowned[0])?.MissingCopies.ToString() ?? "null"));
+            Check(after.SlotMarkText(unowned[0]) == null,
+                "a removed slot must keep no mark text: " + (after.SlotMarkText(unowned[0]) ?? "null"));
+            Check(NativeUIProjection.DeckEditorRemoveMissingLabel(after.Rows) == null,
+                "a deck that misses nothing must offer no action: "
+                + (NativeUIProjection.DeckEditorRemoveMissingLabel(after.Rows) ?? "null"));
+
+            // The probe removes through that projection and runs the one marking pass in the same click, so the marks
+            // and the line are gone before the next frame - and the saved deck write stays the profile's own path.
+            string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+            Check(root != null, "the repository root must be readable for the remove-missing guard");
+            string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+            string click = ProbeBody(source, "private static void ClickDeckEditorRemoveMissing()", "private static void ClickDeckEditorMissingSummary()");
+            Check(click.Contains("NativeUIProjection.RemoveDeckEditorMissingCards(Profile,", StringComparison.Ordinal),
+                "the click must remove through the one projection");
+            Check(click.Contains("RefreshDeckEditorMissing();", StringComparison.Ordinal),
+                "the click must recompute the marks and the summary line in its own frame");
+            Check(click.Contains("ProjectMissingDraftCards(", StringComparison.Ordinal)
+                && click.Contains("UpdateCardList();", StringComparison.Ordinal),
+                "the click must project the removed deck back into the tray it edits");
+            Check(!click.Contains("new LocalCustomDeck", StringComparison.Ordinal)
+                && !click.Contains("Profile.SaveDeck", StringComparison.Ordinal),
+                "the click must not build a second deck list or a second save path");
+            string marking = ProbeBody(source, "private static void MarkMissingDeckEditorCards()", "private static void BindMissingMarkTile");
+            Check(marking.Contains("DeckEditorRemoveMissingLabel(state.Rows)", StringComparison.Ordinal),
+                "the action's caption must come from the one missing state");
+            Check(!marking.Contains("移除缺失卡", StringComparison.Ordinal),
+                "the probe must not hardcode the action's caption beside the projection");
+        });
+    }
+
+    // 改动67 C: a deck that misses nothing offers no action at all, and the action on a complete deck removes nothing
+    // and leaves every saved card as it was.
+    internal static void DeckEditorRemoveMissing_NoGapShowsNoAction()
+    {
+        WithProfile("editor-remove-missing-none", profile =>
+        {
+            profile.SaveDeck("Editor remove missing complete", "HERO_08", LocalDecks.Get("mage").CardIds);
+            LocalCustomDeck draft = profile.CustomDeck;
+            var state = NativeUIProjection.DeckEditorMissingStateFor(profile, draft.Id);
+            Check(state.Rows.Count == 0, "the fixture must be a complete deck: " + string.Join(" | ", state.Rows));
+            Check(NativeUIProjection.DeckEditorRemoveMissingLabel(state.Rows) == null,
+                "a complete deck must show no action: "
+                + (NativeUIProjection.DeckEditorRemoveMissingLabel(state.Rows) ?? "null"));
+
+            string[] cards = draft.Cards.ToArray();
+            Check(NativeUIProjection.RemoveDeckEditorMissingCards(profile, draft.Id) == 0,
+                "an action on a complete deck must remove nothing");
+            Check(profile.GetDraft(draft.Id).Cards.SequenceEqual(cards),
+                "an action on a complete deck must leave every card as it was");
+        });
+
+        Check(NativeUIProjection.DeckEditorRemoveMissingLabel(Array.Empty<string>()) == null,
+            "no rows must name no action");
+        Check(NativeUIProjection.DeckEditorRemoveMissingCopies(new[] { UnownedCard + " ×2" }) == 2,
+            "the action's count must be the rows' own tally");
+
+        // A null caption is the single hide rule: the action hides rather than showing an empty button.
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the action guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+        string show = ProbeBody(source, "private static void ShowDeckEditorRemoveMissingAction(", "private static void HideDeckEditorRemoveMissingAction()");
+        Check(show.Contains("if (text == null)", StringComparison.Ordinal)
+            && show.Contains("HideDeckEditorRemoveMissingAction();", StringComparison.Ordinal),
+            "the action must hide itself whenever the projection names no caption");
+        Check(show.Contains("UIEventType.RELEASE", StringComparison.Ordinal)
+            && show.Contains("ClickDeckEditorRemoveMissing", StringComparison.Ordinal),
+            "a click on the action must run the removal");
+        string marking = ProbeBody(source, "private static void MarkMissingDeckEditorCards()", "private static void BindMissingMarkTile");
+        Check(marking.Contains("ShowDeckEditorRemoveMissingAction(", StringComparison.Ordinal),
+            "the editor pass must show or hide the action with the same state it marks the slots from");
+        string hide = ProbeBody(source, "private static void HideDeckEditorRemoveMissingAction()", "private static Component DeckEditorTitleLabel(");
+        Check(hide.Contains("SetActive(false)", StringComparison.Ordinal),
+            "hiding the action must deactivate the label it cloned");
+    }
+
     internal static void Run()
     {
         PickerPlayTooltip_MissingCardsNamesThreeAndTheTotal();
@@ -1631,5 +1786,8 @@ internal static class MissingDeckCardListChecks
         CollectionJumpClear_NoLeftoverKeepsTheJumpAsItWas();
         PickerRefusalDialog_DefaultFocusIsTheAcquireButton();
         PickerRefusalDialog_EscapeClosesWithoutChangingSelection();
+        DeckEditorRemoveMissing_ClearsGapsAndKeepsOwnedCards();
+        DeckEditorRemoveMissing_ClearsMarksAndSummaryLine();
+        DeckEditorRemoveMissing_NoGapShowsNoAction();
     }
 }

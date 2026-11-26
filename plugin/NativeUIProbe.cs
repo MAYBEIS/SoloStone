@@ -2654,16 +2654,19 @@ internal static partial class NativeUIProbe
         {
             HideDeckEditorMissingMarks();
             HideDeckEditorMissingSummary();
+            HideDeckEditorRemoveMissingAction();
             return;
         }
         NativeUIProjection.DeckEditorMissingState state;
         try { state = NativeUIProjection.DeckEditorMissingStateFor(Profile, draft.Id); }
-        catch (InvalidOperationException) { HideDeckEditorMissingMarks(); HideDeckEditorMissingSummary(); return; }
-        if (state == null) { HideDeckEditorMissingMarks(); HideDeckEditorMissingSummary(); return; }
+        catch (InvalidOperationException) { HideDeckEditorMissingMarks(); HideDeckEditorMissingSummary(); HideDeckEditorRemoveMissingAction(); return; }
+        if (state == null) { HideDeckEditorMissingMarks(); HideDeckEditorMissingSummary(); HideDeckEditorRemoveMissingAction(); return; }
         // 改动60/62: the line under the editor's title tallies the same snapshot the slots read, through the one
         // projection, and disappears when the deck misses nothing. 改动62 takes that snapshot from the profile as
         // it is now, never from the ownership the editor saw when it opened.
         ShowDeckEditorMissingSummary(CollectionDeckTray.Get(), draft.Name, state.Summary);
+        ShowDeckEditorRemoveMissingAction(CollectionDeckTray.Get(), draft.Name,
+            NativeUIProjection.DeckEditorRemoveMissingLabel(state.Rows));
         var seen = new List<Actor>();
         foreach (CollectionDeckTileActor tile in content.GetComponentsInChildren<CollectionDeckTileActor>(true))
         {
@@ -2799,6 +2802,52 @@ internal static partial class NativeUIProbe
         ProfileFormKit.SetText(deckEditorMissingSummary, string.Empty);
         deckEditorMissingSummary.gameObject.SetActive(false);
     }
+
+    // 改动67: the "remove missing cards (N)" action under the summary line. It clones the same title label, takes the
+    // pointer the same way and hides on the same rule - a deck that misses nothing names no caption, so the button is
+    // gone. Its caption and its count are the projection's, so the action, the marks and the line state one tally.
+    private static Component deckEditorRemoveMissingAction;
+    private static bool deckEditorRemoveMissingHitTarget;
+    private static void ShowDeckEditorRemoveMissingAction(CollectionDeckTray tray, string deckName, string text)
+    {
+        if (text == null) { HideDeckEditorRemoveMissingAction(); return; }
+        if (deckEditorRemoveMissingAction == null)
+        {
+            Component title = DeckEditorTitleLabel(tray, deckName);
+            if (title == null) return;
+            var clone = UnityEngine.Object.Instantiate(title, title.transform.parent, false);
+            clone.name = "SoloStoneDeckRemoveMissing";
+            clone.transform.localPosition = title.transform.localPosition + new Vector3(0f, -0.62f, -0.01f);
+            clone.transform.localRotation = title.transform.localRotation;
+            clone.transform.localScale = title.transform.localScale;
+            if (clone.GetComponent<Collider>() == null) clone.gameObject.AddComponent<BoxCollider>();
+            var element = clone.GetComponent<PegUIElement>();
+            if (element == null) element = clone.gameObject.AddComponent<PegUIElement>();
+            element.AddEventListener(UIEventType.RELEASE, _ => ClickDeckEditorRemoveMissing());
+            deckEditorRemoveMissingAction = clone;
+        }
+        ProfileFormKit.SetText(deckEditorRemoveMissingAction, text);
+        ProfileFormKit.SetColor(deckEditorRemoveMissingAction, new Color(0.55f, 0.85f, 1f));
+        ProfileFormKit.UpdateNow(deckEditorRemoveMissingAction);
+        if (!deckEditorRemoveMissingHitTarget)
+        {
+            Bounds? bounds = ProfileFormKit.RenderedBounds(deckEditorRemoveMissingAction);
+            var box = deckEditorRemoveMissingAction.GetComponent<BoxCollider>();
+            if (box != null && bounds.HasValue)
+            {
+                box.center = deckEditorRemoveMissingAction.transform.InverseTransformPoint(bounds.Value.center);
+                box.size = deckEditorRemoveMissingAction.transform.InverseTransformVector(bounds.Value.size);
+                deckEditorRemoveMissingHitTarget = true;
+            }
+        }
+        deckEditorRemoveMissingAction.gameObject.SetActive(true);
+    }
+    private static void HideDeckEditorRemoveMissingAction()
+    {
+        if (deckEditorRemoveMissingAction == null) return;
+        ProfileFormKit.SetText(deckEditorRemoveMissingAction, string.Empty);
+        deckEditorRemoveMissingAction.gameObject.SetActive(false);
+    }
     // The title is the editor's own label that carries the open deck's name, so the line lands under the real title;
     // without that label the line stays off rather than hanging in the wrong place.
     private static Component DeckEditorTitleLabel(CollectionDeckTray tray, string deckName)
@@ -2853,6 +2902,34 @@ internal static partial class NativeUIProbe
         hint.gameObject.SetActive(false);
         if (!missingMarkCopies.ContainsKey(actor)) return;
         if (missingMarks.TryGetValue(actor, out Component mark) && mark != null) mark.gameObject.SetActive(true);
+    }
+    // 改动67: the action removes every copy the open deck still misses, through the one projection, and recomputes the
+    // editor in the same click: the saved deck loses those slots, the tray shows the deck it now holds, and the marks
+    // and the summary line - all read from the same rows - disappear before the next frame.
+    private static void ClickDeckEditorRemoveMissing()
+    {
+        try
+        {
+            CollectionManager manager = CollectionManager.Get();
+            DeckTrayCardListContent content = CollectionDeckTray.Get()?.GetCardsContent();
+            if (manager == null || content == null || Profile == null || !manager.IsInEditMode()) return;
+            CollectionDeck edited = manager.GetEditedDeck();
+            if (edited == null || edited.ID <= 0) return;
+            if (MissingMarkDeckId(manager) != edited.ID) return;
+            int removed = NativeUIProjection.RemoveDeckEditorMissingCards(Profile, edited.ID);
+            log.LogInfo("NATIVE_DECK remove-missing deck=" + edited.ID + " cards=" + removed);
+            if (removed <= 0) { RefreshDeckEditorMissing(); return; }
+            LocalCustomDeck saved = Profile.GetDraft(edited.ID);
+            if (saved != null)
+            {
+                ProjectMissingDraftCards(edited, saved, true);
+                ProjectSideboards(edited, saved.Sideboards);
+            }
+            content.UpdateCardList();
+            CollectionDeckTray.Get()?.GetDecksContent()?.RefreshMissingCardIndicators();
+            RefreshDeckEditorMissing();
+        }
+        catch (Exception error) { log.LogWarning("NATIVE_DECK remove-missing failed: " + error.Message); }
     }
     // The summary line under the editor title takes the pointer and Enter like a marked slot. It reads the one gate
     // and the one first-missing card of the acquire entry (PickerCollectionRouteCard) and arms the pending card the
