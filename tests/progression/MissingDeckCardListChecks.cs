@@ -39,7 +39,7 @@ internal static class MissingDeckCardListChecks
         Check(text.Count(c => c == '\n') == 2, "three missing cards must use two line breaks: " + text.Replace("\n", "\\n"));
         var lines = text.Split('\n');
         Check(lines.Length == 3, "three missing cards must span three lines: " + text.Replace("\n", "\\n"));
-        Check(lines[0] == header + " Missing: AT_004 ×1", "the header shares the first line with the first card: " + lines[0]);
+        Check(lines[0] == header + " Missing: AT_004  ×1", "the header shares the first line with the first card, and its 6-character id is padded to the shared count edge: " + lines[0]);
         Check(lines[1] == "CS2_029 ×1", "each further card takes its own line: " + lines[1]);
         Check(lines[2] == "EX1_287 ×1.", "each further card takes its own line and the sentence keeps its period: " + lines[2]);
     }

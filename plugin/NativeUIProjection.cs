@@ -912,7 +912,21 @@ internal static class NativeUIProjection
     internal static string MissingCardRefusal(string message, IEnumerable<string> missing)
     {
         var rows = missing?.Where(row => !string.IsNullOrEmpty(row)).ToArray() ?? Array.Empty<string>();
-        return rows.Length == 0 ? message : message + " Missing: " + string.Join("\n", rows) + ".";
+        if (rows.Length == 0) return message;
+        if (rows.Length == 1) return message + " Missing: " + rows[0] + ".";
+        // Split each "cardId ×N" row at its last space and pad the id so every count ends at the same column.
+        var parts = rows.Select(row =>
+        {
+            int space = row.LastIndexOf(' ');
+            return space < 0
+                ? new { Id = row, Count = string.Empty }
+                : new { Id = row.Substring(0, space), Count = row.Substring(space + 1) };
+        }).ToArray();
+        int width = parts.Max(part => part.Id.Length) + 1 + parts.Max(part => part.Count.Length);
+        var aligned = parts.Select(part => part.Count.Length == 0
+            ? part.Id.PadRight(width)
+            : part.Id.PadRight(width - part.Count.Length) + part.Count);
+        return message + " Missing: " + string.Join("\n", aligned) + ".";
     }
     // The copies an owned map still misses, one "cardId ×N" line per card ID (start-time totals, not per version).
     internal static List<string> MissingOwnedCards(IEnumerable<string> ids, IReadOnlyDictionary<string, int> owned)
