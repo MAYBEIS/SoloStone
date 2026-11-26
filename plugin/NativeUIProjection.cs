@@ -907,11 +907,12 @@ internal static class NativeUIProjection
     // Messages end with their own sentence; drop the detail's final period so it never reads "..".
     private static string ErrorDetail(string detail) =>
         string.IsNullOrWhiteSpace(detail) ? "unknown error" : detail.Trim().TrimEnd('.');
-    // A refused deck start keeps its sentence and then names the copies the collection misses, so the player knows what to craft.
+    // A refused deck start keeps its sentence and then names the copies the collection misses, one card per line,
+    // so the player knows what to craft and a longer list stays readable in the popup.
     internal static string MissingCardRefusal(string message, IEnumerable<string> missing)
     {
         var rows = missing?.Where(row => !string.IsNullOrEmpty(row)).ToArray() ?? Array.Empty<string>();
-        return rows.Length == 0 ? message : message + " Missing: " + string.Join(", ", rows) + ".";
+        return rows.Length == 0 ? message : message + " Missing: " + string.Join("\n", rows) + ".";
     }
     // The copies an owned map still misses, one "cardId ×N" line per card ID (start-time totals, not per version).
     internal static List<string> MissingOwnedCards(IEnumerable<string> ids, IReadOnlyDictionary<string, int> owned)
