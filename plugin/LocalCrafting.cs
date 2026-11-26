@@ -284,6 +284,7 @@ public static class LocalCrafting
     // The same missing slots as "cardId ×N" lines (one per card ID), so a refused start names the copies to craft.
     internal static List<string> MissingDeckCardList(LocalCustomDeck deck, Func<string, int, int> owned, bool normalToo = true) =>
         MissingDeckGroups(deck, owned, normalToo).GroupBy(row => row.Key, StringComparer.Ordinal)
+            .OrderBy(group => group.Key, StringComparer.Ordinal)
             .Select(group => group.Key + " ×" + group.Sum(row => row.Value)).ToList();
 
     internal static void ReconcileUpgradeDeck(LocalCustomDeck deck, string cardId, int lower, int owned, int premium = 1)
