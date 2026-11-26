@@ -1494,21 +1494,27 @@ internal static partial class NativeUIProbe
         if (!string.IsNullOrEmpty(nativeNow) && nativeNow != pickerPlayBase) pickerPlayBase = nativeNow;
         if (text == null || string.IsNullOrEmpty(pickerPlayBase)) return;
         if (pickerPlayColor == null) pickerPlayColor = ProfileFormKit.GetColor(text);
-        int missing = NativeUIProjection.PickerMissingCards(Profile, native == null ? null : Profile.GetDraft(native.ID));
-        string wanted = NativeUIProjection.PickerPlayLabel(pickerPlayBase, missing);
+        // 改动48: one gate drives both the caption suffix and the grey state, so an illegal deck that misses no copy is
+        // refused on the entry exactly like a deck missing copies, each with its own reason.
+        LocalCustomDeck draft = native == null ? null : Profile.GetDraft(native.ID);
+        int missing = NativeUIProjection.PickerMissingCards(Profile, draft);
+        var gate = NativeUIProjection.PickerDeckGateFor(Profile, native != null, draft);
+        string wanted = NativeUIProjection.PickerPlayLabel(pickerPlayBase, gate, missing);
         if (ProfileFormKit.TextOf(text) != wanted) ProfileFormKit.SetText(text, wanted);
         // 改动46: with no selected deck the missing count is unknown, not zero. Never touch the native enabled state
         // then: a first projection used to force-enable a Play button the client had disabled, and a click would have
         // had no deck to route. Resetting the applied state re-applies the look once a deck is really selected.
         if (native == null) { pickerPlayLocked = null; return; }
-        bool locked = !NativeUIProjection.PickerPlayEnabled(missing);
+        bool locked = !NativeUIProjection.PickerPlayEnabled(gate);
         if (locked == pickerPlayLocked) return;
         // Re-apply the look on every state change, so a format switch or a native re-layout cannot leave a stale label
         // behind; the click stays live in both states (OnPlay routes it).
         play.Disable(false);
         ProfileFormKit.SetColor(text, locked ? PickerPlayGrey : (pickerPlayColor ?? Color.white));
         pickerPlayLocked = locked;
-        log.LogInfo(locked ? "NATIVE_PICKER_PLAY locked missing=" + missing : "NATIVE_PICKER_PLAY unlocked");
+        log.LogInfo(locked
+            ? "NATIVE_PICKER_PLAY locked gate=" + gate + (gate == NativeUIProjection.PickerDeckGate.MissingCards ? " missing=" + missing : "")
+            : "NATIVE_PICKER_PLAY unlocked");
     }
 
     // The Play button's own caption (UIBButton.m_ButtonText), taken from whichever class in its chain declares the field, so
@@ -1541,10 +1547,10 @@ internal static partial class NativeUIProbe
             var tray = UnityEngine.Object.FindFirstObjectByType<DeckPickerTrayDisplay>();
             var native = tray?.GetSelectedCollectionDeck();
             var draft = native == null ? null : Profile.GetDraft(native.ID);
-            int missing = NativeUIProjection.PickerMissingCards(Profile, draft);
-            // 改动46: no selected deck means there is nothing to start and nothing to fix; before, the click fell through
-            // to StartPicked and ValidateNative(null) put the whole probe into Blocked.
-            var step = NativeUIProjection.PickerPlayStepFor(native != null, missing);
+            // 改动46/48: the click reads the same gate as the entry. No selected deck means there is nothing to start and
+            // nothing to fix; before, the click fell through to StartPicked and ValidateNative(null) blocked the probe.
+            var gate = NativeUIProjection.PickerDeckGateFor(Profile, native != null, draft);
+            var step = NativeUIProjection.PickerPlayStepFor(gate);
             if (step == NativeUIProjection.PickerPlayStep.None)
             {
                 log.LogInfo("NATIVE_PICKER_PLAY ignored: no selected deck");
@@ -1555,10 +1561,15 @@ internal static partial class NativeUIProbe
                 StartPicked(false);
                 return;
             }
+            // Missing copies open that card's page; an illegal deck (nothing to acquire) opens the collection on the
+            // deck's own list so the user can finish it.
             string card = null;
-            try { card = NativeUIProjection.PickerPlayFirstMissingCard(Profile.MissingDeckCards(draft.Id)); }
-            catch (ArgumentException) { }
-            catch (InvalidOperationException) { }
+            if (gate == NativeUIProjection.PickerDeckGate.MissingCards) {
+                try { card = NativeUIProjection.PickerPlayFirstMissingCard(Profile.MissingDeckCards(draft.Id)); }
+                catch (ArgumentException) { }
+                catch (InvalidOperationException) { }
+            }
+            log.LogInfo("NATIVE_PICKER_PLAY editor gate=" + gate);
             OpenMissingCardEditor(card);
         }
         catch (Exception error) { Fail(error); }
@@ -1638,14 +1649,21 @@ internal static partial class NativeUIProbe
             var local = ValidateNative(native);
             selected = native.ID + "|" + native.Name + "|" + native.HeroCardID + "|" + string.Join(",", native.GetCardsWithCardID().OrderBy(id => id));
             LocalCustomDeck custom = Profile.GetDraft(native.ID);
-            if (custom != null && !Profile.IsDeckComplete(custom.Id)) {
-                DialogManager.Get()?.ShowPopup(new AlertPopup.PopupInfo {
-                    m_headerText = NativeStrings.Get("GLUE_INCOMPLETE_DECK_HEADER", "Incomplete deck"),
-                    m_text = NativeUIProjection.MissingCardRefusal("Acquire missing cards and complete this deck before playing.",
-                        Profile.MissingDeckCards(custom.Id)),
-                    m_responseDisplay = AlertPopup.ResponseDisplay.OK
-                });
-                return;
+            // 改动48: the second gate reads the same states as the entry, so the popup names the reason the entry already
+            // showed instead of always blaming missing cards.
+            if (custom != null) {
+                var gate = NativeUIProjection.PickerDeckGateFor(Profile, true, custom);
+                if (gate != NativeUIProjection.PickerDeckGate.Start) {
+                    DialogManager.Get()?.ShowPopup(new AlertPopup.PopupInfo {
+                        m_headerText = NativeStrings.Get("GLUE_INCOMPLETE_DECK_HEADER", "Incomplete deck"),
+                        m_text = gate == NativeUIProjection.PickerDeckGate.MissingCards
+                            ? NativeUIProjection.MissingCardRefusal("Acquire missing cards and complete this deck before playing.",
+                                Profile.MissingDeckCards(custom.Id))
+                            : NativeUIProjection.PickerIllegalDeckRefusal(custom.Name),
+                        m_responseDisplay = AlertPopup.ResponseDisplay.OK
+                    });
+                    return;
+                }
             }
             if (custom != null)
                 NativeUIProjection.ValidateCustomSelection(native.ID, custom.Hero, custom.Cards.ToArray(),

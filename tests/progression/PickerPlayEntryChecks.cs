@@ -31,9 +31,10 @@ internal static class PickerPlayEntryChecks
             LocalCustomDeck draft = profile.CustomDeck;
             int missing = NativeUIProjection.PickerMissingCards(profile, draft);
             Check(missing == 0, "a complete deck must miss no card: " + missing);
-            Check(NativeUIProjection.PickerPlayLabel(NativeLabel, missing) == NativeLabel,
-                "a complete deck must keep the native label: " + NativeUIProjection.PickerPlayLabel(NativeLabel, missing));
-            Check(NativeUIProjection.PickerPlayEnabled(missing), "a complete deck must let Play start the match");
+            var gate = NativeUIProjection.PickerDeckGateFor(profile, true, draft);
+            Check(NativeUIProjection.PickerPlayLabel(NativeLabel, gate, missing) == NativeLabel,
+                "a complete deck must keep the native label: " + NativeUIProjection.PickerPlayLabel(NativeLabel, gate, missing));
+            Check(NativeUIProjection.PickerPlayEnabled(gate), "a complete deck must let Play start the match");
         });
     }
 
@@ -50,9 +51,10 @@ internal static class PickerPlayEntryChecks
             LocalCustomDeck draft = profile.CustomDeck;
             int missing = NativeUIProjection.PickerMissingCards(profile, draft);
             Check(missing == 1, "the fixture must miss exactly one copy: " + missing);
-            Check(NativeUIProjection.PickerPlayLabel(NativeLabel, missing) == NativeLabel + "（缺 1 张）",
-                "the Play label must carry the missing count: " + NativeUIProjection.PickerPlayLabel(NativeLabel, missing));
-            Check(!NativeUIProjection.PickerPlayEnabled(missing), "an incomplete deck must not start the match from Play");
+            var gate = NativeUIProjection.PickerDeckGateFor(profile, true, draft);
+            Check(NativeUIProjection.PickerPlayLabel(NativeLabel, gate, missing) == NativeLabel + "（缺 1 张）",
+                "the Play label must carry the missing count: " + NativeUIProjection.PickerPlayLabel(NativeLabel, gate, missing));
+            Check(!NativeUIProjection.PickerPlayEnabled(gate), "an incomplete deck must not start the match from Play");
         });
     }
 
@@ -66,7 +68,7 @@ internal static class PickerPlayEntryChecks
             cards[1] = UnownedCard;
             profile.SaveDeck("Picker wild", "HERO_08", cards);
             long id = profile.CustomDeck.Id;
-            Check(!NativeUIProjection.PickerPlayEnabled(NativeUIProjection.PickerMissingCards(profile, profile.CustomDeck)),
+            Check(!NativeUIProjection.PickerPlayEnabled(NativeUIProjection.PickerDeckGateFor(profile, true, profile.CustomDeck)),
                 "the fixture must start with the match blocked");
 
             cards[1] = OwnedCard;     // the same saved deck, now owning every copy
@@ -75,9 +77,10 @@ internal static class PickerPlayEntryChecks
             Check(draft.Id == id, "the fixture must complete the same saved deck: " + draft.Id);
             int missing = NativeUIProjection.PickerMissingCards(profile, draft);
             Check(missing == 0, "the completed deck must miss no card: " + missing);
-            Check(NativeUIProjection.PickerPlayLabel(NativeLabel, missing) == NativeLabel,
-                "the suffix must be gone: " + NativeUIProjection.PickerPlayLabel(NativeLabel, missing));
-            Check(NativeUIProjection.PickerPlayEnabled(missing), "the completed deck must give the start back");
+            var gate = NativeUIProjection.PickerDeckGateFor(profile, true, draft);
+            Check(NativeUIProjection.PickerPlayLabel(NativeLabel, gate, missing) == NativeLabel,
+                "the suffix must be gone: " + NativeUIProjection.PickerPlayLabel(NativeLabel, gate, missing));
+            Check(NativeUIProjection.PickerPlayEnabled(gate), "the completed deck must give the start back");
         });
     }
 
@@ -94,7 +97,8 @@ internal static class PickerPlayEntryChecks
             LocalCustomDeck draft = profile.CustomDeck;
             int missing = NativeUIProjection.PickerMissingCards(profile, draft);
             Check(missing == 1, "the fixture must miss exactly one copy: " + missing);
-            Check(NativeUIProjection.PickerPlayRouteFor(missing) == NativeUIProjection.PickerPlayRoute.Editor,
+            Check(NativeUIProjection.PickerPlayRouteFor(NativeUIProjection.PickerDeckGateFor(profile, true, draft))
+                    == NativeUIProjection.PickerPlayRoute.Editor,
                 "a deck that misses copies must send Play into the collection");
             var rows = profile.MissingDeckCards(draft.Id);
             Check(NativeUIProjection.PickerPlayFirstMissingCard(rows) == UnownedCard,
@@ -111,7 +115,8 @@ internal static class PickerPlayEntryChecks
             LocalCustomDeck draft = profile.CustomDeck;
             int missing = NativeUIProjection.PickerMissingCards(profile, draft);
             Check(missing == 0, "a complete deck must miss no card: " + missing);
-            Check(NativeUIProjection.PickerPlayRouteFor(missing) == NativeUIProjection.PickerPlayRoute.Start,
+            Check(NativeUIProjection.PickerPlayRouteFor(NativeUIProjection.PickerDeckGateFor(profile, true, draft))
+                    == NativeUIProjection.PickerPlayRoute.Start,
                 "a complete deck must keep the start path");
             Check(NativeUIProjection.PickerPlayFirstMissingCard(profile.MissingDeckCards(draft.Id)) == null,
                 "a complete deck must name no first missing card");
@@ -132,13 +137,17 @@ internal static class PickerPlayEntryChecks
     // that misses copies can never take the start path.
     internal static void PickerPlay_NoSelectedDeckDoesNotStart()
     {
-        Check(NativeUIProjection.PickerPlayStepFor(false, 0) == NativeUIProjection.PickerPlayStep.None,
+        Check(NativeUIProjection.PickerPlayStepFor(NativeUIProjection.PickerDeckGateFor(false, 0, true))
+                == NativeUIProjection.PickerPlayStep.None,
             "no selected deck must leave the click alone, even with nothing missing");
-        Check(NativeUIProjection.PickerPlayStepFor(false, 3) == NativeUIProjection.PickerPlayStep.None,
+        Check(NativeUIProjection.PickerPlayStepFor(NativeUIProjection.PickerDeckGateFor(false, 3, false))
+                == NativeUIProjection.PickerPlayStep.None,
             "no selected deck must not open the editor for a count it cannot measure");
-        Check(NativeUIProjection.PickerPlayStepFor(true, 0) == NativeUIProjection.PickerPlayStep.Start,
+        Check(NativeUIProjection.PickerPlayStepFor(NativeUIProjection.PickerDeckGateFor(true, 0, true))
+                == NativeUIProjection.PickerPlayStep.Start,
             "a selected complete deck must keep the start path");
-        Check(NativeUIProjection.PickerPlayStepFor(true, 2) == NativeUIProjection.PickerPlayStep.Editor,
+        Check(NativeUIProjection.PickerPlayStepFor(NativeUIProjection.PickerDeckGateFor(true, 2, false))
+                == NativeUIProjection.PickerPlayStep.Editor,
             "a selected deck that misses copies must open the collection, never start");
     }
 

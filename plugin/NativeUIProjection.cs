@@ -934,25 +934,53 @@ internal static class NativeUIProjection
         return message + " Missing: " + string.Join("\n", aligned) + "\n"
             + parts.Sum(part => MissingCopies(part.Count)) + " cards missing.";
     }
-    // 改动44: the picker's Play entry states how far an incomplete deck is from playable before any click. A deck that
-    // misses copies keeps the native label and gains one "（缺 N 张）" suffix, and an entry that misses cards cannot start a
-    // match: the start refusal on click (NativeUIProbe.StartPicked) stays as the second gate.
-    internal static string PickerPlayLabel(string label, int missing) =>
-        missing > 0 ? (label ?? "") + "（缺 " + missing + " 张）" : label;
-    internal static bool PickerPlayEnabled(int missing) => missing <= 0;
-    // 改动45: a deck that misses copies sends its Play click into the collection, where the first missing card can be
-    // acquired; a complete deck keeps the durable start path. The entry itself stays greyed and suffixed either way.
+    // 改动48: the picker has exactly three visible outcomes, and one gate decides all of them: start, missing copies, or
+    // an illegal deck (plus "nothing selected"). The entry's label and grey state, the click route and the start refusal
+    // all read this gate, so a deck that misses no copy but is not legal can no longer look startable and only fail in
+    // the popup after the click.
+    internal enum PickerDeckGate { Start, MissingCards, IllegalDeck, NoSelection }
+    // Missing copies win over the illegal state: the count is what the user can act on, and an incomplete deck is by
+    // definition illegal too.
+    internal static PickerDeckGate PickerDeckGateFor(bool selected, int missing, bool complete) =>
+        !selected ? PickerDeckGate.NoSelection
+            : missing > 0 ? PickerDeckGate.MissingCards
+            : !complete ? PickerDeckGate.IllegalDeck
+            : PickerDeckGate.Start;
+    // The gate for a saved draft. No selection is judged first; a deck outside the saved list (a loaner or a recipe
+    // deck, draft == null) keeps the durable start path it always had.
+    internal static PickerDeckGate PickerDeckGateFor(LocalProfile profile, bool selected, LocalCustomDeck draft)
+    {
+        if (!selected) return PickerDeckGate.NoSelection;
+        if (profile == null || draft == null) return PickerDeckGate.Start;
+        bool complete;
+        try { complete = profile.IsDeckComplete(draft.Id); }
+        catch (ArgumentException) { complete = false; }
+        catch (InvalidOperationException) { complete = false; }
+        return PickerDeckGateFor(true, PickerMissingCards(profile, draft), complete);
+    }
+    // 改动44/48: a deck that misses copies keeps the native label and gains one "（缺 N 张）" suffix; an illegal deck
+    // says so with the repository's own wording for that refusal (LocalShop.ValidateDeck, "Invalid local deck"), not a
+    // new sentence of ours. Only Start keeps the native label untouched.
+    internal static string PickerPlayLabel(string label, PickerDeckGate gate, int missing) =>
+        gate == PickerDeckGate.MissingCards ? (label ?? "") + "（缺 " + missing + " 张）"
+            : gate == PickerDeckGate.IllegalDeck ? (label ?? "") + "（牌组不合法）"
+            : label;
+    internal static bool PickerPlayEnabled(PickerDeckGate gate) => gate == PickerDeckGate.Start;
+    // 改动45/48: a deck that cannot start sends its Play click into the collection, where the missing card can be
+    // acquired or the deck finished; only Start keeps the durable start path.
     internal enum PickerPlayRoute { Start, Editor }
-    internal static PickerPlayRoute PickerPlayRouteFor(int missing) =>
-        missing > 0 ? PickerPlayRoute.Editor : PickerPlayRoute.Start;
-    // 改动46: what a Play click does is one pure function of "a deck is selected" and the missing count. A tray with no
-    // selected deck has no draft and reads as "nothing missing", which used to send the click into the start gate with a
-    // null deck (ValidateNative(null) blocked the probe); it now does nothing. A deck that misses copies can never take
-    // the start path, whatever its count.
+    internal static PickerPlayRoute PickerPlayRouteFor(PickerDeckGate gate) =>
+        gate == PickerDeckGate.Start ? PickerPlayRoute.Start : PickerPlayRoute.Editor;
+    // 改动46/48: what a Play click does is one pure function of the gate. A tray with no selected deck has nothing to
+    // start and nothing to fix; it used to send the click into the start gate with a null deck (ValidateNative(null)
+    // blocked the probe) and now does nothing.
     internal enum PickerPlayStep { None, Start, Editor }
-    internal static PickerPlayStep PickerPlayStepFor(bool selected, int missing) =>
-        !selected ? PickerPlayStep.None
-            : PickerPlayRouteFor(missing) == PickerPlayRoute.Start ? PickerPlayStep.Start : PickerPlayStep.Editor;
+    internal static PickerPlayStep PickerPlayStepFor(PickerDeckGate gate) =>
+        gate == PickerDeckGate.NoSelection ? PickerPlayStep.None
+            : PickerPlayRouteFor(gate) == PickerPlayRoute.Start ? PickerPlayStep.Start : PickerPlayStep.Editor;
+    // The start refusal for an illegal deck, spelled the way the repository already refuses it (LocalShop.ValidateDeck
+    // throws "Invalid local deck: <name>"). The missing-copy popup keeps its own text and card list.
+    internal static string PickerIllegalDeckRefusal(string name) => "Invalid local deck: " + (name ?? "");
     // 改动47: whether ShowEditorCard keeps the pending card for another frame is one pure decision, so a runnable suite
     // can pin "clear only once the collection really jumped": a view that is not the card pages, or a card page whose
     // jump did not happen, keeps the intent; a jump that happened, a spent retry budget and a throwing page call clear it.
@@ -971,6 +999,10 @@ internal static class NativeUIProjection
     internal static string PickerPlayBaseLabel(string label)
     {
         if (string.IsNullOrEmpty(label)) return label;
+        // 改动48: both refusal suffixes are ours, so both are peeled before a new base is taken.
+        const string Illegal = "（牌组不合法）";
+        if (label.EndsWith(Illegal, StringComparison.Ordinal))
+            return label.Substring(0, label.Length - Illegal.Length);
         int at = label.LastIndexOf("（缺 ", StringComparison.Ordinal);
         return at > 0 && label.EndsWith(" 张）", StringComparison.Ordinal) ? label.Substring(0, at) : label;
     }
