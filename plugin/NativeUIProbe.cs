@@ -1577,6 +1577,8 @@ internal static partial class NativeUIProbe
                 catch (InvalidOperationException) { }
                 card = NativeUIProjection.PickerCollectionRouteCard(gate, rows);
             }
+            // 改动52: the page this click opens marks its tiles with this deck's missing copies.
+            missingMarkDeckId = native == null ? 0 : native.ID;
             log.LogInfo("NATIVE_PICKER_PLAY editor gate=" + gate);
             OpenMissingCardEditor(card);
         }
@@ -2340,40 +2342,79 @@ internal static partial class NativeUIProbe
     // 改动51: the collection page marks the cards the open deck still misses, so the entry that lands here names the
     // same cards the page shows. Each tile keeps one cloned UberText of its own label; the Wild rule comes from the same
     // projection the suite pins, so a Wild-admitted Past card is never marked.
-    private static readonly Dictionary<Actor, GameObject> missingMarks = new Dictionary<Actor, GameObject>();
+    // 改动52: the mark says how many copies the open deck still misses. That number is the deck's own missing list -
+    // the same "cardId ×N" rows the start refusal prints - so the tile, the Play caption and the popup state one number.
+    private static readonly Dictionary<Actor, Component> missingMarks = new Dictionary<Actor, Component>();
+    private static readonly Dictionary<Actor, int> missingMarkCopies = new Dictionary<Actor, int>();
+    // The deck the missing-copy entry tried to start, kept for the page it lands on: that page opens without an edited
+    // deck, so this is what tells its tiles which deck's copies to count.
+    private static long missingMarkDeckId;
     internal static void MarkMissingCollectionCards()
     {
         CollectionManager manager = CollectionManager.Get();
         var groups = Field(manager?.GetCollectibleDisplay(), "m_cardActors") as List<CollectionCardActors>;
         if (groups == null) return;
         foreach (var dead in missingMarks.Where(pair => pair.Key == null || pair.Value == null).Select(pair => pair.Key).ToArray())
-            missingMarks.Remove(dead);
-        bool wild = Profile != null && Profile.PrefersWild;
-        foreach (Actor actor in groups.Where(group => group != null)
-            .SelectMany(group => Field(group, "m_cardActors") as List<Actor> ?? new List<Actor>()))
         {
-            if (actor == null) continue;
-            string id = actor.GetEntityDef()?.GetCardId();
-            bool missing = !string.IsNullOrEmpty(id)
-                && NativeUIProjection.CollectionEntryMissing(id, manager.GetTotalOwnedCount(id), wild);
-            missingMarks.TryGetValue(actor, out GameObject mark);
-            if (!missing)
+            missingMarks.Remove(dead);
+            missingMarkCopies.Remove(dead);
+        }
+        var actors = groups.Where(group => group != null)
+            .SelectMany(group => Field(group, "m_cardActors") as List<Actor> ?? new List<Actor>())
+            .Where(actor => actor != null).ToArray();
+        IReadOnlyDictionary<string, int> copies = MissingCopiesOnPage(manager, actors);
+        foreach (Actor actor in actors)
+        {
+            int missing = 0;
+            if (copies != null)
             {
-                if (mark != null) mark.SetActive(false);
+                string id = actor.GetEntityDef()?.GetCardId();
+                if (!string.IsNullOrEmpty(id)) copies.TryGetValue(id, out missing);
+            }
+            missingMarks.TryGetValue(actor, out Component mark);
+            if (missing <= 0)
+            {
+                if (mark != null) mark.gameObject.SetActive(false);
+                missingMarkCopies.Remove(actor);
                 continue;
             }
             if (mark == null)
             {
-                mark = MissingMark(actor);
+                mark = MissingMark(actor, missing);
                 if (mark == null) continue;
                 missingMarks[actor] = mark;
             }
-            mark.SetActive(true);
+            // The page stays open while the deck changes, so the count under a tile follows its deck.
+            else if (!missingMarkCopies.TryGetValue(actor, out int shown) || shown != missing)
+            {
+                ProfileFormKit.SetText(mark, NativeUIProjection.CollectionMissingMarkText(missing));
+                ProfileFormKit.UpdateNow(mark);
+            }
+            missingMarkCopies[actor] = missing;
+            mark.gameObject.SetActive(true);
         }
+    }
+    // The copies each page card still misses, straight from the open deck's own missing list read through the projection
+    // the suite pins. A page that belongs to no deck has no demand, so its tiles carry no mark.
+    private static IReadOnlyDictionary<string, int> MissingCopiesOnPage(CollectionManager manager, Actor[] actors)
+    {
+        try
+        {
+            long deckId = manager != null && manager.IsInEditMode() ? manager.GetEditedDeck()?.ID ?? 0 : 0;
+            if (deckId == 0) deckId = missingMarkDeckId;
+            if (deckId == 0 || Profile == null) return null;
+            LocalCustomDeck draft = Profile.GetDraft(deckId);
+            if (draft == null) return null;
+            return NativeUIProjection.CollectionMissingEntries(actors.Select(actor => actor.GetEntityDef()?.GetCardId()),
+                    Profile.MissingDeckCards(draft.Id), Profile.PrefersWild)
+                .ToDictionary(entry => entry.CardId, entry => entry.MissingCopies, StringComparer.Ordinal);
+        }
+        catch (ArgumentException) { return null; }
+        catch (InvalidOperationException) { return null; }
     }
     // The mark is a copy of the tile's own label, so it inherits the font, size and material the page already uses; it
     // sits just under that label and is red so it reads as a warning, not as another count.
-    private static GameObject MissingMark(Actor actor)
+    private static Component MissingMark(Actor actor, int missingCopies)
     {
         var template = actor.GetComponentsInChildren(ProfileFormKit.TextType, true).FirstOrDefault(text => text != null);
         if (template == null) return null;
@@ -2382,10 +2423,10 @@ internal static partial class NativeUIProbe
         clone.transform.localPosition = template.transform.localPosition + new Vector3(0f, -0.34f, -0.01f);
         clone.transform.localRotation = template.transform.localRotation;
         clone.transform.localScale = template.transform.localScale;
-        ProfileFormKit.SetText(clone, "缺");
+        ProfileFormKit.SetText(clone, NativeUIProjection.CollectionMissingMarkText(missingCopies));
         ProfileFormKit.SetColor(clone, new Color(1f, 0.35f, 0.3f));
         ProfileFormKit.UpdateNow(clone);
-        return clone.gameObject;
+        return clone;
     }
 #if !SOLOSTONE_RELEASE
     private static string[] CollectionActorStatus(CollectionManager manager)

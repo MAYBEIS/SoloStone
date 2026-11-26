@@ -995,9 +995,13 @@ internal static class NativeUIProjection
     // Wild page never marks a card the player can already play. Pure, so a suite pins it without a Unity scene.
     internal sealed class CollectionEntry
     {
-        internal CollectionEntry(string cardId, bool missing) { CardId = cardId; Missing = missing; }
+        internal CollectionEntry(string cardId, bool missing) : this(cardId, missing ? 1 : 0) { }
+        internal CollectionEntry(string cardId, int missingCopies) { CardId = cardId; MissingCopies = missingCopies > 0 ? missingCopies : 0; }
         internal string CardId { get; }
-        internal bool Missing { get; }
+        // 改动52: how many copies this card's deck still misses. The boolean view below is the same number, so the
+        // 改动51 callers that only ask "is it marked" keep working.
+        internal int MissingCopies { get; }
+        internal bool Missing => MissingCopies > 0;
     }
     internal static bool CollectionEntryMissing(string cardId, int ownedCount, bool wild) =>
         !(wild && LocalProfile.IsWildAdmittedCard(cardId)) && ownedCount <= 0;
@@ -1013,6 +1017,41 @@ internal static class NativeUIProjection
             .Distinct(StringComparer.Ordinal)
             .Select(id => new CollectionEntry(id, CollectionEntryMissing(id, owned, wild)))
             .ToArray();
+    // 改动52: the copies the open deck still misses, per card, read from the deck's own missing list ("cardId ×N" rows,
+    // the same lines the start refusal prints). The tile states this number, so the mark, the Play caption and the popup
+    // can never disagree; a row without a count still stands for one copy.
+    internal static IReadOnlyDictionary<string, int> CollectionMissingCopiesByCard(IEnumerable<string> missingRows)
+    {
+        var copies = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (string raw in missingRows ?? Enumerable.Empty<string>())
+        {
+            string row = raw == null ? null : raw.Trim();
+            if (string.IsNullOrEmpty(row)) continue;
+            string cardId = RowCardId(row);
+            if (string.IsNullOrEmpty(cardId)) continue;
+            int space = row.IndexOf(' ');
+            int count = space < 0 ? 1 : MissingCopies(row.Substring(space + 1).Trim());
+            if (count <= 0) continue;
+            copies[cardId] = (copies.TryGetValue(cardId, out int before) ? before : 0) + count;
+        }
+        return copies;
+    }
+    // The page projection of the open deck's missing copies: one entry per card the page shows, carrying the copies that
+    // deck still misses (0 for a card it does not ask for). The Wild rule is the one the start gate reads, so a
+    // Wild-admitted Past card is owned by the Wild channel and never counts as missing.
+    internal static CollectionEntry[] CollectionMissingEntries(IEnumerable<string> cardIds,
+        IEnumerable<string> missingRows, bool wild)
+    {
+        var copies = CollectionMissingCopiesByCard(missingRows);
+        return (cardIds ?? Enumerable.Empty<string>()).Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.Ordinal)
+            .Select(id => new CollectionEntry(id, wild && LocalProfile.IsWildAdmittedCard(id) ? 0
+                : (copies.TryGetValue(id, out int count) ? count : 0)))
+            .ToArray();
+    }
+    // The one tile text: how many copies the deck still misses, or nothing when the demand is satisfied.
+    internal static string CollectionMissingMarkText(int missingCopies) =>
+        missingCopies > 0 ? "缺 " + missingCopies + " 份" : null;
     // The start refusal for an illegal deck, spelled the way the repository already refuses it (LocalShop.ValidateDeck
     // throws "Invalid local deck: <name>"). The missing-copy popup keeps its own text and card list.
     internal static string PickerIllegalDeckRefusal(string name) => "Invalid local deck: " + (name ?? "");

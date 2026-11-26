@@ -373,6 +373,104 @@ internal static class MissingDeckCardListChecks
         });
     }
 
+    // 改动52 fixtures: the demand is the deck's own missing list - the same "cardId xN" rows the start refusal
+    // prints - so the tile, the Play caption and the popup can never state two different numbers.
+    private static List<string> MissingWithOwned(string cardId, int copies, int owned) =>
+        LocalCrafting.MissingDeckCardList(Deck(Enumerable.Range(0, copies).Select(_ => Copy(cardId)).ToArray()),
+            (id, premium) => id == cardId ? owned : 0);
+
+    // 改动52 A: a deck that demands two copies and owns none says "缺 2 份" under the card.
+    internal static void CollectionMissingMark_TwoDemandedZeroOwnedSaysTwo()
+    {
+        var rows = MissingWithOwned(UnownedCard, 2, 0);
+        Check(rows.Count == 1 && rows[0] == UnownedCard + " ×2",
+            "premise: the deck misses both demanded copies: " + string.Join(" | ", rows));
+        var entry = NativeUIProjection.CollectionMissingEntries(new[] { UnownedCard }, rows, false).Single();
+        Check(entry.CardId == UnownedCard, "the page entry keeps its card: " + entry.CardId);
+        Check(entry.MissingCopies == 2, "the tile must carry the two missing copies: " + entry.MissingCopies);
+        Check(entry.Missing, "a tile that misses copies keeps the boolean mark the 改动51 callers read");
+        Check(NativeUIProjection.CollectionMissingMarkText(entry.MissingCopies) == "缺 2 份",
+            "the tile must read how many copies are missing: " + NativeUIProjection.CollectionMissingMarkText(entry.MissingCopies));
+    }
+
+    // 改动52 B: one owned copy of a two-copy demand leaves exactly one missing copy, and the tile says so.
+    internal static void CollectionMissingMark_TwoDemandedOneOwnedSaysOne()
+    {
+        var rows = MissingWithOwned(UnownedCard, 2, 1);
+        Check(rows.Count == 1 && rows[0] == UnownedCard + " ×1",
+            "premise: the deck misses the second copy: " + string.Join(" | ", rows));
+        var entry = NativeUIProjection.CollectionMissingEntries(new[] { UnownedCard }, rows, false).Single();
+        Check(entry.MissingCopies == 1, "one owned copy must leave one missing copy: " + entry.MissingCopies);
+        Check(NativeUIProjection.CollectionMissingMarkText(entry.MissingCopies) == "缺 1 份",
+            "the tile must read the single missing copy: " + NativeUIProjection.CollectionMissingMarkText(entry.MissingCopies));
+    }
+
+    // 改动52 C: a satisfied demand carries no mark and no text.
+    internal static void CollectionMissingMark_SatisfiedDemandKeepsNoMark()
+    {
+        var rows = MissingWithOwned(UnownedCard, 2, 2);
+        Check(rows.Count == 0, "premise: two owned copies satisfy the demand: " + string.Join(" | ", rows));
+        var entry = NativeUIProjection.CollectionMissingEntries(new[] { UnownedCard }, rows, false).Single();
+        Check(entry.MissingCopies == 0, "a satisfied demand must carry no missing copy: " + entry.MissingCopies);
+        Check(!entry.Missing, "a satisfied demand must keep no boolean mark");
+        Check(NativeUIProjection.CollectionMissingMarkText(entry.MissingCopies) == null,
+            "a satisfied demand must keep no mark text: " + NativeUIProjection.CollectionMissingMarkText(entry.MissingCopies));
+    }
+
+    // 改动52 D: the boolean view the 改动51 callers read stays true of the same number, the Wild channel still owns its
+    // Past copies, and a page card the deck does not ask for stays unmarked.
+    internal static void CollectionMissingMark_KeepsTheBooleanViewAndTheWildChannel()
+    {
+        var rows = new[] { UnownedCard + " ×2", PastCard + " ×2" };
+        var entries = NativeUIProjection.CollectionMissingEntries(new[] { UnownedCard, PastCard, OwnedCard }, rows, true);
+        var unowned = entries.Single(entry => entry.CardId == UnownedCard);
+        Check(unowned.Missing && unowned.MissingCopies == 2, "the demanded card keeps both its mark and its count: " + unowned.MissingCopies);
+        var past = entries.Single(entry => entry.CardId == PastCard);
+        Check(!past.Missing && past.MissingCopies == 0,
+            "a Wild-admitted Past card is owned by the Wild channel and must not carry copies: " + past.MissingCopies);
+        var unasked = entries.Single(entry => entry.CardId == OwnedCard);
+        Check(!unasked.Missing && NativeUIProjection.CollectionMissingMarkText(unasked.MissingCopies) == null,
+            "a page card the deck does not demand stays unmarked");
+
+        var legacy = NativeUIProjection.CollectionEntries(new[] { UnownedCard, OwnedCard },
+            new Dictionary<string, int>(StringComparer.Ordinal) { { OwnedCard, 2 } }, false).Single(entry => entry.CardId == UnownedCard);
+        Check(legacy.Missing && legacy.MissingCopies == 1,
+            "the owned-map projection still marks an unowned card as one copy: " + legacy.MissingCopies);
+    }
+
+    // 改动52 E: the tile's text and its number come from the projection and from the open deck's own missing list, never
+    // from a second tally beside it. MarkMissingCollectionCards is Unity-side and not compiled into this suite, so the
+    // guard reads the plugin source; the samples below prove it flags the lines it forbids.
+    private static string ProbeBody(string source, string from, string to)
+    {
+        int start = source.IndexOf(from, StringComparison.Ordinal);
+        Check(start >= 0, from + " must exist in NativeUIProbe.cs");
+        int end = source.IndexOf(to, start, StringComparison.Ordinal);
+        Check(end > start, from + " must end before " + to);
+        return source.Substring(start, end - start);
+    }
+
+    internal static void CollectionMissingMark_NativeTilesReadTheDeckCopyCount()
+    {
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the single-source guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin/NativeUIProbe.cs"));
+        string marking = ProbeBody(source, "internal static void MarkMissingCollectionCards()", "private static Component MissingMark(");
+        Check(marking.Contains("CollectionMissingEntries", StringComparison.Ordinal),
+            "the marks must come from the projection that is under test");
+        Check(marking.Contains("MissingDeckCards", StringComparison.Ordinal),
+            "the marks must read the open deck's own missing list");
+        Check(!marking.Contains("GetTotalOwnedCount", StringComparison.Ordinal),
+            "the marks must not tally the owned copies a second time beside the deck's list");
+        string mark = ProbeBody(source, "private static Component MissingMark(", "#if !SOLOSTONE_RELEASE");
+        Check(mark.Contains("CollectionMissingMarkText", StringComparison.Ordinal),
+            "the tile must render the projection's missing-copy text");
+        Check(!mark.Contains("SetText(clone, \"缺\")", StringComparison.Ordinal),
+            "the tile must not keep the old one-word mark");
+        Check(mark.Contains("int missingCopies", StringComparison.Ordinal),
+            "the tile must be told how many copies are missing, not just that one is");
+    }
+
     internal static void Run()
     {
         MissingDeckCardRefusal_NoMissingCardsKeepsMessage();
@@ -392,5 +490,10 @@ internal static class MissingDeckCardListChecks
         CollectionEntries_WildMissingCardsAreMarked();
         CollectionEntries_OwnedCardsKeepNoMark();
         CollectionEntries_CompletedCardsLoseTheMark();
+        CollectionMissingMark_TwoDemandedZeroOwnedSaysTwo();
+        CollectionMissingMark_TwoDemandedOneOwnedSaysOne();
+        CollectionMissingMark_SatisfiedDemandKeepsNoMark();
+        CollectionMissingMark_KeepsTheBooleanViewAndTheWildChannel();
+        CollectionMissingMark_NativeTilesReadTheDeckCopyCount();
     }
 }
