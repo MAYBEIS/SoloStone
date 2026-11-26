@@ -2511,6 +2511,7 @@ internal static partial class NativeUIProbe
                 HideMissingHint(tile);
                 if (mark != null) mark.gameObject.SetActive(false);
                 missingMarkCopies.Remove(tile);
+                missingKeyActions.Remove(tile);
                 if (ReferenceEquals(missingFocusedTile, tile)) missingFocusedTile = null;
                 continue;
             }
@@ -2527,6 +2528,10 @@ internal static partial class NativeUIProbe
                 ProfileFormKit.UpdateNow(mark);
             }
             missingMarkCopies[tile] = missing;
+            // 改动59: the slot is a keyboard target exactly where its mark is, and Enter runs the same click the
+            // pointer runs, so a marked slot can be acquired without a mouse.
+            string keyAction = entry.Focusable ? entry.KeyboardAction : null;
+            if (keyAction == null) missingKeyActions.Remove(tile); else missingKeyActions[tile] = keyAction;
             deckEditorMarkTiles.Add(tile);
             BindMissingMarkTile(tile);
             bool hintShown = missingHints.TryGetValue(tile, out Component shownHint) && shownHint != null && shownHint.gameObject.activeSelf;
@@ -2547,6 +2552,7 @@ internal static partial class NativeUIProbe
         HideMissingHint(actor);
         if (missingMarks.TryGetValue(actor, out Component mark) && mark != null) mark.gameObject.SetActive(false);
         missingMarkCopies.Remove(actor);
+        missingKeyActions.Remove(actor);
         if (ReferenceEquals(missingFocusedTile, actor)) missingFocusedTile = null;
     }
     // 改动53: the tile's own element already gets clicks and hover from the page, so the probe listens there instead of
@@ -2615,7 +2621,11 @@ internal static partial class NativeUIProbe
             try { rows = Profile.MissingDeckCards(draft.Id); }
             catch (ArgumentException) { return; }
             catch (InvalidOperationException) { return; }
-            string card = NativeUIProjection.PickerCollectionRouteCard(gate, rows);
+            // 改动59: a deck editor slot opens the collection at its own card; a collection page tile keeps the
+            // 改动50 first missing card. Both branches ask the same PickerCollectionRouteFor gate.
+            string card = actor is CollectionDeckTileActor deckTile
+                ? NativeUIProjection.DeckEditorSlotRouteCard(gate, deckTile.GetSlot()?.CardID, rows, Profile.PrefersWild)
+                : NativeUIProjection.PickerCollectionRouteCard(gate, rows);
             if (card == null) return;
             missingMarkDeckId = deckId;
             pickerEditorCard = card;

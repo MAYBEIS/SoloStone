@@ -1095,6 +1095,16 @@ internal static class NativeUIProjection
     }
     internal static string DeckEditorSlotMarkText(string cardId, IEnumerable<string> missingRows, bool wild) =>
         CollectionMissingMarkText(DeckEditorSlotEntry(cardId, missingRows, wild)?.MissingCopies ?? 0);
+    // 改动59: a click on a marked editor slot opens the collection at THAT slot's card. Whether a click goes to the
+    // collection is still the one 改动50 route (PickerCollectionRouteFor), and whether this slot is marked is still
+    // DeckEditorSlotEntry's missing flag, so an unmarked slot (no gap, or a startable deck) names no card and keeps
+    // the native editor click. The card is the slot's own id, never PickerCollectionRouteCard's first missing card.
+    internal static string DeckEditorSlotRouteCard(PickerDeckGate gate, string cardId, IEnumerable<string> missingRows, bool wild)
+    {
+        if (PickerCollectionRouteFor(gate) != PickerCollectionRoute.CollectionManager) return null;
+        CollectionEntry entry = DeckEditorSlotEntry(cardId, missingRows, wild);
+        return entry != null && entry.Missing ? entry.CardId : null;
+    }
     // 改动53: a marked tile states what its click does - acquire the copies it still misses. The hint restates the
     // tile's own count, and a satisfied tile keeps no hint (and no click), so the promise never appears without the jump.
     internal static string CollectionMissingMarkHint(int missingCopies) =>
