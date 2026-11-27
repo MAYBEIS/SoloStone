@@ -948,12 +948,84 @@ internal static class NativeUIProjection
         internal string Text { get; set; }
         internal bool Close { get; set; }
     }
-    internal static PickerRefusalAcquire AcquireMissingCopyForPopup(LocalProfile profile, long deckId, string message)
+    // 改动73: each missing row shows its own craft entry only when the save can really pay for that craft. The decision
+    // is the existing ledger's own preview: LocalCrafting.PlanBatch runs the exact plan the click would commit, so card
+    // eligibility (Core/Free/GrantOnly and the rest), a pending pack reveal, the dust balance and craft tokens all answer
+    // through the one crafting rule and no second "can it be crafted" judgment exists here.
+    internal sealed class PickerRefusalCraftEntry
+    {
+        internal PickerRefusalCraftEntry(string cardId, int copies, int price)
+        {
+            CardId = cardId;
+            Copies = copies;
+            Price = price;
+        }
+        internal string CardId { get; }
+        internal int Copies { get; }
+        internal int Price { get; }
+        internal const string Label = "合成";
+    }
+    internal static PickerRefusalCraftEntry PickerRefusalCraftEntryFor(LocalProfile profile, string row)
+    {
+        if (profile == null || string.IsNullOrWhiteSpace(row)) return null;
+        string card = RowCardId(row);
+        int copies = MissingCopies(RowCount(row));
+        if (string.IsNullOrWhiteSpace(card) || copies <= 0) return null;
+        if (!LocalCrafting.TryGetPrice(card, out int price, out _)) return null;
+        LocalCraftingLedger ledger = new LocalCraftingLedger(profile);
+        CraftPlan preview = LocalCrafting.PlanBatch(new CraftLedgerView {
+            Dust = ledger.DustBalance,
+            Counts = ledger.OwnedCounts(),
+            Acquired = profile.Acquired,
+            PackRevealPending = ledger.PackRevealPending,
+            Tokens = profile.InfiniteDust ? null : profile.CardTokens
+        }, card, CraftDirection.Craft, 1, ledger.OwnedCount(card));
+        return preview != null && preview.Ok ? new PickerRefusalCraftEntry(card, copies, price) : null;
+    }
+    // The rows that carry a visible entry, in the row order the popup lists; a row the crafting rule refuses (or the
+    // dust cannot pay for) keeps no entry at all.
+    internal static IReadOnlyList<PickerRefusalCraftEntry> PickerRefusalCraftEntries(LocalProfile profile,
+        IEnumerable<string> missing)
+    {
+        var entries = new List<PickerRefusalCraftEntry>();
+        foreach (string row in SortedMissingRows(missing)) {
+            PickerRefusalCraftEntry entry = PickerRefusalCraftEntryFor(profile, row);
+            if (entry != null) entries.Add(entry);
+        }
+        return entries;
+    }
+    // 改动73: the popup body the player reads. Every row keeps the wording the refusal already printed; a row with an
+    // entry gains the "合成" label, so only a craftable and paid-for card shows the way to craft it. The tally line is
+    // the same count the refusal already ends with, and a message with no row stays the refusal sentence alone.
+    internal static string PickerRefusalCraftBody(string message, IEnumerable<string> missing, LocalProfile profile)
+    {
+        string[] rows = SortedMissingRows(missing);
+        if (rows.Length == 0) return message;
+        var lines = rows.Select(row => {
+            PickerRefusalCraftEntry entry = PickerRefusalCraftEntryFor(profile, row);
+            return entry == null ? row : row + " " + PickerRefusalCraftEntry.Label;
+        });
+        return message + " Missing: " + string.Join("\n", lines);
+    }
+    // The row a click on the popup's one accept answer fills: the clicked card when the per-row entry names one, else
+    // the first row that shows an entry. A row the crafting rule refuses keeps no entry and no target.
+    internal static string PickerRefusalCraftTarget(LocalProfile profile, IEnumerable<string> missing, string cardId = null)
+    {
+        if (!string.IsNullOrWhiteSpace(cardId)) {
+            string wanted = cardId.Trim();
+            string row = SortedMissingRows(missing).FirstOrDefault(candidate => RowCardId(candidate) == wanted);
+            return row != null && PickerRefusalCraftEntryFor(profile, row) != null ? wanted : null;
+        }
+        return PickerRefusalCraftEntries(profile, missing).Select(entry => entry.CardId).FirstOrDefault();
+    }
+    internal static PickerRefusalAcquire AcquireMissingCopyForPopup(LocalProfile profile, long deckId, string message,
+        string cardId = null)
     {
         if (profile == null) return null;
         IReadOnlyList<string> before = PickerRefusalRows(profile, deckId);
-        string card = PickerPlayFirstMissingCard(before);
-        if (card == null) return new PickerRefusalAcquire { Rows = Array.Empty<string>(), Text = message, Close = true };
+        string card = PickerRefusalCraftTarget(profile, before, cardId);
+        if (card == null) card = cardId == null ? PickerPlayFirstMissingCard(before) : null;
+        if (card == null) return new PickerRefusalAcquire { Rows = before, Text = message, Close = false, Acquired = false };
         bool acquired = false;
         try {
             CraftPlan plan = new LocalCraftingLedger(profile).CommitBatch(card, CraftDirection.Craft, 1,

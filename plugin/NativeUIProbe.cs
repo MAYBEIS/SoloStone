@@ -1866,9 +1866,12 @@ internal static partial class NativeUIProbe
         IEnumerable<string> missing, long deckId)
     {
         var dialog = NativeUIProjection.PickerRefusalDialogFor(gate, missing);
+        // 改动73: the body names, per row, which missing card has a craft entry the save can pay for; the label is the
+        // projection's decision, so a Core card or a craft the dust cannot pay for never shows the way to craft it.
+        string body = dialog == null ? refusal : NativeUIProjection.PickerRefusalCraftBody(refusal, missing, Profile);
         var info = new AlertPopup.PopupInfo {
             m_headerText = NativeStrings.Get("GLUE_INCOMPLETE_DECK_HEADER", "Incomplete deck"),
-            m_text = refusal,
+            m_text = body,
             m_responseDisplay = dialog == null ? AlertPopup.ResponseDisplay.OK : AlertPopup.ResponseDisplay.CONFIRM_CANCEL
         };
         if (dialog == null) {
@@ -1892,7 +1895,9 @@ internal static partial class NativeUIProbe
                     HidePickerRefusal(info);
                     return;
                 }
-                RefreshPickerRefusal(info, step.Text);
+                // 改动73: the rewritten body carries the per-row entries of the rows that remain, so a row whose card
+                // cannot be crafted or paid for never grows an entry it did not have when the popup opened.
+                RefreshPickerRefusal(info, NativeUIProjection.PickerRefusalCraftBody(step.Text, step.Rows, Profile));
             };
             pickerRefusalInfo = info;
         }

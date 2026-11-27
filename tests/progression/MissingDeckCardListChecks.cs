@@ -1055,6 +1055,81 @@ internal static class MissingDeckCardListChecks
     }
 
     // The row helpers read the one missing list's own wording ("cardId ×N"), never a tally of their own.
+    // 改动73 A: a missing row whose card the crafting rule accepts and whose dust pays for one copy shows its own
+    // "合成" entry in the popup body; the click is the same craft chain the acquire answer already runs (CommitBatch),
+    // only aimed at the card the row names, so that card gains one copy and its row is read again on the one list.
+    internal static void PickerRefusalCraft_VisibleEntryCraftsThatRow()
+    {
+        WithProfile("refusal-craft-visible", profile =>
+        {
+            GiveDust(profile);
+            MissingTwoFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            var rows = profile.MissingDeckCards(draft.Id);
+            var entries = NativeUIProjection.PickerRefusalCraftEntries(profile, rows);
+            Check(entries.Count > 0, "premise: a paid-for craftable row must show an entry: " + string.Join(" | ", rows));
+            NativeUIProjection.PickerRefusalCraftEntry entry = entries[0];
+            Check(rows.Any(row => RowIdOf(row) == entry.CardId),
+                "the entry must stay one of the deck's missing rows: " + entry.CardId);
+            Check(entry.Price > 0, "the entry must carry the price the ledger charges: " + entry.Price);
+            const string Message = "This deck is incomplete.";
+            string body = NativeUIProjection.PickerRefusalCraftBody(Message, rows, profile);
+            string entryRow = body.Split('\n').FirstOrDefault(line => line.Contains(entry.CardId + " ", StringComparison.Ordinal)
+                && line.Contains(NativeUIProjection.PickerRefusalCraftEntry.Label, StringComparison.Ordinal));
+            Check(entryRow != null && entryRow.Contains(NativeUIProjection.PickerRefusalCraftEntry.Label, StringComparison.Ordinal),
+                "the popup body must show the row's own craft entry: [" + (entryRow ?? "null") + "] card=[" + entry.CardId
+                    + "] label=[" + NativeUIProjection.PickerRefusalCraftEntry.Label + "] body=[" + body + "]");
+            int owned = profile.OwnedCount(entry.CardId, 0);
+            NativeUIProjection.PickerRefusalAcquire step =
+                NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, Message, entry.CardId);
+            Check(step != null && step.Acquired && step.CardId == entry.CardId,
+                "the clicked row's entry must craft that card: " + (step == null ? "null" : step.CardId));
+            Check(profile.OwnedCount(entry.CardId, 0) == owned + 1,
+                "the clicked card must gain exactly one copy");
+            Check(!step.Rows.Any(row => RowIdOf(row) == entry.CardId),
+                "the completed row must disappear from the popup list: " + string.Join(" | ", step.Rows));
+            string after = NativeUIProjection.PickerRefusalCraftBody(Message, step.Rows, profile);
+            Check(!after.Contains(entry.CardId, StringComparison.Ordinal),
+                "a completed row must not keep its craft entry: " + after);
+        });
+    }
+
+    // 改动73 B: the entry appears only where the save can really craft the card. An empty dust balance, and a card the
+    // crafting rule refuses outright (Core cards, free cards, grant-only cards), both keep the row bare, and the click
+    // target refuses as well instead of crafting something the rules do not allow.
+    internal static void PickerRefusalCraft_UnpayableOrIneligibleRowKeepsNoEntry()
+    {
+        WithProfile("refusal-craft-gated", profile =>
+        {
+            MissingTwoFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            var rows = profile.MissingDeckCards(draft.Id);
+            Check(!profile.InfiniteDust && profile.DustBalance == 0, "premise: the save has no dust to pay a craft");
+            Check(NativeUIProjection.PickerRefusalCraftEntries(profile, rows).Count == 0,
+                "an empty dust balance must keep every row bare");
+            const string Message = "This deck is incomplete.";
+            string body = NativeUIProjection.PickerRefusalCraftBody(Message, rows, profile);
+            Check(!body.Contains(NativeUIProjection.PickerRefusalCraftEntry.Label, StringComparison.Ordinal),
+                "no row may show a craft entry the dust cannot pay for: " + body);
+            string first = RowIdOf(rows[0]);
+            Check(NativeUIProjection.PickerRefusalCraftTarget(profile, rows, first) == null,
+                "a click on an unpaid row must name no craft target");
+            NativeUIProjection.PickerRefusalAcquire refused =
+                NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, Message, first);
+            Check(refused != null && !refused.Acquired, "an unpaid row's click must not craft anything");
+            Check(!refused.Rows.Any(row => RowIdOf(row) == first && RowCountOf(row) != RowCountOf(rows[0])),
+                "an unpaid click must leave the row exactly as it was");
+
+            GiveDust(profile);
+            Check(NativeUIProjection.PickerRefusalCraftEntryFor(profile, "CORE_EX1_012 ×1") == null,
+                "a Core card must show no craft entry even when the dust is there");
+            Check(NativeUIProjection.PickerRefusalCraftEntryFor(profile, "EX1_007 ×1") == null,
+                "a free card must show no craft entry even when the dust is there");
+            Check(NativeUIProjection.PickerRefusalCraftEntryFor(profile, rows[0]) != null,
+                "premise: the same save shows the entry for a craftable card: " + rows[0]);
+        });
+    }
+
     private static string RowIdOf(string row)
     {
         int space = row.LastIndexOf(' ');
@@ -2254,5 +2329,7 @@ internal static class MissingDeckCardListChecks
         PickerRefusalAcquire_UnpaidCraftKeepsTheRow();
         PickerRefusalClose_OneGapLeftKeepsThePopupOpen();
         PickerRefusalClose_HandsTheKeyboardBackToTheCompletedSlot();
+        PickerRefusalCraft_VisibleEntryCraftsThatRow();
+        PickerRefusalCraft_UnpayableOrIneligibleRowKeepsNoEntry();
     }
 }
