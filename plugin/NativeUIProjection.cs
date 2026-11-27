@@ -959,16 +959,25 @@ internal static class NativeUIProjection
     // through the one crafting rule and no second "can it be crafted" judgment exists here.
     internal sealed class PickerRefusalCraftEntry
     {
-        internal PickerRefusalCraftEntry(string cardId, int copies, int price)
+        internal PickerRefusalCraftEntry(string cardId, int copies, int price, bool payable = true, long dust = 0)
         {
             CardId = cardId;
             Copies = copies;
             Price = price;
+            Payable = payable;
+            Dust = dust;
         }
         internal string CardId { get; }
         internal int Copies { get; }
         internal int Price { get; }
+        // 改动75: a recipe the dust cannot pay for still shows its entry, but as a disabled line that names the price and
+        // the balance. It carries no click target, so the popup's answer can never craft a copy the dust cannot buy.
+        internal bool Payable { get; }
+        internal long Dust { get; }
         internal const string Label = "合成";
+        internal string Suffix => Payable
+            ? " " + Label + "（" + Price + " 粉尘）"
+            : " 粉尘不足：需 " + Price + "，现有 " + Dust;
     }
     internal static PickerRefusalCraftEntry PickerRefusalCraftEntryFor(LocalProfile profile, string row)
     {
@@ -985,7 +994,12 @@ internal static class NativeUIProjection
             PackRevealPending = ledger.PackRevealPending,
             Tokens = profile.InfiniteDust ? null : profile.CardTokens
         }, card, CraftDirection.Craft, 1, ledger.OwnedCount(card));
-        return preview != null && preview.Ok ? new PickerRefusalCraftEntry(card, copies, price) : null;
+        if (preview != null && preview.Ok) return new PickerRefusalCraftEntry(card, copies, price);
+        // 改动75: the ledger's own refusal text is the only place that decides a row is short of dust (LocalCrafting.cs
+        // refuses a craft with "Not enough dust."); every other refusal, and a card with no recipe, keeps no entry.
+        return preview != null && preview.Error == "Not enough dust."
+            ? new PickerRefusalCraftEntry(card, copies, price, false, ledger.DustBalance)
+            : null;
     }
     // The rows that carry a visible entry, in the row order the popup lists; a row the crafting rule refuses (or the
     // dust cannot pay for) keeps no entry at all.
@@ -995,7 +1009,7 @@ internal static class NativeUIProjection
         var entries = new List<PickerRefusalCraftEntry>();
         foreach (string row in SortedMissingRows(missing)) {
             PickerRefusalCraftEntry entry = PickerRefusalCraftEntryFor(profile, row);
-            if (entry != null) entries.Add(entry);
+            if (entry != null && entry.Payable) entries.Add(entry);
         }
         return entries;
     }
@@ -1008,7 +1022,7 @@ internal static class NativeUIProjection
         return MissingCardRefusal(message, missing, row =>
         {
             PickerRefusalCraftEntry entry = PickerRefusalCraftEntryFor(profile, row);
-            return entry == null ? null : " " + PickerRefusalCraftEntry.Label;
+            return entry?.Suffix;
         });
     }
     // The row a click on the popup's one accept answer fills: the clicked card when the per-row entry names one, else
@@ -1018,7 +1032,8 @@ internal static class NativeUIProjection
         if (!string.IsNullOrWhiteSpace(cardId)) {
             string wanted = cardId.Trim();
             string row = SortedMissingRows(missing).FirstOrDefault(candidate => RowCardId(candidate) == wanted);
-            return row != null && PickerRefusalCraftEntryFor(profile, row) != null ? wanted : null;
+            PickerRefusalCraftEntry entry = row == null ? null : PickerRefusalCraftEntryFor(profile, row);
+            return entry != null && entry.Payable ? wanted : null;
         }
         return PickerRefusalCraftEntries(profile, missing).Select(entry => entry.CardId).FirstOrDefault();
     }

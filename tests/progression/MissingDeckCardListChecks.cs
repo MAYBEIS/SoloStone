@@ -2492,6 +2492,71 @@ internal static class MissingDeckCardListChecks
             "the fallback text must use the dialog channel the start refusal already uses");
     }
 
+    // 改动75 A: a row the save can pay for names its own dust price, taken from the same recipe the craft commits
+    // (LocalCrafting.TryGetPrice), so the player reads the cost before pressing and no second price table exists.
+    internal static void PickerRefusalCraft_EntryNamesItsDustPrice()
+    {
+        WithProfile("refusal-craft-price", profile =>
+        {
+            GiveDust(profile);
+            MissingThreeFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            const string Message = "This deck is incomplete.";
+            var rows = profile.MissingDeckCards(draft.Id);
+            var entries = NativeUIProjection.PickerRefusalCraftEntries(profile, rows);
+            Check(entries.Count > 0, "premise: a paid save shows at least one entry: " + string.Join(" | ", rows));
+            NativeUIProjection.PickerRefusalCraftEntry entry = entries[0];
+            int price;
+            Check(LocalCrafting.TryGetPrice(entry.CardId, out price, out _), "premise: the row has a recipe: " + entry.CardId);
+            Check(entry.Payable, "a paid craft must stay enabled: " + entry.CardId);
+            Check(entry.Price == price, "the entry must carry the recipe's price: " + entry.Price + " vs " + price);
+            string want = NativeUIProjection.PickerRefusalCraftEntry.Label + "（" + price + " 粉尘）";
+            Check(entry.Suffix.Contains(want, StringComparison.Ordinal),
+                "the entry must name the dust price: suffix=[" + entry.Suffix + "] want=[" + want + "]");
+            string body = NativeUIProjection.PickerRefusalCraftBody(Message, rows, profile);
+            Check(body.Split('\n').Any(line => line.Contains(entry.CardId + " ", StringComparison.Ordinal)
+                    && line.Contains(want, StringComparison.Ordinal)),
+                "the popup row must print the price next to the entry: " + body);
+            Check(NativeUIProjection.PickerRefusalCraftTarget(profile, rows, entry.CardId) == entry.CardId,
+                "a paid entry must stay a click target");
+        });
+    }
+
+    // 改动75 B: a recipe the dust cannot pay for still shows its entry, but as a disabled line naming the price and the
+    // balance, and it carries no click target: the row stays and nothing is crafted.
+    internal static void PickerRefusalCraft_UnpaidRowShowsShortfallAndStays()
+    {
+        WithProfile("refusal-craft-shortfall", profile =>
+        {
+            MissingTwoFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            const string Message = "This deck is incomplete.";
+            var rows = profile.MissingDeckCards(draft.Id);
+            Check(!profile.InfiniteDust && profile.DustBalance == 0, "premise: the save has no dust to pay a craft");
+            string first = RowIdOf(rows[0]);
+            int price;
+            Check(LocalCrafting.TryGetPrice(first, out price, out _), "premise: the row has a recipe: " + first);
+            NativeUIProjection.PickerRefusalCraftEntry entry = NativeUIProjection.PickerRefusalCraftEntryFor(profile, rows[0]);
+            Check(entry != null && !entry.Payable, "a recipe the dust cannot pay still shows a disabled entry: " + first);
+            string want = "粉尘不足：需 " + price + "，现有 0";
+            Check(entry.Suffix.Contains(want, StringComparison.Ordinal),
+                "the disabled entry must name the price and the balance: suffix=[" + entry.Suffix + "] want=[" + want + "]");
+            string body = NativeUIProjection.PickerRefusalCraftBody(Message, rows, profile);
+            Check(body.Split('\n').Any(line => line.Contains(first + " ", StringComparison.Ordinal)
+                    && line.Contains(want, StringComparison.Ordinal)),
+                "the popup row must print the shortfall: " + body);
+            Check(NativeUIProjection.PickerRefusalCraftEntries(profile, rows).Count == 0,
+                "a disabled entry must not be a clickable entry");
+            Check(NativeUIProjection.PickerRefusalCraftTarget(profile, rows, first) == null,
+                "a disabled entry must name no craft target");
+            NativeUIProjection.PickerRefusalAcquire refused =
+                NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, Message, first);
+            Check(refused != null && !refused.Acquired, "a disabled entry's click must not craft anything");
+            Check(refused.Rows.Count == rows.Count && !refused.Close,
+                "a disabled entry's click must keep every row: " + string.Join(" | ", refused.Rows));
+        });
+    }
+
     internal static void Run()
     {
         PickerPlayTooltip_MissingCardsNamesThreeAndTheTotal();
@@ -2569,5 +2634,7 @@ internal static class MissingDeckCardListChecks
         PickerRefusalCraft_LastRowClosesAndReturnsFocus();
         PickerRefusalCraft_RowLeavesTheMissingSetAtOnce();
         PickerRefusalCraft_LastRowClosesThroughThePopupClose();
+        PickerRefusalCraft_EntryNamesItsDustPrice();
+        PickerRefusalCraft_UnpaidRowShowsShortfallAndStays();
     }
 }
