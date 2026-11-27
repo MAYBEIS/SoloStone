@@ -2724,6 +2724,10 @@ internal static partial class NativeUIProbe
             HideDeckEditorUndoRemoveMissingAction();
             return;
         }
+        // 改动77: the title label the editor already has carries the open deck's name and its N/30 fill, recomputed
+        // from the profile on every pass. No open deck names no line, so the native title keeps its own text.
+        ShowDeckEditorTitleCount(CollectionDeckTray.Get(), draft,
+            NativeUIProjection.DeckEditorTitleLineFor(Profile, draft.Id));
         NativeUIProjection.DeckEditorMissingState state;
         try { state = NativeUIProjection.DeckEditorMissingStateFor(Profile, draft.Id); }
         catch (InvalidOperationException)
@@ -2985,14 +2989,50 @@ internal static partial class NativeUIProbe
         ProfileFormKit.SetText(deckEditorUndoRemoveMissingAction, string.Empty);
         deckEditorUndoRemoveMissingAction.gameObject.SetActive(false);
     }
+    // 改动77: the deck editor's title line is written into the native title label itself, so the editing surface names
+    // the deck it edits and how full it is without a second caption. It is re-read on every editor pass, so a deck
+    // that gained or lost a card shows its new N at once; the label is cached and re-found only when the editor swaps
+    // the label or the open deck. A line that is already shown is left alone, so the per-frame pass writes nothing.
+    private static Component deckEditorTitleCountLabel;
+    private static void ShowDeckEditorTitleCount(CollectionDeckTray tray, LocalCustomDeck draft, string line)
+    {
+        if (draft == null || line == null) return;
+        string want = draft.Name?.Trim();
+        if (string.IsNullOrEmpty(want)) return;
+        if (deckEditorTitleCountLabel == null || !deckEditorTitleCountLabel.gameObject.activeInHierarchy
+            || !string.Equals(DeckEditorTitleName(ProfileFormKit.TextOf(deckEditorTitleCountLabel)?.Trim()), want,
+                StringComparison.Ordinal))
+            deckEditorTitleCountLabel = DeckEditorTitleLabel(tray, draft.Name);
+        Component title = deckEditorTitleCountLabel;
+        if (title == null) return;
+        if (string.Equals(ProfileFormKit.TextOf(title)?.Trim(), line, StringComparison.Ordinal)) return;
+        ProfileFormKit.SetText(title, line);
+        ProfileFormKit.UpdateNow(title);
+    }
     // The title is the editor's own label that carries the open deck's name, so the line lands under the real title;
     // without that label the line stays off rather than hanging in the wrong place.
     private static Component DeckEditorTitleLabel(CollectionDeckTray tray, string deckName)
     {
         if (tray == null || string.IsNullOrEmpty(deckName)) return null;
+        string want = deckName.Trim();
         return tray.GetComponentsInChildren(ProfileFormKit.TextType, true)
             .FirstOrDefault(text => text != null && text.gameObject.activeInHierarchy
-                && string.Equals(ProfileFormKit.TextOf(text)?.Trim(), deckName.Trim(), StringComparison.Ordinal));
+                && string.Equals(DeckEditorTitleName(ProfileFormKit.TextOf(text)?.Trim()), want, StringComparison.Ordinal));
+    }
+    // 改动77: the title now reads "<name>  N/30". Only that exact numeric suffix is removed before the name comparison,
+    // so a label this pass already wrote is still found under the deck's plain name, while any other text is compared
+    // as it is - the lookup never loosens to a prefix or substring match and cannot hit a neighbouring label.
+    private static string DeckEditorTitleName(string shown)
+    {
+        if (string.IsNullOrEmpty(shown)) return shown;
+        int cut = shown.LastIndexOf(NativeUIProjection.DeckEditorTitleSeparator, StringComparison.Ordinal);
+        if (cut <= 0) return shown;
+        string tail = shown.Substring(cut + NativeUIProjection.DeckEditorTitleSeparator.Length);
+        int slash = tail.IndexOf('/');
+        if (slash <= 0 || slash != tail.LastIndexOf('/') || slash == tail.Length - 1) return shown;
+        for (int i = 0; i < tail.Length; i++)
+            if (i != slash && (tail[i] < '0' || tail[i] > '9')) return shown;
+        return shown.Substring(0, cut);
     }
     // 改动53: the tile's own element already gets clicks and hover from the page, so the probe listens there instead of
     // hooking a widget method; binding once per tile keeps the per-frame loop from stacking listeners on a recycled actor.

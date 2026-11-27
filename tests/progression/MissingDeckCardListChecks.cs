@@ -2606,6 +2606,63 @@ internal static class MissingDeckCardListChecks
             "the existing gap line must keep priority over the empty hint");
     }
 
+    // 改动77 A: the editing surface's title names the open deck and how full it is, read from the profile as it
+    // stands at that moment: the same saved deck with one more card shows the bigger count without reopening the
+    // editor. A title with no deck name names no line, so the native title is left as it is.
+    internal static void DeckEditorTitleLine_NamesTheDeckAndItsCount()
+    {
+        WithProfile("title-line", profile =>
+        {
+            var cards = LocalDecks.Get("mage").CardIds.ToArray();
+            LocalCustomDeck draft = profile.CreateDraft("Editor title", "HERO_08");
+            profile.SaveDraft(draft.Id, "Editor title", "HERO_08", new[] { cards[0] }, draft.SortOrder);
+            Check(profile.GetDraft(draft.Id).Cards.Count == 1, "premise: the fixture deck holds one card");
+            string one = NativeUIProjection.DeckEditorTitleLineFor(profile, draft.Id);
+            Check(one == "Editor title  1/30", "the title must name the deck and its 1/30 fill: " + (one ?? "null"));
+
+            profile.SaveDraft(draft.Id, "Editor title", "HERO_08", new[] { cards[0], cards[1] }, draft.SortOrder);
+            Check(profile.GetDraft(draft.Id).Cards.Count == 2, "premise: the same deck gained a card");
+            string two = NativeUIProjection.DeckEditorTitleLineFor(profile, draft.Id);
+            Check(two == "Editor title  2/30", "the title must follow the deck's new card count: " + (two ?? "null"));
+
+            Check(NativeUIProjection.DeckEditorTitleLine("", 1, 30) == null,
+                "a deck name of empty names no title line");
+            Check(NativeUIProjection.DeckEditorTitleLine(null, 1, 30) == null,
+                "a deck name of null names no title line");
+            Check(NativeUIProjection.DeckEditorTitleLine("Editor title", 3, 30) == "Editor title  3/30",
+                "the title is the deck name, two spaces and count/size");
+        });
+    }
+
+    // 改动77 B: no open deck names no title line, so the native title is never overwritten with a count that belongs
+    // to no deck. The editor pass reads the same profile helper, not a second tally of its own.
+    internal static void DeckEditorTitleLine_NoOpenDeckKeepsTheNativeTitle()
+    {
+        Check(NativeUIProjection.DeckEditorTitleLineFor(null, 0) == null,
+            "a profile of null names no title line");
+        Check(NativeUIProjection.DeckEditorTitleLineFor(null, 12) == null,
+            "a profile of null names no title line even with a deck id");
+        WithProfile("title-none", profile =>
+        {
+            Check(NativeUIProjection.DeckEditorTitleLineFor(profile, 0) == null,
+                "a deck id of zero names no open deck");
+            Check(NativeUIProjection.DeckEditorTitleLineFor(profile, -1) == null,
+                "a negative deck id names no open deck");
+            Check(NativeUIProjection.DeckEditorTitleLineFor(profile, long.MaxValue) == null,
+                "a deck the profile does not hold names no title line");
+        });
+
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the title-line guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+        string marking = ProbeBody(source, "private static void MarkMissingDeckEditorCards()",
+            "private static void BindMissingMarkTile");
+        Check(marking.Contains("DeckEditorTitleLineFor(Profile,", StringComparison.Ordinal),
+            "the editor pass must write its title line from the profile's open deck");
+        Check(marking.Contains("ShowDeckEditorTitleCount(", StringComparison.Ordinal),
+            "the title line must render on the editor's existing title label, not a second control");
+    }
+
     internal static void Run()
     {
         PickerPlayTooltip_MissingCardsNamesThreeAndTheTotal();
@@ -2687,5 +2744,7 @@ internal static class MissingDeckCardListChecks
         PickerRefusalCraft_UnpaidRowShowsShortfallAndStays();
         DeckEditorEmptyHint_EmptyDeckShowsTheLine();
         DeckEditorEmptyHint_DeckWithCardsKeepsNoLine();
+        DeckEditorTitleLine_NamesTheDeckAndItsCount();
+        DeckEditorTitleLine_NoOpenDeckKeepsTheNativeTitle();
     }
 }

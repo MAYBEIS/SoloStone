@@ -1253,6 +1253,27 @@ internal static class NativeUIProjection
     internal const string DeckEditorEmptyHintText = "这个牌库还没有卡牌，去收藏页添加";
     internal static string DeckEditorEmptyHint(IEnumerable<LocalDeckCard> entries) =>
         entries != null && !entries.Any(card => card != null) ? DeckEditorEmptyHintText : null;
+    // 改动77: the deck editor's title carries the open deck's name and how full it is - "<name>  N/30" - in the
+    // native title label itself, so the editing surface names the deck it edits. The two spaces are the one separator
+    // the title label's lookup strips again; the denominator is the same LocalDecks.DeckSize the picker validates
+    // (30 for ordinary decks), and the count is the main list read from the profile at the moment of the read, so a
+    // deck that gained or lost a card shows its new N on the next editor pass without reopening it. A deck name that
+    // cannot be read names no line, and the native title stays exactly as it was.
+    internal const string DeckEditorTitleSeparator = "  ";
+    internal static string DeckEditorTitleLine(string deckName, int cardCount, int deckSize)
+    {
+        if (string.IsNullOrEmpty(deckName)) return null;
+        return deckName + DeckEditorTitleSeparator + cardCount + "/" + deckSize;
+    }
+    internal static string DeckEditorTitleLineFor(LocalProfile profile, long deckId)
+    {
+        if (profile == null || deckId <= 0) return null;
+        LocalCustomDeck deck;
+        try { deck = profile.GetDraft(deckId); }
+        catch (ArgumentException) { return null; }
+        if (deck == null || deck.Cards == null) return null;
+        return DeckEditorTitleLine(deck.Name, deck.Cards.Count, LocalDecks.DeckSize(deck.Cards));
+    }
     // 改动62: one editor pass over the deck the editor has open, taken from the profile as it stands at that
     // moment - the same "cardId ×N" rows, the same slot entry and the same summary line 改动58/60 already
     // define. It holds no ownership of its own, so a copy acquired after the editor opened is counted on the
