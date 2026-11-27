@@ -905,8 +905,10 @@ internal static class MissingDeckCardListChecks
                     + (afterRow ?? "gone"));
             foreach (string row in before.Where(row => RowIdOf(row) != first))
                 Check(after.Contains(row), "an untouched row must keep its count: " + row);
-            Check(step.Text == NativeUIProjection.MissingCardRefusal(Message, after),
-                "the popup body must be rebuilt from the one refusal wording");
+            Check(step.Text == NativeUIProjection.PickerRefusalCraftBody(Message, after, profile),
+                "the popup body must be rebuilt from the one refusal wording and its row entries");
+            Check(step.Text.Split("Missing:").Length - 1 == 1,
+                "the rebuilt body must still print the missing list exactly once: " + step.Text);
             Check(!step.Close, "a deck that still misses copies must keep the popup open");
         });
     }
@@ -1127,6 +1129,238 @@ internal static class MissingDeckCardListChecks
                 "a free card must show no craft entry even when the dust is there");
             Check(NativeUIProjection.PickerRefusalCraftEntryFor(profile, rows[0]) != null,
                 "premise: the same save shows the entry for a craftable card: " + rows[0]);
+        });
+    }
+
+    // 改动74 A: a click on one row's craft entry is the same in-place recompute the acquire answer already runs, so the
+    // crafted row leaves the popup's missing set at once: every other row keeps its count, the body the popup shows is
+    // the one refusal wording (one list, one tally) for the rows that are left, and the rows that remain keep their own
+    // entries, so the player can craft the next one without the popup ever closing or reopening.
+    internal static void PickerRefusalCraft_RowLeavesTheMissingSetAtOnce()
+    {
+        WithProfile("refusal-craft-row-leaves", profile =>
+        {
+            GiveDust(profile);
+            var unowned = MissingThreeFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            const string Message = "This deck is incomplete.";
+            List<string> before = profile.MissingDeckCards(draft.Id).ToList();
+            Check(before.Count == 3, "premise: the fixture misses three rows: " + string.Join(" | ", before));
+            var entries = NativeUIProjection.PickerRefusalCraftEntries(profile, before);
+            Check(entries.Count > 0, "premise: the fixture shows at least one craft entry: " + string.Join(" | ", before));
+            NativeUIProjection.PickerRefusalCraftEntry entry = entries[0];
+            Check(before.Count(row => RowIdOf(row) == entry.CardId) == 1,
+                "premise: the clicked entry names one of the missing rows: " + entry.CardId);
+            NativeUIProjection.PickerRefusalAcquire step =
+                NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, Message, entry.CardId);
+            Check(step != null && step.Acquired && step.CardId == entry.CardId,
+                "the clicked entry must craft its own row: " + (step == null ? "null" : step.CardId));
+            Check(step.Rows.SequenceEqual(profile.MissingDeckCards(draft.Id)),
+                "the popup rows must be the deck's missing list read again");
+            Check(!step.Rows.Any(row => RowIdOf(row) == entry.CardId),
+                "the crafted row must leave the missing set at once: " + string.Join(" | ", step.Rows));
+            List<string> rest = before.Where(row => RowIdOf(row) != entry.CardId).ToList();
+            Check(step.Rows.SequenceEqual(rest),
+                "every other row must keep its count: " + string.Join(" | ", step.Rows) + " vs " + string.Join(" | ", rest));
+            Check(!step.Close, "a row left still keeps the popup open");
+            Check(step.Text == NativeUIProjection.PickerRefusalCraftBody(Message, step.Rows, profile),
+                "the rewritten body must be the popup body for exactly the rows it left: " + step.Text);
+            Check(step.Text.Split("Missing:").Length - 1 == 1,
+                "the rewritten body must print the missing list exactly once: " + step.Text);
+            foreach (string row in step.Rows)
+                Check(Occurrences(step.Text, RowIdOf(row)) == 1,
+                    "a remaining row must appear exactly once in the body: " + row + " in " + step.Text);
+            // The body tallies exactly what it prints: several rows end with their total, one row reads as a single
+            // sentence; either way the copies it already filled must be gone from the count it shows.
+            int left = step.Rows.Sum(RowCountOf);
+            Check(left == before.Sum(RowCountOf) - 1,
+                "the remaining copies must be one fewer than before the click: " + left);
+            if (step.Rows.Count > 1)
+                Check(step.Text.EndsWith("\n" + left + " cards missing.", StringComparison.Ordinal),
+                    "the body's tally must count the rows it just printed: " + step.Text);
+            else
+                Check(!step.Text.Contains("cards missing.", StringComparison.Ordinal),
+                    "a single remaining row must not keep a tally line: " + step.Text);
+            Check(step.Text.Contains(NativeUIProjection.PickerRefusalCraftEntry.Label, StringComparison.Ordinal),
+                "a remaining craftable row must keep its own entry after the click: " + step.Text);
+        });
+
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the popup-body guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+        string handler = ProbeBody(source, "private static void ShowPickerStartRefusal(",
+            "// Gated while a native presentation owns HUB input");
+        Check(handler.Contains("RefreshPickerRefusal(info, step.Text)", StringComparison.Ordinal),
+            "the dialog must show the body the one recompute returned");
+        Check(!handler.Contains("PickerRefusalCraftBody(step.Text", StringComparison.Ordinal),
+            "the dialog must not compose a second body over one that already holds the missing list");
+        Check(handler.Split(new[] { "AcquireMissingCopyForPopup(" }, StringSplitOptions.None).Length - 1 == 1,
+            "the dialog must run exactly one acquire path");
+        Check(!handler.Contains("CommitBatch", StringComparison.Ordinal)
+                && !handler.Contains("MissingDeckCards(", StringComparison.Ordinal),
+            "the dialog must not build a second craft chain or a second missing list");
+    }
+
+    // 改动74 B: clicking the rows one after the other completes the deck the way the popup always did - each click
+    // removes exactly its own row, the body tallies what is left, and the last one closes the popup through the 改动72
+    // close, which hands the keyboard back to the slot it completed.
+    internal static void PickerRefusalCraft_LastRowClosesThroughThePopupClose()
+    {
+        WithProfile("refusal-craft-last-row", profile =>
+        {
+            GiveDust(profile);
+            var unowned = MissingThreeFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            const string Message = "This deck is incomplete.";
+            IReadOnlyList<string> rows = profile.MissingDeckCards(draft.Id);
+            Check(rows.Count == 3, "premise: the deck misses three rows: " + string.Join(" | ", rows));
+            string completed = null;
+            int clicks = 0;
+            while (true)
+            {
+                Check(clicks++ < 5, "the row clicks must reach a complete deck: " + string.Join(" | ", rows));
+                var entries = NativeUIProjection.PickerRefusalCraftEntries(profile, rows);
+                Check(entries.Count > 0, "premise: every remaining row can be crafted: " + string.Join(" | ", rows));
+                NativeUIProjection.PickerRefusalCraftEntry entry = entries[0];
+                NativeUIProjection.PickerRefusalAcquire step =
+                    NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, Message, entry.CardId);
+                Check(step != null && step.Acquired && step.CardId == entry.CardId,
+                    "each click must craft the row it names: " + (step == null ? "null" : step.CardId));
+                Check(step.Rows.SequenceEqual(profile.MissingDeckCards(draft.Id)),
+                    "each click must read the deck's one missing list again");
+                Check(!step.Rows.Any(row => RowIdOf(row) == entry.CardId),
+                    "the clicked row must leave the set at once: " + string.Join(" | ", step.Rows));
+                List<string> rest = rows.Where(row => RowIdOf(row) != entry.CardId).ToList();
+                Check(step.Rows.SequenceEqual(rest), "every other row must keep its count");
+                Check(step.Close == (step.Rows.Count == 0),
+                    "the close must stay the one recompute's judgement: rows=" + step.Rows.Count + " close=" + step.Close);
+                if (step.Close)
+                {
+                    Check(step.Text == Message, "the closing body must be the refusal sentence alone: " + step.Text);
+                    completed = entry.CardId;
+                    break;
+                }
+                int left = step.Rows.Sum(RowCountOf);
+                Check(left == rows.Sum(RowCountOf) - 1,
+                    "each click must remove exactly one missing copy: " + left);
+                if (step.Rows.Count > 1)
+                    Check(step.Text.EndsWith("\n" + left + " cards missing.", StringComparison.Ordinal),
+                        "an open popup's tally must count the rows it printed: " + step.Text);
+                else
+                    Check(!step.Text.Contains("cards missing.", StringComparison.Ordinal),
+                        "a single remaining row must not keep a tally line: " + step.Text);
+                Check(step.Text == NativeUIProjection.PickerRefusalCraftBody(Message, step.Rows, profile),
+                    "an open popup's body must be the popup body for its rows: " + step.Text);
+                Check(step.Text.Split("Missing:").Length - 1 == 1,
+                    "an open popup must print the missing list exactly once: " + step.Text);
+                rows = step.Rows;
+            }
+            Check(clicks == unowned.Length, "one click per missing row must complete the deck: " + clicks);
+            Check(unowned.All(id => profile.OwnedCount(id, 0) == 1),
+                "the deck must own every card it missed: "
+                    + string.Join(" | ", unowned.Select(id => id + "=" + profile.OwnedCount(id, 0))));
+            Check(profile.MissingDeckCards(draft.Id).Count == 0, "the deck itself must miss nothing any more");
+
+            var state = NativeUIProjection.DeckEditorMissingStateFor(profile, draft.Id);
+            Check(state != null && state.Rows.Count == 0, "premise: the editor surface measures no gap left");
+            Check(NativeUIProjection.PickerRefusalCloseFocusCardId(state, completed) == completed,
+                "the last click's close must hand the keyboard back to the slot it completed: "
+                    + (NativeUIProjection.PickerRefusalCloseFocusCardId(state, completed) ?? "null"));
+        });
+
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the close-route guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+        string handler = ProbeBody(source, "private static void ShowPickerStartRefusal(",
+            "// Gated while a native presentation owns HUB input");
+        Check(handler.Split(new[] { "if (step.Close)" }, StringSplitOptions.None).Length - 1 == 1,
+            "the dialog must have exactly one close route");
+        Check(handler.Split(new[] { "HidePickerRefusal(info)" }, StringSplitOptions.None).Length - 1 == 1,
+            "the dialog must hide the popup from that one close route only");
+        Check(handler.Contains("ArmPickerRefusalCloseReturn(deckId, step.CardId)", StringComparison.Ordinal),
+            "that close route must arm the 改动72 hand-back for the card it completed");
+    }
+
+    private static int Occurrences(string text, string part)
+    {
+        if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(part)) return 0;
+        int count = 0;
+        int at = 0;
+        while ((at = text.IndexOf(part, at, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            at += part.Length;
+        }
+        return count;
+    }
+    // 改动74 A: a row-level craft re-reads the one missing list, and the body the click returns is composed from those
+    // rows, so the completed row leaves at once, every other row keeps its count, the tally line counts what is left,
+    // and the rows that remain keep their own 合成 entries (a body built from the bare refusal dropped them).
+    internal static void PickerRefusalCraft_RowCraftLeavesTheListAndKeepsTheTally()
+    {
+        WithProfile("refusal-craft-row-refresh", profile =>
+        {
+            GiveDust(profile);
+            MissingThreeFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            const string Message = "This deck is incomplete.";
+            var rows = profile.MissingDeckCards(draft.Id);
+            Check(rows.Count == 3, "premise: the fixture must miss three rows: " + string.Join(" | ", rows));
+            var entries = NativeUIProjection.PickerRefusalCraftEntries(profile, rows);
+            Check(entries.Count == 3, "premise: all three rows must be craftable and paid for: " + string.Join(" | ", rows));
+            var before = rows.ToDictionary(RowIdOf, RowCountOf);
+            NativeUIProjection.PickerRefusalCraftEntry entry = entries[0];
+            NativeUIProjection.PickerRefusalAcquire step =
+                NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, Message, entry.CardId);
+            Check(step != null && step.Acquired && step.CardId == entry.CardId,
+                "premise: the clicked row must craft its own card: " + (step == null ? "null" : step.CardId));
+            Check(!step.Rows.Any(row => RowIdOf(row) == entry.CardId),
+                "the crafted row must leave the popup list at once: " + string.Join(" | ", step.Rows));
+            foreach (string row in step.Rows) {
+                string id = RowIdOf(row);
+                Check(before.ContainsKey(id) && RowCountOf(row) == before[id],
+                    "a row the click did not name must keep its count: " + row);
+            }
+            Check(step.Text.Contains("2 cards missing.", StringComparison.Ordinal),
+                "the rewritten body must carry the tally of the rows that remain: " + step.Text);
+            Check(step.Text.Split('\n').Any(line => line.Contains(entries[1].CardId + " ", StringComparison.Ordinal)
+                    && line.Contains(NativeUIProjection.PickerRefusalCraftEntry.Label, StringComparison.Ordinal)),
+                "a row that still misses copies must keep its own craft entry after the click: " + step.Text);
+            Check(!step.Text.Contains(entry.CardId + " ", StringComparison.Ordinal),
+                "the completed card must not keep a row in the rewritten body: " + step.Text);
+            Check(!step.Close, "two rows left must keep the popup open");
+        });
+    }
+
+    // 改动74 B: clicking the last row's entry closes the popup through 改动72's close path: the answer says Close with
+    // no row left, and the card that completed the deck is the slot that takes the keyboard back.
+    internal static void PickerRefusalCraft_LastRowClosesAndReturnsFocus()
+    {
+        WithProfile("refusal-craft-last-row", profile =>
+        {
+            GiveDust(profile);
+            MissingTwoFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            const string Message = "This deck is incomplete.";
+            NativeUIProjection.PickerRefusalAcquire step = null;
+            int guard = 0;
+            while (guard++ < 10) {
+                var rows = profile.MissingDeckCards(draft.Id);
+                if (rows.Count == 0) break;
+                string card = NativeUIProjection.PickerRefusalCraftTarget(profile, rows);
+                Check(card != null, "premise: every remaining row must show a row-level entry: " + string.Join(" | ", rows));
+                step = NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, Message, card);
+                Check(step != null && step.Acquired && step.CardId == card,
+                    "a row-level click must craft the card its row names: " + (step == null ? "null" : step.CardId));
+            }
+            Check(step != null && step.Close && step.Rows.Count == 0,
+                "the last row's click must close the popup with no row left: "
+                    + (step == null ? "null" : "close=" + step.Close + " rows=" + step.Rows.Count));
+            var state = NativeUIProjection.DeckEditorMissingStateFor(profile, draft.Id);
+            Check(state != null && state.Rows.Count == 0, "premise: the deck misses nothing any more");
+            Check(NativeUIProjection.PickerRefusalCloseFocusCardId(state, step.CardId) == step.CardId,
+                "the row that completed the deck must be the slot that takes the keyboard back: "
+                    + (NativeUIProjection.PickerRefusalCloseFocusCardId(state, step.CardId) ?? "null"));
         });
     }
 
@@ -2331,5 +2565,9 @@ internal static class MissingDeckCardListChecks
         PickerRefusalClose_HandsTheKeyboardBackToTheCompletedSlot();
         PickerRefusalCraft_VisibleEntryCraftsThatRow();
         PickerRefusalCraft_UnpayableOrIneligibleRowKeepsNoEntry();
+        PickerRefusalCraft_RowCraftLeavesTheListAndKeepsTheTally();
+        PickerRefusalCraft_LastRowClosesAndReturnsFocus();
+        PickerRefusalCraft_RowLeavesTheMissingSetAtOnce();
+        PickerRefusalCraft_LastRowClosesThroughThePopupClose();
     }
 }

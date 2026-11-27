@@ -911,13 +911,17 @@ internal static class NativeUIProjection
     // so the player knows what to craft and a longer list stays readable in the popup; a multi-line popup ends with
     // the total number of missing copies. The list reads in card id order whichever source filled it, so the owned
     // map and the saved deck's missing list open with the same first card.
-    internal static string MissingCardRefusal(string message, IEnumerable<string> missing)
+    internal static string MissingCardRefusal(string message, IEnumerable<string> missing,
+        Func<string, string> extra = null)
     {
         // A blank row names no card; keeping it would open the list and the tally for a deck that misses nothing.
         var rows = missing?.Where(row => !string.IsNullOrWhiteSpace(row))
             .OrderBy(RowCardId, StringComparer.Ordinal).ToArray() ?? Array.Empty<string>();
         if (rows.Length == 0) return message;
-        if (rows.Length == 1) return message + " Missing: " + rows[0] + ".";
+        // 改动74: a caller that decorates a row hands the suffix in here, so the row text, its alignment and the tally
+        // keep coming from this one builder instead of being composed a second time on top of an already built body.
+        string Suffix(string row) => extra == null ? string.Empty : extra(row) ?? string.Empty;
+        if (rows.Length == 1) return message + " Missing: " + rows[0] + Suffix(rows[0]) + ".";
         // Split each "cardId ×N" row at its last space and pad the id so every count ends at the same column.
         var parts = rows.Select(row =>
         {
@@ -929,7 +933,8 @@ internal static class NativeUIProjection
         int width = parts.Max(part => part.Id.Length) + 1 + parts.Max(part => part.Count.Length);
         var aligned = parts.Select(part => part.Count.Length == 0
             ? part.Id.PadRight(width)
-            : part.Id.PadRight(width - part.Count.Length) + part.Count);
+            : part.Id.PadRight(width - part.Count.Length) + part.Count).ToArray();
+        for (int i = 0; i < aligned.Length; i++) aligned[i] += Suffix(rows[i]);
         // The list rows carry no sentence period; the popup ends with the tally of every missing copy instead.
         return message + " Missing: " + string.Join("\n", aligned) + "\n"
             + parts.Sum(part => MissingCopies(part.Count)) + " cards missing.";
@@ -995,17 +1000,16 @@ internal static class NativeUIProjection
         return entries;
     }
     // 改动73: the popup body the player reads. Every row keeps the wording the refusal already printed; a row with an
-    // entry gains the "合成" label, so only a craftable and paid-for card shows the way to craft it. The tally line is
-    // the same count the refusal already ends with, and a message with no row stays the refusal sentence alone.
+    // entry gains the "合成" label, so only a craftable and paid-for card shows the way to craft it. 改动74: the label is
+    // a suffix on that same body, so the rows, their alignment and the closing tally are still printed once, by
+    // MissingCardRefusal; the popup body and the body a recompute hands back are one string from one builder.
     internal static string PickerRefusalCraftBody(string message, IEnumerable<string> missing, LocalProfile profile)
     {
-        string[] rows = SortedMissingRows(missing);
-        if (rows.Length == 0) return message;
-        var lines = rows.Select(row => {
+        return MissingCardRefusal(message, missing, row =>
+        {
             PickerRefusalCraftEntry entry = PickerRefusalCraftEntryFor(profile, row);
-            return entry == null ? row : row + " " + PickerRefusalCraftEntry.Label;
+            return entry == null ? null : " " + PickerRefusalCraftEntry.Label;
         });
-        return message + " Missing: " + string.Join("\n", lines);
     }
     // The row a click on the popup's one accept answer fills: the clicked card when the per-row entry names one, else
     // the first row that shows an entry. A row the crafting rule refuses keeps no entry and no target.
@@ -1034,10 +1038,12 @@ internal static class NativeUIProjection
         } catch (Exception) {
         }
         // The rows are read again from the deck, never patched by hand: the popup and the collection count one list.
+        // 改动74: the text is the popup body for those rows - one recompute, one list, one tally - so the row this craft
+        // just completed is gone from it and every row that remains still shows its own entry.
         IReadOnlyList<string> after = PickerRefusalRows(profile, deckId);
         return new PickerRefusalAcquire {
             Acquired = acquired, CardId = card, Rows = after,
-            Text = MissingCardRefusal(message, after), Close = after.Count == 0
+            Text = PickerRefusalCraftBody(message, after, profile), Close = after.Count == 0
         };
     }
     private static IReadOnlyList<string> PickerRefusalRows(LocalProfile profile, long deckId)

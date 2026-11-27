@@ -1895,9 +1895,9 @@ internal static partial class NativeUIProbe
                     HidePickerRefusal(info);
                     return;
                 }
-                // 改动73: the rewritten body carries the per-row entries of the rows that remain, so a row whose card
-                // cannot be crafted or paid for never grows an entry it did not have when the popup opened.
-                RefreshPickerRefusal(info, NativeUIProjection.PickerRefusalCraftBody(step.Text, step.Rows, Profile));
+                // 改动73/74: the rewritten body already carries the rows that remain and their own entries, so the
+                // dialog shows it as it is. Composing it a second time printed the list twice and buried the tally.
+                RefreshPickerRefusal(info, step.Text);
             };
             pickerRefusalInfo = info;
         }
