@@ -2557,6 +2557,55 @@ internal static class MissingDeckCardListChecks
         });
     }
 
+    // 改动76 A: an open deck that holds no card at all renders one hint line on the editing surface, naming where its
+    // cards come from. The line is a projection of the deck's own entry list, so the editing surface and the suite
+    // read one decision: only a deck whose entry list holds no card renders it.
+    internal static void DeckEditorEmptyHint_EmptyDeckShowsTheLine()
+    {
+        var deck = Deck();
+        Check(deck.CardEntries.Count == 0, "premise: the fixture deck holds no card: " + deck.CardEntries.Count);
+        const string Want = "这个牌库还没有卡牌，去收藏页添加";
+        string line = NativeUIProjection.DeckEditorEmptyHint(deck.CardEntries);
+        Check(line == Want, "an empty deck must show the empty hint line: " + (line ?? "null"));
+        Check(NativeUIProjection.DeckEditorEmptyHint(Array.Empty<LocalDeckCard>()) == Want,
+            "the hint must not depend on how the empty entry list is built");
+        Check(NativeUIProjection.DeckEditorEmptyHint(null) == null,
+            "a deck whose entries cannot be read must not claim to be empty");
+
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the empty hint guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+        string marking = ProbeBody(source, "private static void MarkMissingDeckEditorCards()",
+            "private static void BindMissingMarkTile");
+        Check(marking.Contains("DeckEditorEmptyHint(draft.CardEntries)", StringComparison.Ordinal),
+            "the editor pass must project the empty hint from the edited deck's own entries");
+        Check(marking.Contains("ShowDeckEditorMissingSummary(", StringComparison.Ordinal),
+            "the empty hint must render on the editor's existing hint line, not a second control");
+    }
+
+    // 改动76 B: a deck that holds a card keeps its rows; the empty hint never replaces a card entry, so the editing
+    // surface shows no empty line while there is a card to show, and a deck that misses copies keeps its gap line.
+    internal static void DeckEditorEmptyHint_DeckWithCardsKeepsNoLine()
+    {
+        var deck = Deck(Copy(OwnedCard));
+        Check(deck.CardEntries.Count == 1, "premise: the fixture deck holds one card: " + deck.CardEntries.Count);
+        Check(NativeUIProjection.DeckEditorEmptyHint(deck.CardEntries) == null,
+            "a deck that holds a card must render no empty hint: "
+            + (NativeUIProjection.DeckEditorEmptyHint(deck.CardEntries) ?? "null"));
+        Check(NativeUIProjection.DeckEditorEmptyHint(Deck(Copy(UnownedCard), Copy(PastCard)).CardEntries) == null,
+            "the empty hint must stay away from every deck that holds entries");
+        string summary = NativeUIProjection.DeckEditorMissingSummary(new[] { UnownedCard + " ×1" }, false);
+        Check(summary != null, "premise: the gap fixture deck misses a copy");
+
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the non-empty hint guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+        string marking = ProbeBody(source, "private static void MarkMissingDeckEditorCards()",
+            "private static void BindMissingMarkTile");
+        Check(marking.Contains("state.Summary ??", StringComparison.Ordinal),
+            "the existing gap line must keep priority over the empty hint");
+    }
+
     internal static void Run()
     {
         PickerPlayTooltip_MissingCardsNamesThreeAndTheTotal();
@@ -2636,5 +2685,7 @@ internal static class MissingDeckCardListChecks
         PickerRefusalCraft_LastRowClosesThroughThePopupClose();
         PickerRefusalCraft_EntryNamesItsDustPrice();
         PickerRefusalCraft_UnpaidRowShowsShortfallAndStays();
+        DeckEditorEmptyHint_EmptyDeckShowsTheLine();
+        DeckEditorEmptyHint_DeckWithCardsKeepsNoLine();
     }
 }

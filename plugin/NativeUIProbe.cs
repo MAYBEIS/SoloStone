@@ -2741,7 +2741,10 @@ internal static partial class NativeUIProbe
         // 改动60/62: the line under the editor's title tallies the same snapshot the slots read, through the one
         // projection, and disappears when the deck misses nothing. 改动62 takes that snapshot from the profile as
         // it is now, never from the ownership the editor saw when it opened.
-        ShowDeckEditorMissingSummary(CollectionDeckTray.Get(), draft.Name, state.Summary);
+        // 改动76: the same line under the title explains a deck that holds no card at all; the gap summary keeps
+        // priority over it, so the line only ever states the state the open deck is actually in.
+        ShowDeckEditorMissingSummary(CollectionDeckTray.Get(), draft.Name,
+            state.Summary ?? NativeUIProjection.DeckEditorEmptyHint(draft.CardEntries));
         ShowDeckEditorRemoveMissingAction(CollectionDeckTray.Get(), draft.Name,
             NativeUIProjection.DeckEditorRemoveMissingLabel(state.Rows));
         // 改动69: the Undo entry is offered only for the deck this snapshot belongs to; switching decks drops it, so

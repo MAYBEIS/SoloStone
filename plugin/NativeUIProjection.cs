@@ -1245,6 +1245,14 @@ internal static class NativeUIProjection
         }
         return total > 0 ? "此牌库共缺 " + total + " 张（" + kinds + " 种卡）" : null;
     }
+    // 改动76: an open deck that holds no card at all has no slot to mark and no gap to tally, so the editing surface
+    // would read as a blank list with no explanation. This states the one line it shows instead - where the cards come
+    // from - and takes it from the same entry list the editor projects: only a deck whose entries hold no card shows
+    // it, so a deck with even one card keeps its rows and this line. An entry list that cannot be read is not an
+    // empty deck, so it names no line, and the hint adds no action of its own.
+    internal const string DeckEditorEmptyHintText = "这个牌库还没有卡牌，去收藏页添加";
+    internal static string DeckEditorEmptyHint(IEnumerable<LocalDeckCard> entries) =>
+        entries != null && !entries.Any(card => card != null) ? DeckEditorEmptyHintText : null;
     // 改动62: one editor pass over the deck the editor has open, taken from the profile as it stands at that
     // moment - the same "cardId ×N" rows, the same slot entry and the same summary line 改动58/60 already
     // define. It holds no ownership of its own, so a copy acquired after the editor opened is counted on the
