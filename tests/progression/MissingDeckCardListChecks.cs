@@ -958,6 +958,102 @@ internal static class MissingDeckCardListChecks
         });
     }
 
+    // 改动72 A: a popup that still has a row left stays open - its close decision is the one recompute, never a second
+    // count. 改动71 already pins Close=false for this case; this restates it against the 改动64 focus rule the closing
+    // hand-back now shares, so a popup that kept a row can never also spend the return.
+    internal static void PickerRefusalClose_OneGapLeftKeepsThePopupOpen()
+    {
+        WithProfile("refusal-close-one-left", profile =>
+        {
+            GiveDust(profile);
+            var unowned = MissingTwoFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            const string Message = "This deck is incomplete.";
+            NativeUIProjection.PickerRefusalAcquire step =
+                NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, Message);
+            Check(step != null && step.Acquired, "premise: the first acquire fills one copy");
+            Check(step.Rows.Count == 1 && !step.Close,
+                "a deck that still misses a copy must keep the popup open: " + string.Join(" | ", step.Rows));
+            Check(step.Close == (step.Rows.Count == 0),
+                "the close must stay the one recompute's judgement: rows=" + step.Rows.Count + " close=" + step.Close);
+            string remaining = RowIdOf(step.Rows[0]);
+            Check(remaining == unowned[0] || remaining == unowned[1],
+                "the remaining row must be one of the fixture's cards: " + step.Rows[0]);
+            var state = NativeUIProjection.DeckEditorMissingStateFor(profile, draft.Id);
+            Check(state.Rows.Count == 1, "premise: the deck still misses one card: " + string.Join(" | ", state.Rows));
+            string first = NativeUIProjection.PickerPlayFirstMissingCard(state.Rows);
+            Check(NativeUIProjection.PickerRefusalCloseFocusCardId(state, step.CardId) == first,
+                "while a gap is left the focus hand-back follows the 改动64 first-missing rule: "
+                    + (NativeUIProjection.PickerRefusalCloseFocusCardId(state, step.CardId) ?? "null"));
+        });
+    }
+
+    // 改动72 B: filling the last copy closes the popup and hands the keyboard back to the editing surface, on the slot of
+    // the card the popup just completed. The target is a projection decision of the same DeckEditorMissingState the
+    // 改动64 return reads; the probe arms that one return state, and the completed slot keeps a visible ring even though
+    // it no longer misses copies. Both halves are asserted here, and the source guards prove the close path runs them.
+    internal static void PickerRefusalClose_HandsTheKeyboardBackToTheCompletedSlot()
+    {
+        WithProfile("refusal-close-focus", profile =>
+        {
+            GiveDust(profile);
+            MissingTwoFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            const string Message = "This deck is incomplete.";
+            NativeUIProjection.PickerRefusalAcquire step = null;
+            int guard = 0;
+            while (guard++ < 10)
+            {
+                step = NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, Message);
+                if (step == null || step.Close || !step.Acquired) break;
+            }
+            Check(step != null && step.Close && step.Rows.Count == 0, "premise: the popup closes with no row left");
+            var state = NativeUIProjection.DeckEditorMissingStateFor(profile, draft.Id);
+            Check(state != null && state.Rows.Count == 0, "premise: the deck misses nothing any more");
+            Check(NativeUIProjection.PickerRefusalCloseFocusCardId(state, step.CardId) == step.CardId,
+                "the closing popup must hand the keyboard back to the slot it completed: "
+                    + (NativeUIProjection.PickerRefusalCloseFocusCardId(state, step.CardId) ?? "null"));
+            Check(NativeUIProjection.FocusReturnCardId(state, step.CardId) == null,
+                "the 改动64 missing-only rule must stay untouched: a complete deck focuses no missing slot");
+            Check(NativeUIProjection.PickerRefusalCloseFocusCardId(state, null) == null
+                    && NativeUIProjection.PickerRefusalCloseFocusCardId(state, "  ") == null,
+                "a close with no completed card must name no slot");
+            Check(NativeUIProjection.PickerRefusalCloseFocusCardId(null, step.CardId) == null,
+                "an editor with no measurable state must name no slot");
+        });
+
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the close/focus guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+        string handler = ProbeBody(source, "private static void ShowPickerStartRefusal(",
+            "// Gated while a native presentation owns HUB input");
+        int armAt = handler.IndexOf("ArmPickerRefusalCloseReturn(deckId, step.CardId)", StringComparison.Ordinal);
+        int hideAt = handler.IndexOf("HidePickerRefusal(info)", StringComparison.Ordinal);
+        Check(armAt >= 0 && hideAt > armAt,
+            "the close must hand the keyboard back before it hides the popup");
+        string arm = ProbeBody(source, "private static void ArmPickerRefusalCloseReturn(",
+            "private static void HidePickerRefusal(");
+        Check(arm.Contains("missingMarkReturnCard = completedCardId", StringComparison.Ordinal)
+                && arm.Contains("missingMarkReturnDeckId = deckId", StringComparison.Ordinal),
+            "the hand-back must name the completed card and its deck");
+        Check(arm.Contains("missingMarkReturnPending = true;", StringComparison.Ordinal)
+                && arm.Contains("missingMarkReturnFromPopup = true;", StringComparison.Ordinal),
+            "the hand-back must arm the one 改动64 return state and mark its popup origin");
+        string marking = ProbeBody(source, "private static void MarkMissingDeckEditorCards()", "private static void BindMissingMarkTile");
+        Check(marking.Contains("NativeUIProjection.PickerRefusalCloseFocusCardId(state, missingMarkReturnCard)", StringComparison.Ordinal),
+            "the editor pass must take the popup hand-back from the projection's decision");
+        Check(marking.Contains("FocusMissingMark(returnTile);", StringComparison.Ordinal)
+                && marking.Contains("FocusMissingMark(returnTile, true);", StringComparison.Ordinal),
+            "the popup hand-back must use the slot's own focus ring, and keep the 改动64 missing-slot return intact");
+        string focus = ProbeBody(source, "private static void FocusMissingMark(Actor actor, bool returned)",
+            "// 改动72: the focus ring for a slot the closing popup just completed");
+        Check(focus.Contains("(!returned && !missingKeyActions.ContainsKey(actor))", StringComparison.Ordinal)
+                && focus.Contains("ShowReturnedSlotHint(actor)", StringComparison.Ordinal),
+            "a returned completed slot must take the ring without gaining a missing action");
+        Check(NativeUIProjection.PickerRefusalReturnedHint.Length > 0,
+            "the returned slot must carry the projection's own wording");
+    }
+
     // The row helpers read the one missing list's own wording ("cardId ×N"), never a tally of their own.
     private static string RowIdOf(string row)
     {
@@ -2156,5 +2252,7 @@ internal static class MissingDeckCardListChecks
         PickerRefusalAcquire_OnePressDropsOnlyTheNamedRow();
         PickerRefusalAcquire_LastCopyClosesThePopup();
         PickerRefusalAcquire_UnpaidCraftKeepsTheRow();
+        PickerRefusalClose_OneGapLeftKeepsThePopupOpen();
+        PickerRefusalClose_HandsTheKeyboardBackToTheCompletedSlot();
     }
 }

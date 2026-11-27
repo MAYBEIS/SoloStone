@@ -1332,6 +1332,22 @@ internal static class NativeUIProjection
         CollectionEntry entry = state.Slot(first);
         return entry != null && entry.Missing ? entry.CardId : null;
     }
+    // 改动72: the missing-copy popup's closing acquire hands the keyboard back to the editing surface - the deck editor
+    // slot of the card the popup just completed. The target comes from the same DeckEditorMissingState the 改动64 return
+    // reads: while the deck still misses copies the 改动64 rule stands (the remembered slot, else the first gap), and a
+    // deck the popup has just completed has no missing row left, so only the completed card's own slot can be named. No
+    // measurable state, or no completed card, names no slot.
+    internal static string PickerRefusalCloseFocusCardId(DeckEditorMissingState state, string completedCardId)
+    {
+        if (state == null) return null;
+        if (state.Rows.Count > 0) return FocusReturnCardId(state, completedCardId);
+        string card = completedCardId == null ? null : completedCardId.Trim();
+        return string.IsNullOrEmpty(card) ? null : card;
+    }
+    // 改动72: the ring's text for the slot the popup's closing acquire completed. The slot misses nothing any more, so
+    // the text says the gap is closed and promises no further acquire; the probe shows it through the same cloned
+    // label the missing hint uses.
+    internal const string PickerRefusalReturnedHint = "已补齐";
     // 改动66: the collection keeps the search box and the card-set filter of an earlier visit, and a card they hide
     // has no page at all, so the jump from a missing-copy entry lands on a blank list. The jump reads this plan before
     // it asks the page manager for the card: a leftover search text, or a set filter that hides the card's sets, is

@@ -1885,7 +1885,13 @@ internal static partial class NativeUIProbe
                 catch (Exception error) { log.LogWarning("NATIVE_PICKER_ACQUIRE " + error.Message); return; }
                 // A craft that cannot be paid keeps the row and the body exactly as they are.
                 if (step == null || !step.Acquired) return;
-                if (step.Close) { HidePickerRefusal(info); return; }
+                if (step.Close) {
+                    // 改动72: the popup that just cleared the deck's last gap hands the keyboard back to the editing
+                    // surface, toward the slot it completed, through the same return the 改动64 jumps already arm.
+                    ArmPickerRefusalCloseReturn(deckId, step.CardId);
+                    HidePickerRefusal(info);
+                    return;
+                }
                 RefreshPickerRefusal(info, step.Text);
             };
             pickerRefusalInfo = info;
@@ -1912,6 +1918,19 @@ internal static partial class NativeUIProbe
             ProfileFormKit.SetText(body, text);
             ProfileFormKit.UpdateNow(body);
         } catch (Exception error) { log.LogWarning("NATIVE_PICKER_ACQUIRE_TEXT " + error.Message); }
+    }
+    // 改动72: the popup's last acquire closed it and the keyboard belongs back on the editing surface. The return is
+    // armed on the 改动64 state the collection jumps already use, so the editor's next pass focuses through that one
+    // mechanism and its target is the projection's PickerRefusalCloseFocusCardId decision. A closing popup always names
+    // the card it completed, so a missing deck id or card arms nothing.
+    private static void ArmPickerRefusalCloseReturn(long deckId, string completedCardId)
+    {
+        if (deckId <= 0 || string.IsNullOrWhiteSpace(completedCardId)) return;
+        missingMarkReturnCard = completedCardId;
+        missingMarkReturnDeckId = deckId;
+        missingMarkReturnPending = true;
+        missingMarkReturnAway = true;
+        missingMarkReturnFromPopup = true;
     }
     private static void HidePickerRefusal(AlertPopup.PopupInfo info)
     {
@@ -2670,6 +2689,10 @@ internal static partial class NativeUIProbe
     private static long missingMarkReturnDeckId;
     private static bool missingMarkReturnPending;
     private static bool missingMarkReturnAway;
+    // 改动72: a return armed by the missing-copy popup's closing acquire, not by a jump out of the editor. It lands on
+    // the slot the popup just completed even though that slot no longer misses copies, while a 改动64 jump keeps its
+    // own missing-only rule.
+    private static bool missingMarkReturnFromPopup;
     // 改动62: the same pass the frame loop runs, callable the moment ownership changes. An acquisition rebuilds the
     // editor's tile list (UpdateCardList), so the marks and the summary line are recomputed right here from the
     // post-acquisition ownership instead of waiting for the next frame: a slot that is now full drops its mark and a
@@ -2769,7 +2792,9 @@ internal static partial class NativeUIProbe
         // pass's state, and the ring is the slot's own 改动54 focus.
         if (missingMarkReturnPending && missingMarkReturnAway)
         {
-            string returnCard = NativeUIProjection.FocusReturnCardId(state, missingMarkReturnCard);
+            string returnCard = missingMarkReturnFromPopup
+                ? NativeUIProjection.PickerRefusalCloseFocusCardId(state, missingMarkReturnCard)
+                : NativeUIProjection.FocusReturnCardId(state, missingMarkReturnCard);
             if (returnCard == null || draft.Id != missingMarkReturnDeckId) ClearMissingMarkReturn();
             else
             {
@@ -2778,8 +2803,12 @@ internal static partial class NativeUIProbe
                         && string.Equals(tile.GetSlot()?.CardID, returnCard, StringComparison.Ordinal));
                 if (returnTile != null)
                 {
+                    // 改动72: a missing-slot return keeps the 改动64 call shape; the popup's return names a slot that no
+                    // longer misses copies, so it asks for the completed-slot ring the same fields carry.
+                    bool fromPopup = missingMarkReturnFromPopup;
                     ClearMissingMarkReturn();
-                    FocusMissingMark(returnTile);
+                    if (fromPopup) FocusMissingMark(returnTile, true);
+                    else FocusMissingMark(returnTile);
                 }
             }
         }
@@ -3302,11 +3331,36 @@ internal static partial class NativeUIProbe
     }
     // 改动54: keyboard focus for a marked tile. Only a tile the projection made focusable enters the focus map, and the
     // focus ring is the 改动53 clone's own colour channel - no new art, material or PegasusShared type.
-    private static void FocusMissingMark(Actor actor)
+    private static void FocusMissingMark(Actor actor) => FocusMissingMark(actor, false);
+    // 改动72: a return the popup armed names a slot that no longer misses copies, so it takes the ring even without a
+    // key action; the same fields and the same cloned-label hint carry it, only the wording comes from the projection.
+    private static void FocusMissingMark(Actor actor, bool returned)
     {
-        if (actor == null || !missingKeyActions.ContainsKey(actor)) return;
+        if (actor == null || (!returned && !missingKeyActions.ContainsKey(actor))) return;
         missingFocusedTile = actor;
-        ShowMissingHint(actor);
+        if (returned) ShowReturnedSlotHint(actor); else ShowMissingHint(actor);
+    }
+    // 改动72: the focus ring for a slot the closing popup just completed. A satisfied slot has no mark clone to borrow,
+    // so the hint clones the slot's own label the way the mark does, writes the projection's returned-slot text and keeps
+    // the same yellow focus colour: the return is visible without a second focus UI.
+    private static void ShowReturnedSlotHint(Actor actor)
+    {
+        if (actor == null) return;
+        if (!missingHints.TryGetValue(actor, out Component hint) || hint == null)
+        {
+            var template = actor.GetComponentsInChildren(ProfileFormKit.TextType, true).FirstOrDefault(text => text != null);
+            if (template == null) return;
+            hint = UnityEngine.Object.Instantiate(template, template.transform.parent, false);
+            hint.name = "SoloStoneMissingHint";
+            hint.transform.localPosition = template.transform.localPosition + new Vector3(0f, -0.34f, -0.01f);
+            hint.transform.localRotation = template.transform.localRotation;
+            hint.transform.localScale = template.transform.localScale;
+            missingHints[actor] = hint;
+        }
+        ProfileFormKit.SetText(hint, NativeUIProjection.PickerRefusalReturnedHint);
+        ProfileFormKit.SetColor(hint, new Color(1f, 0.92f, 0.55f));
+        ProfileFormKit.UpdateNow(hint);
+        hint.gameObject.SetActive(true);
     }
     private static void BlurMissingMark(Actor actor)
     {
@@ -3332,6 +3386,7 @@ internal static partial class NativeUIProbe
         missingMarkReturnDeckId = 0;
         missingMarkReturnPending = false;
         missingMarkReturnAway = false;
+        missingMarkReturnFromPopup = false;
     }
 #if !SOLOSTONE_RELEASE
     private static string[] CollectionActorStatus(CollectionManager manager)
