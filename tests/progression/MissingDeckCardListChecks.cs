@@ -861,8 +861,10 @@ internal static class MissingDeckCardListChecks
             "Esc must close the popup through the native dialog's own cancel path");
         Check(handler.Contains("AlertPopup.Response.CONFIRM", StringComparison.Ordinal),
             "only the acquire answer may run the route; Esc comes back as CANCEL");
-        Check(handler.Contains("PickerPlay(", StringComparison.Ordinal),
-            "the acquire answer must take the existing Play route");
+        Check(handler.Contains("AcquireMissingCopyForPopup(", StringComparison.Ordinal),
+            "the acquire answer must fill one copy through the projection's one craft path");
+        Check(!handler.Contains("PickerPlay(", StringComparison.Ordinal),
+            "the acquire answer must keep the popup and its deck selection, not leave for the collection route");
         Check(!handler.Contains("PickerPlayFirstMissingCard(", StringComparison.Ordinal)
                 && !handler.Contains("OrderBy", StringComparison.Ordinal)
                 && !handler.Contains("MissingDeckCards(", StringComparison.Ordinal),
@@ -871,6 +873,108 @@ internal static class MissingDeckCardListChecks
                 && !handler.Contains("lastSelectedId =", StringComparison.Ordinal),
             "closing the popup must leave the picker's deck selection untouched");
     }
+
+    // 改动71 A: one press of the popup's acquire answer fills one copy of the card the popup names first and reads the
+    // deck's missing rows again through the one missing list, so only that card's own row loses a copy; every other row
+    // keeps its count and the body is rebuilt with the refusal wording the popup opened with. The deck still misses
+    // copies, so the popup stays open on the same instance.
+    internal static void PickerRefusalAcquire_OnePressDropsOnlyTheNamedRow()
+    {
+        WithProfile("refusal-acquire-one", profile =>
+        {
+            GiveDust(profile);
+            MissingTwoFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            List<string> before = profile.MissingDeckCards(draft.Id).ToList();
+            string first = NativeUIProjection.PickerPlayFirstMissingCard(before);
+            Check(first != null && before.Any(row => RowIdOf(row) == first),
+                "premise: the deck misses the card the popup names: " + string.Join(" | ", before));
+            const string Message = "This deck is incomplete.";
+            NativeUIProjection.PickerRefusalAcquire step =
+                NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, Message);
+            Check(step != null && step.Acquired,
+                "the acquire answer must fill one copy: " + (step == null ? "null" : step.CardId));
+            Check(step.CardId == first, "it must fill the card the popup names first: " + step.CardId + " vs " + first);
+            List<string> after = profile.MissingDeckCards(draft.Id).ToList();
+            Check(step.Rows.SequenceEqual(after), "the popup rows must be the deck's missing list read again");
+            string beforeRow = before.First(row => RowIdOf(row) == first);
+            string afterRow = after.FirstOrDefault(row => RowIdOf(row) == first);
+            int was = RowCountOf(beforeRow);
+            Check(afterRow == null ? was == 1 : RowCountOf(afterRow) == was - 1,
+                "the filled card's own row must lose exactly one copy: " + beforeRow + " -> "
+                    + (afterRow ?? "gone"));
+            foreach (string row in before.Where(row => RowIdOf(row) != first))
+                Check(after.Contains(row), "an untouched row must keep its count: " + row);
+            Check(step.Text == NativeUIProjection.MissingCardRefusal(Message, after),
+                "the popup body must be rebuilt from the one refusal wording");
+            Check(!step.Close, "a deck that still misses copies must keep the popup open");
+        });
+    }
+
+    // 改动71 B: filling the last missing copy leaves no row behind, and that is the only moment the popup closes: the
+    // body shrinks back to its refusal sentence and the deck itself has nothing missing, not just the projected list.
+    internal static void PickerRefusalAcquire_LastCopyClosesThePopup()
+    {
+        WithProfile("refusal-acquire-last", profile =>
+        {
+            GiveDust(profile);
+            MissingTwoFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            const string Message = "This deck is incomplete.";
+            NativeUIProjection.PickerRefusalAcquire step = null;
+            int guard = 0;
+            while (guard++ < 10)
+            {
+                step = NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, Message);
+                if (step == null || step.Close || !step.Acquired) break;
+            }
+            Check(step != null && step.Close,
+                "the popup must close once the deck misses nothing: "
+                    + (step == null ? "null" : string.Join(" | ", step.Rows)));
+            Check(step.Rows.Count == 0, "a closing popup has no row left");
+            Check(step.Text == Message, "with no missing row the body is the refusal sentence alone");
+            Check(profile.MissingDeckCards(draft.Id).Count == 0,
+                "the deck itself must be complete, not just the popup copy");
+            Check(guard < 10, "the acquire loop must reach a complete deck");
+        });
+    }
+
+    // 改动71 C: a craft the dust cannot pay is not a filled copy: the row and its count stay, the body is untouched and
+    // the popup stays open, so a refused acquire never looks like a completion.
+    internal static void PickerRefusalAcquire_UnpaidCraftKeepsTheRow()
+    {
+        WithProfile("refusal-acquire-unpaid", profile =>
+        {
+            MissingTwoFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            List<string> before = profile.MissingDeckCards(draft.Id).ToList();
+            const string Message = "This deck is incomplete.";
+            Check(!profile.InfiniteDust && profile.DustBalance == 0, "premise: the save has no dust to pay a craft");
+            NativeUIProjection.PickerRefusalAcquire step =
+                NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, Message);
+            Check(step != null && !step.Acquired, "a craft the dust cannot pay must not report a filled copy");
+            Check(step.Rows.SequenceEqual(before), "a failed craft must leave every row as it was");
+            Check(!step.Close, "a failed craft must keep the popup open");
+        });
+    }
+
+    // The row helpers read the one missing list's own wording ("cardId ×N"), never a tally of their own.
+    private static string RowIdOf(string row)
+    {
+        int space = row.LastIndexOf(' ');
+        return space < 0 ? row : row.Substring(0, space);
+    }
+    private static int RowCountOf(string row)
+    {
+        int space = row.LastIndexOf(' ');
+        if (space < 0) return 1;
+        string count = row.Substring(space + 1).TrimStart('×');
+        int parsed;
+        Check(int.TryParse(count, out parsed), "a missing row must end with its copy count: " + row);
+        return parsed;
+    }
+    private static void GiveDust(LocalProfile profile) =>
+        profile.CommitChange(next => { next.DustBalance = 100000; return true; });
 
     // 改动56 A: a deck that misses copies is refused with its own wording: the total number of missing copies and the
     // card the acquire entry jumps to (the lowest card id, the same first row PickerPlayFirstMissingCard reads), so the
@@ -2049,5 +2153,8 @@ internal static class MissingDeckCardListChecks
         CollectionMissingEntry_CraftingEntryTargetsTheClickedCard();
         CollectionMissingEntry_OwnedCardKeepsTheOldRoute();
         CollectionMissingEntry_NoCraftingEntrySaysSoReadably();
+        PickerRefusalAcquire_OnePressDropsOnlyTheNamedRow();
+        PickerRefusalAcquire_LastCopyClosesThePopup();
+        PickerRefusalAcquire_UnpaidCraftKeepsTheRow();
     }
 }

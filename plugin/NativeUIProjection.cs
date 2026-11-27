@@ -934,6 +934,46 @@ internal static class NativeUIProjection
         return message + " Missing: " + string.Join("\n", aligned) + "\n"
             + parts.Sum(part => MissingCopies(part.Count)) + " cards missing.";
     }
+    // 改动71: the missing-copy popup's acquire answer fills one copy of the card the popup names first through the same
+    // craft ledger the collection uses, then reads the deck's missing rows again from the one list the popup opened
+    // with (LocalProfile.MissingDeckCards -> LocalCrafting.MissingDeckCardList) and rebuilds the body with the same
+    // MissingCardRefusal wording, so the popup and the collection can never count two different lists. A row that
+    // cannot be crafted, or a craft the dust cannot pay, changes nothing and keeps its count; once the deck misses
+    // nothing the popup has nothing left to show and closes.
+    internal sealed class PickerRefusalAcquire
+    {
+        internal bool Acquired { get; set; }
+        internal string CardId { get; set; }
+        internal IReadOnlyList<string> Rows { get; set; } = Array.Empty<string>();
+        internal string Text { get; set; }
+        internal bool Close { get; set; }
+    }
+    internal static PickerRefusalAcquire AcquireMissingCopyForPopup(LocalProfile profile, long deckId, string message)
+    {
+        if (profile == null) return null;
+        IReadOnlyList<string> before = PickerRefusalRows(profile, deckId);
+        string card = PickerPlayFirstMissingCard(before);
+        if (card == null) return new PickerRefusalAcquire { Rows = Array.Empty<string>(), Text = message, Close = true };
+        bool acquired = false;
+        try {
+            CraftPlan plan = new LocalCraftingLedger(profile).CommitBatch(card, CraftDirection.Craft, 1,
+                profile.OwnedCount(card, 0));
+            acquired = plan != null && plan.Ok;
+        } catch (Exception) {
+        }
+        // The rows are read again from the deck, never patched by hand: the popup and the collection count one list.
+        IReadOnlyList<string> after = PickerRefusalRows(profile, deckId);
+        return new PickerRefusalAcquire {
+            Acquired = acquired, CardId = card, Rows = after,
+            Text = MissingCardRefusal(message, after), Close = after.Count == 0
+        };
+    }
+    private static IReadOnlyList<string> PickerRefusalRows(LocalProfile profile, long deckId)
+    {
+        try { return profile.MissingDeckCards(deckId); }
+        catch (ArgumentException) { return Array.Empty<string>(); }
+        catch (InvalidOperationException) { return Array.Empty<string>(); }
+    }
     // 改动55: the missing-copy popup is a keyboard dialog, and its keys are projected like every other picker state.
     // DefaultFocus names the button that holds focus when the popup opens (the acquire entry) and KeyboardAction names
     // what Enter runs there; both read the 改动50 route, so the dialog, the picker entry and the collection jump can

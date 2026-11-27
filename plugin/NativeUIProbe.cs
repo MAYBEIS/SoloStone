@@ -1838,7 +1838,8 @@ internal static partial class NativeUIProbe
                 // says the format refuses it. The deck's cards and the save's format are read, never judged, here.
                 string refusal = NativeUIProjection.PickerStartRefusal(gate, custom.Name, missing, custom.Cards, Profile.PrefersWild);
                 if (refusal != null) {
-                    ShowPickerStartRefusal(refusal, gate, missing);
+                    // 改动71: the popup's acquire answer needs the open deck, so the refusal passes its id along.
+                    ShowPickerStartRefusal(refusal, gate, missing, custom.Id);
                     return;
                 }
             }
@@ -1857,9 +1858,12 @@ internal static partial class NativeUIProbe
 
     // 改动55: the missing-copy refusal is the picker's keyboard dialog. The projection names the default focus (the
     // acquire entry) and the Enter action; the native AlertPopup then owns both keys: Enter presses the focused acquire
-    // button, Esc answers CANCEL because m_keyboardEscIsCancel is set, and only CONFIRM runs the existing 改动50 route
-    // through PickerPlay. A gate with no acquire target keeps the plain OK popup, so an illegal deck gains no fake fix.
-    private static void ShowPickerStartRefusal(string refusal, NativeUIProjection.PickerDeckGate gate, IEnumerable<string> missing)
+    // button and Esc answers CANCEL because m_keyboardEscIsCancel is set. 改动71: that acquire answer fills one copy of
+    // the card the popup names and rewrites this same popup's body from the deck's missing rows, so a completed card
+    // leaves the list without closing or reopening it; the popup closes only when nothing is missing any more. A gate
+    // with no acquire target keeps the plain OK popup, so an illegal deck gains no fake fix.
+    private static void ShowPickerStartRefusal(string refusal, NativeUIProjection.PickerDeckGate gate,
+        IEnumerable<string> missing, long deckId)
     {
         var dialog = NativeUIProjection.PickerRefusalDialogFor(gate, missing);
         var info = new AlertPopup.PopupInfo {
@@ -1876,11 +1880,44 @@ internal static partial class NativeUIProbe
             info.m_responseCallback = (response, data) => {
                 if (response != AlertPopup.Response.CONFIRM) return;
                 if (dialog.KeyboardAction != NativeUIProjection.PickerRefusalActionAcquire) return;
-                PickerPlay();
+                NativeUIProjection.PickerRefusalAcquire step;
+                try { step = NativeUIProjection.AcquireMissingCopyForPopup(Profile, deckId, refusal); }
+                catch (Exception error) { log.LogWarning("NATIVE_PICKER_ACQUIRE " + error.Message); return; }
+                // A craft that cannot be paid keeps the row and the body exactly as they are.
+                if (step == null || !step.Acquired) return;
+                if (step.Close) { HidePickerRefusal(info); return; }
+                RefreshPickerRefusal(info, step.Text);
             };
             pickerRefusalInfo = info;
         }
         DialogManager.Get()?.ShowPopup(info);
+    }
+
+    // 改动71: the live popup for this refusal, found through the dialog manager and matched by info instance, so a
+    // rewritten body lands on the instance the player is looking at and never on a copy queued for a later ShowPopup.
+    private static AlertPopup OpenPickerRefusal(AlertPopup.PopupInfo info)
+    {
+        try {
+            var popup = Field(DialogManager.Get(), "m_currentDialog") as AlertPopup;
+            return popup != null && ReferenceEquals(popup.GetInfo(), info) ? popup : null;
+        } catch (Exception error) { log.LogWarning("NATIVE_PICKER_ACQUIRE_LOOKUP " + error.Message); return null; }
+    }
+    private static void RefreshPickerRefusal(AlertPopup.PopupInfo info, string text)
+    {
+        info.m_text = text;
+        var popup = OpenPickerRefusal(info);
+        if (popup == null) return;
+        try {
+            var body = AccessTools.Field(typeof(AlertPopup), "m_text")?.GetValue(popup) as Component;
+            ProfileFormKit.SetText(body, text);
+            ProfileFormKit.UpdateNow(body);
+        } catch (Exception error) { log.LogWarning("NATIVE_PICKER_ACQUIRE_TEXT " + error.Message); }
+    }
+    private static void HidePickerRefusal(AlertPopup.PopupInfo info)
+    {
+        pickerRefusalInfo = null;
+        var popup = OpenPickerRefusal(info);
+        try { popup?.Hide(); } catch (Exception error) { log.LogWarning("NATIVE_PICKER_ACQUIRE_HIDE " + error.Message); }
     }
 
     // Gated while a native presentation owns HUB input; stale receipt phases still do not block it.
