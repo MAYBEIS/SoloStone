@@ -1497,6 +1497,61 @@ internal static class MissingDeckCardListChecks
         });
     }
 
+    // 改动82 A: the popup is already open on the row the Enter key would craft. The 改动81 mark only appeared after the
+    // first Tab, so a player who presses Enter straight away saw no mark at all. The body the popup opens with now
+    // carries the same default target the acquire path already uses, so the mark names the row Enter crafts, the
+    // unparameterised acquire still takes that first row, and the Tab cycle still starts from the first row.
+    internal static void PickerRefusalCraftTarget_OpeningBodyMarksTheDefaultEnterRow()
+    {
+        WithProfile("refusal-craft-opening-mark", profile =>
+        {
+            GiveDust(profile);
+            MissingTwoFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            var rows = profile.MissingDeckCards(draft.Id);
+            var entries = NativeUIProjection.PickerRefusalCraftEntries(profile, rows);
+            Check(entries.Count >= 2, "premise: two payable craft rows: " + entries.Count);
+            const string Message = "This deck is incomplete.";
+            string mark = NativeUIProjection.PickerRefusalCraftEntry.PickerRefusalCraftTargetMark;
+            Check(!string.IsNullOrEmpty(mark), "premise: the target mark has a glyph");
+            string opening = NativeUIProjection.PickerRefusalCraftBody(Message, rows, profile,
+                NativeUIProjection.PickerRefusalCraftTarget(profile, rows));
+            Check(opening.Split(mark).Length - 1 == 1, "the opened body must mark exactly one row: " + opening);
+            string[] lines = opening.Split('\n');
+            string marked = lines.FirstOrDefault(row => row.Contains(entries[0].CardId, StringComparison.Ordinal));
+            Check(marked != null && marked.Contains(mark, StringComparison.Ordinal),
+                "the opened body must mark the first payable row " + entries[0].CardId + ": " + opening);
+            string other = lines.FirstOrDefault(row => row.Contains(entries[1].CardId, StringComparison.Ordinal));
+            Check(other != null && !other.Contains(mark, StringComparison.Ordinal),
+                "the second payable row must carry no mark when the popup opens: " + opening);
+            Check(opening.Split(new[] { Message }, StringSplitOptions.None).Length - 1 == 1,
+                "the opened body must print the message exactly once: " + opening);
+            string plain = NativeUIProjection.PickerRefusalCraftBody(Message, rows, profile);
+            Check(opening.Split('\n').Last() == plain.Split('\n').Last(),
+                "the mark must not disturb the closing tally: " + opening);
+            NativeUIProjection.PickerRefusalAcquire step =
+                NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, Message);
+            Check(step != null && step.Acquired, "premise: the default Enter crafts a copy");
+            Check(step != null && step.CardId == entries[0].CardId,
+                "the marked row must be the row the default Enter crafts: " + (step == null ? "null" : step.CardId)
+                + " / " + entries[0].CardId);
+            Check(NativeUIProjection.PickerRefusalCraftTargetNext(profile, rows, null) == entries[0].CardId,
+                "the first Tab must move the target from the first row");
+            string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+            Check(root != null, "the repository root must be readable for the opening-mark guard");
+            string source = File.ReadAllText(Path.Combine(root, "plugin/NativeUIProbe.cs"));
+            string show = ProbeBody(source, "private static void ShowPickerStartRefusal(",
+                "// Gated while a native presentation owns HUB input");
+            Check(show.Length > 0, "premise: the picker refusal body is readable");
+            Check(show.Contains("PickerRefusalCraftBody(refusal, missing, Profile,", StringComparison.Ordinal),
+                "the popup must open with the decorated body that carries the target");
+            Check(show.Contains("PickerRefusalCraftTarget(Profile, missing)", StringComparison.Ordinal),
+                "the popup must open on the same default target the acquire path uses");
+            Check(show.Contains("pickerRefusalCraftTarget = null;", StringComparison.Ordinal),
+                "the Tab cycle must still start from the first row");
+        });
+    }
+
     private static string RowIdOf(string row)
     {
         int space = row.LastIndexOf(' ');
@@ -3043,6 +3098,7 @@ internal static class MissingDeckCardListChecks
         PickerRefusalKeyboard_CanCycleTheCraftTargetRow();
         PickerRefusalKeyboard_CycleRebuildsBodyFromRawMessage();
         PickerRefusalCraftTarget_IsVisibleInTheRebuiltBody();
+        PickerRefusalCraftTarget_OpeningBodyMarksTheDefaultEnterRow();
         DeckEditorEmptyHint_EmptyDeckShowsTheLine();
         DeckEditorEmptyHint_DeckWithCardsKeepsNoLine();
         DeckEditorEmptyHintClick_OpensCollectionOnEmptyDeck();
