@@ -3165,6 +3165,39 @@ internal static class MissingDeckCardListChecks
             "the title line must render on the editor's existing title label, not a second control");
     }
 
+    // 改动86: 改动85 gates the ACQUIRE button on a payable row, but the body is a different decision - a deck whose dust
+    // cannot pay any recipe must still print the shortfall, or the feedback 改动75/84 added disappears the moment nothing
+    // is payable. The body follows the gate (missing cards), never the dialog.
+    internal static void PickerRefusalBody_ZeroPayableRowStillNamesTheDustShortfall()
+    {
+        WithProfile("refusal-body-zero-payable", profile =>
+        {
+            MissingTwoFixture(profile);
+            const string Message = "This deck is incomplete.";
+            var rows = profile.MissingDeckCards(profile.CustomDeck.Id);
+            Check(!profile.InfiniteDust && profile.DustBalance == 0, "premise: the save has no dust to pay a craft");
+            Check(NativeUIProjection.PickerRefusalCraftEntries(profile, rows).Count == 0,
+                "premise: no row is payable");
+            string body = NativeUIProjection.PickerRefusalCraftBody(Message, rows, profile);
+            Check(body.Contains("粉尘不足", StringComparison.Ordinal),
+                "the decorated body must name the shortfall: " + body);
+            Check(!Message.Contains("粉尘不足", StringComparison.Ordinal),
+                "premise: the raw refusal has no shortfall, so the wording exists only in the decorated body");
+            string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+            Check(root != null, "the repository root must be readable for the body guard");
+            string source = File.ReadAllText(Path.Combine(root, "plugin/NativeUIProbe.cs"));
+            string show = ProbeBody(source, "private static void ShowPickerStartRefusal(",
+                "private static AlertPopup OpenPickerRefusal(");
+            Check(show.Length > 0, "premise: the picker refusal body is readable");
+            Check(show.Contains("gate == NativeUIProjection.PickerDeckGate.MissingCards", StringComparison.Ordinal),
+                "the refusal body must be chosen by the gate, not by whether a dialog was found");
+            Check(show.Contains("PickerRefusalCraftBody(refusal, missing, Profile,", StringComparison.Ordinal),
+                "a missing-card refusal must always print the decorated body");
+            Check(!show.Contains("dialog == null ? refusal :", StringComparison.Ordinal),
+                "the body must not fall back to the raw refusal when no payable row exists");
+        });
+    }
+
     internal static void Run()
     {
         PickerPlayTooltip_MissingCardsNamesThreeAndTheTotal();
@@ -3247,6 +3280,7 @@ internal static class MissingDeckCardListChecks
         PickerRefusalCraft_EntryNamesItsDustPrice();
         PickerRefusalCraft_UnpaidRowShowsShortfallAndStays();
         PickerRefusalKeyboard_CanCycleTheCraftTargetRow();
+        PickerRefusalBody_ZeroPayableRowStillNamesTheDustShortfall();
         PickerRefusalKeyboard_CycleRebuildsBodyFromRawMessage();
         PickerRefusalCraftTarget_IsVisibleInTheRebuiltBody();
         PickerRefusalCraftTarget_OpeningBodyMarksTheDefaultEnterRow();

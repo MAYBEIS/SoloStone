@@ -1893,8 +1893,12 @@ internal static partial class NativeUIProbe
         // projection's decision, so a Core card or a craft the dust cannot pay for never shows the way to craft it.
         // 改动82: the popup opens already marked on the row Enter crafts, not only after the first Tab. The mark is the
         // same default target AcquireMissingCopyForPopup takes when the cycle has not moved, so the body and Enter never disagree.
-        string body = dialog == null ? refusal : NativeUIProjection.PickerRefusalCraftBody(refusal, missing, Profile,
-            NativeUIProjection.PickerRefusalCraftTarget(Profile, missing));
+        // 改动86: the body follows the gate, not the dialog. A missing-card refusal always prints the decorated body, so a
+        // deck whose dust pays no recipe still names the shortfall even though 改动85 gives it no ACQUIRE button.
+        string body = gate == NativeUIProjection.PickerDeckGate.MissingCards
+            ? NativeUIProjection.PickerRefusalCraftBody(refusal, missing, Profile,
+                NativeUIProjection.PickerRefusalCraftTarget(Profile, missing))
+            : refusal;
         var info = new AlertPopup.PopupInfo {
             m_headerText = NativeStrings.Get("GLUE_INCOMPLETE_DECK_HEADER", "Incomplete deck"),
             m_text = body,
