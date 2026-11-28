@@ -2606,6 +2606,48 @@ internal static class MissingDeckCardListChecks
             "the existing gap line must keep priority over the empty hint");
     }
 
+// 改动78 A: the empty hint line promises "去收藏页添加", so clicking it must reach the collection. The empty deck
+    // reads as an illegal deck (no gap to tally), which the gap line's route refuses, so the click needs its own
+    // decision: the line opens the collection exactly when it is on screen.
+    internal static void DeckEditorEmptyHintClick_OpensCollectionOnEmptyDeck()
+    {
+        var empty = Deck();
+        Check(NativeUIProjection.DeckEditorEmptyHint(empty.CardEntries) != null, "premise: the fixture deck is empty");
+        Check(NativeUIProjection.DeckEditorEmptyHintOpensCollection(empty.CardEntries),
+            "clicking the empty hint line of an empty deck must open the collection");
+        Check(!NativeUIProjection.DeckEditorEmptyHintOpensCollection(Deck(Copy(OwnedCard)).CardEntries),
+            "a deck that holds a card shows no empty line, so its line click must not open the collection");
+        Check(!NativeUIProjection.DeckEditorEmptyHintOpensCollection(Deck(Copy(UnownedCard), Copy(PastCard)).CardEntries),
+            "a deck with entries keeps its gap rows, so its line click must not open the collection");
+        Check(!NativeUIProjection.DeckEditorEmptyHintOpensCollection(null),
+            "a deck whose entries cannot be read must not open the collection as if it were empty");
+    }
+
+    // 改动78 B: the click handler takes the empty branch before the gap-row route, and the gap-row route stays: a deck
+    // that misses copies still opens at its first missing card, and the empty deck opens the collection with no pending
+    // card, returning to the editing surface through the same return chain.
+    internal static void DeckEditorEmptyHintClick_ClickOpensTheCollection()
+    {
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the empty hint click guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+        string click = ProbeBody(source, "private static void ClickDeckEditorMissingSummary()",
+            "private static void ClickMissingMark(Actor actor)");
+        Check(click.Contains("DeckEditorEmptyHintOpensCollection(draft.CardEntries)", StringComparison.Ordinal),
+            "the line click must ask the empty hint decision about the edited deck's own entries");
+        Check(click.Contains("OpenMissingCardEditor(null)", StringComparison.Ordinal),
+            "the empty line click must open the collection with no pending card");
+        Check(click.Contains("missingMarkReturnPending = true;", StringComparison.Ordinal)
+            && click.Contains("missingMarkReturnCard = null;", StringComparison.Ordinal),
+            "the empty line click must keep the return chain back to the editing surface");
+        Check(click.Contains("CollectionManager", StringComparison.Ordinal),
+            "the gap-row route of the line click must stay");
+        int empty = click.IndexOf("DeckEditorEmptyHintOpensCollection(", StringComparison.Ordinal);
+        int route = click.IndexOf("PickerCollectionRouteFor(", StringComparison.Ordinal);
+        Check(empty >= 0 && route > empty,
+            "the empty deck branch must come before the gap-row route that refuses it");
+    }
+
     // 改动77 A: the editing surface's title names the open deck and how full it is, read from the profile as it
     // stands at that moment: the same saved deck with one more card shows the bigger count without reopening the
     // editor. A title with no deck name names no line, so the native title is left as it is.
@@ -2744,6 +2786,8 @@ internal static class MissingDeckCardListChecks
         PickerRefusalCraft_UnpaidRowShowsShortfallAndStays();
         DeckEditorEmptyHint_EmptyDeckShowsTheLine();
         DeckEditorEmptyHint_DeckWithCardsKeepsNoLine();
+        DeckEditorEmptyHintClick_OpensCollectionOnEmptyDeck();
+        DeckEditorEmptyHintClick_ClickOpensTheCollection();
         DeckEditorTitleLine_NamesTheDeckAndItsCount();
         DeckEditorTitleLine_NoOpenDeckKeepsTheNativeTitle();
     }

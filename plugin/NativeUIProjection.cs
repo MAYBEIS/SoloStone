@@ -1253,6 +1253,11 @@ internal static class NativeUIProjection
     internal const string DeckEditorEmptyHintText = "这个牌库还没有卡牌，去收藏页添加";
     internal static string DeckEditorEmptyHint(IEnumerable<LocalDeckCard> entries) =>
         entries != null && !entries.Any(card => card != null) ? DeckEditorEmptyHintText : null;
+    // 改动78: the hint line promises "去收藏页添加", so clicking it must reach the collection while it is the line on
+    // screen. An empty deck has no gap to tally, so the gap line's route refuses it; the click asks the same empty
+    // judgement the line itself reads, so the two can never disagree about which decks show the line.
+    internal static bool DeckEditorEmptyHintOpensCollection(IEnumerable<LocalDeckCard> entries) =>
+        DeckEditorEmptyHint(entries) != null;
     // 改动77: the deck editor's title carries the open deck's name and how full it is - "<name>  N/30" - in the
     // native title label itself, so the editing surface names the deck it edits. The two spaces are the one separator
     // the title label's lookup strips again; the denominator is the same LocalDecks.DeckSize the picker validates

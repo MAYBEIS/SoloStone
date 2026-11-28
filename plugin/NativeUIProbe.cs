@@ -3253,6 +3253,18 @@ internal static partial class NativeUIProbe
             LocalCustomDeck draft = Profile.GetDraft(deckId);
             if (draft == null) return;
             var gate = NativeUIProjection.PickerDeckGateFor(Profile, true, draft);
+            // 改动78: the empty hint line has no gap to route, so it opens the collection itself - no pending card, and
+            // the return chain of 改动64 brings the focus back to the editing surface.
+            if (NativeUIProjection.DeckEditorEmptyHintOpensCollection(draft.CardEntries))
+            {
+                missingMarkDeckId = deckId;
+                missingMarkReturnCard = null;
+                missingMarkReturnDeckId = deckId;
+                missingMarkReturnPending = true;
+                missingMarkReturnAway = false;
+                OpenMissingCardEditor(null);
+                return;
+            }
             if (NativeUIProjection.PickerCollectionRouteFor(gate) != NativeUIProjection.PickerCollectionRoute.CollectionManager) return;
             IReadOnlyList<string> rows;
             try { rows = Profile.MissingDeckCards(draft.Id); }
