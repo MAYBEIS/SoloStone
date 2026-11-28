@@ -1417,9 +1417,9 @@ internal static class MissingDeckCardListChecks
             string once = NativeUIProjection.PickerRefusalCraftBody(Message, rows, profile);
             string twice = NativeUIProjection.PickerRefusalCraftBody(once, rows, profile);
             Check(!string.Equals(twice, once, StringComparison.Ordinal)
-                    && twice.Split(new[] { Message }, StringSplitOptions.None).Length > 2,
+                    && twice.Split(new[] { " Missing: " }, StringSplitOptions.None).Length > 2,
                 "premise: re-decorating the printed body duplicates the list");
-            Check(once.Split(new[] { Message }, StringSplitOptions.None).Length == 2,
+            Check(once.Split(new[] { " Missing: " }, StringSplitOptions.None).Length == 2,
                 "one rebuild from the raw message must print the message only once");
             string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
             Check(root != null, "the repository root must be readable for the popup cycle guard");
