@@ -382,6 +382,9 @@ internal static partial class NativeUIProbe
     // so Enter alone still crafts the first payable row exactly as it did before.
     private static string pickerRefusalCraftTarget;
     private static long pickerRefusalDeckId;
+    // 改动80-fix: the raw refusal text the popup opened with, so a Tab rewrite decorates it again instead of decorating
+    // the body already printed (which printed the missing list once more on every Tab).
+    private static string pickerRefusalMessage;
     private static readonly MethodInfo AlertPress = AccessTools.Method(typeof(AlertPopup), "ButtonPress");
     private static void PickerRefusalKeyboard()
     {
@@ -405,7 +408,7 @@ internal static partial class NativeUIProbe
             pickerRefusalCraftTarget = NativeUIProjection.PickerRefusalCraftTargetNext(Profile, rows,
                 pickerRefusalCraftTarget);
             RefreshPickerRefusal(pickerRefusalInfo,
-                NativeUIProjection.PickerRefusalCraftBody(pickerRefusalInfo.m_text, rows, Profile));
+                NativeUIProjection.PickerRefusalCraftBody(pickerRefusalMessage, rows, Profile));
         } catch (Exception error) { log.LogWarning("NATIVE_PICKER_REFUSAL_CYCLE " + error.Message); }
     }
 
@@ -1919,6 +1922,7 @@ internal static partial class NativeUIProbe
                 RefreshPickerRefusal(info, step.Text);
             };
             pickerRefusalInfo = info; pickerRefusalCraftTarget = null; pickerRefusalDeckId = deckId;
+            pickerRefusalMessage = refusal;
         }
         DialogManager.Get()?.ShowPopup(info);
     }

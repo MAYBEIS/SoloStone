@@ -1402,6 +1402,43 @@ internal static class MissingDeckCardListChecks
         });
     }
 
+    // 改动80-fix A: the Tab cycle rewrites the popup from the raw refusal text the popup opened with, never from the
+    // body already printed. Reading that body back printed the missing list once more on every Tab, so the guard also
+    // holds the pure builder: one rebuild from the raw message names it once, a second one would name it twice.
+    internal static void PickerRefusalKeyboard_CycleRebuildsBodyFromRawMessage()
+    {
+        WithProfile("refusal-craft-raw", profile =>
+        {
+            MissingTwoFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            var rows = profile.MissingDeckCards(draft.Id);
+            Check(rows.Count >= 2, "premise: the fixture misses at least two cards: " + rows.Count);
+            const string Message = "This deck is incomplete.";
+            string once = NativeUIProjection.PickerRefusalCraftBody(Message, rows, profile);
+            string twice = NativeUIProjection.PickerRefusalCraftBody(once, rows, profile);
+            Check(!string.Equals(twice, once, StringComparison.Ordinal)
+                    && twice.Split(new[] { Message }, StringSplitOptions.None).Length > 2,
+                "premise: re-decorating the printed body duplicates the list");
+            Check(once.Split(new[] { Message }, StringSplitOptions.None).Length == 2,
+                "one rebuild from the raw message must print the message only once");
+            string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+            Check(root != null, "the repository root must be readable for the popup cycle guard");
+            string source = File.ReadAllText(Path.Combine(root, "plugin/NativeUIProbe.cs"));
+            string cycle = ProbeBody(source, "private static void PickerRefusalCraftTargetCycle()",
+                "public static void Update(bool bridgeReady)");
+            Check(!cycle.Contains("pickerRefusalInfo.m_text", StringComparison.Ordinal),
+                "the cycle must never feed the decorated body back as the raw message");
+            Check(cycle.Contains("PickerRefusalCraftBody(pickerRefusalMessage, rows, Profile)", StringComparison.Ordinal),
+                "the cycle must rebuild the body from the original refusal text");
+            string show = ProbeBody(source, "private static void ShowPickerStartRefusal(",
+                "private static AlertPopup OpenPickerRefusal(");
+            Check(show.Contains("pickerRefusalMessage = refusal", StringComparison.Ordinal),
+                "the raw refusal text must be stored when the popup opens");
+            Check(show.Contains("m_text = body", StringComparison.Ordinal),
+                "premise: the popup text is the decorated body");
+        });
+    }
+
     private static string RowIdOf(string row)
     {
         int space = row.LastIndexOf(' ');
@@ -2946,6 +2983,7 @@ internal static class MissingDeckCardListChecks
         PickerRefusalCraft_EntryNamesItsDustPrice();
         PickerRefusalCraft_UnpaidRowShowsShortfallAndStays();
         PickerRefusalKeyboard_CanCycleTheCraftTargetRow();
+        PickerRefusalKeyboard_CycleRebuildsBodyFromRawMessage();
         DeckEditorEmptyHint_EmptyDeckShowsTheLine();
         DeckEditorEmptyHint_DeckWithCardsKeepsNoLine();
         DeckEditorEmptyHintClick_OpensCollectionOnEmptyDeck();
