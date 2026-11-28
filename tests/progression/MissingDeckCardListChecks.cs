@@ -1335,9 +1335,9 @@ internal static class MissingDeckCardListChecks
                 "// Gated while a native presentation owns HUB input");
             Check(handler.Length > 0, "premise: the picker refusal body is readable");
             int close = handler.IndexOf("if (step.Close) {", StringComparison.Ordinal);
-            int nextAt = handler.IndexOf("string nextTarget =", StringComparison.Ordinal);
-            Check(close >= 0 && nextAt > close, "premise: the craft answer is readable from the close branch to the target");
-            string answer = nextAt > close ? handler.Substring(close, nextAt - close) : string.Empty;
+            int nextEnd = handler.IndexOf("pickerRefusalCraftTarget = nextTarget;", StringComparison.Ordinal);
+            Check(close >= 0 && nextEnd > close, "premise: the craft answer is readable from the close branch through the target assignment");
+            string answer = nextEnd > close ? handler.Substring(close, nextEnd - close) : string.Empty;
             Check(answer.Contains("NativeUIProjection.PickerRefusalCraftTargetAfterCraft(Profile, step.BeforeRows, step.Rows, step.CardId)",
                     StringComparison.Ordinal),
                 "the open popup must name its next target from the rows it opened with");
