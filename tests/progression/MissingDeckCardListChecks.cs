@@ -1364,6 +1364,44 @@ internal static class MissingDeckCardListChecks
         });
     }
 
+    // 改动80 A: the popup's keyboard can move the craft target from the first payable row to the next one and round
+    // the last back to the first, so a keyboard player is no longer stuck on whichever row the popup lists first. The
+    // keys themselves are read from the plugin source, because only the plugin owns the native input.
+    internal static void PickerRefusalKeyboard_CanCycleTheCraftTargetRow()
+    {
+        WithProfile("refusal-craft-cycle", profile =>
+        {
+            GiveDust(profile);
+            MissingTwoFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            var rows = profile.MissingDeckCards(draft.Id);
+            var entries = NativeUIProjection.PickerRefusalCraftEntries(profile, rows);
+            Check(entries.Count >= 2, "premise: two payable craft rows");
+            Check(NativeUIProjection.PickerRefusalCraftTargetNext(profile, rows, entries[0].CardId) == entries[1].CardId,
+                "the next key must advance to the second payable row");
+            Check(NativeUIProjection.PickerRefusalCraftTargetNext(profile, rows, entries[entries.Count - 1].CardId)
+                    == entries[0].CardId,
+                "the cycle must wrap to the first payable row");
+            Check(NativeUIProjection.PickerRefusalCraftTargetNext(profile, rows, null) == entries[0].CardId,
+                "no selection must start at the first payable row");
+            string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+            Check(root != null, "the repository root must be readable for the popup keyboard guard");
+            string source = File.ReadAllText(Path.Combine(root, "plugin/NativeUIProbe.cs"));
+            string keyboard = ProbeBody(source, "private static void PickerRefusalKeyboard()",
+                "public static void Update(bool bridgeReady)");
+            Check(keyboard.Contains("KeyCode.Tab", StringComparison.Ordinal),
+                "the popup keyboard must move to another missing row");
+            Check(keyboard.Contains("PickerRefusalCraftTargetCycle()", StringComparison.Ordinal),
+                "the cycle key must run the row-cycle handler");
+            string acquire = ProbeBody(source, "private static void ShowPickerStartRefusal(",
+                "private static AlertPopup OpenPickerRefusal(");
+            Check(acquire.Contains(
+                    "AcquireMissingCopyForPopup(Profile, deckId, refusal, pickerRefusalCraftTarget)",
+                    StringComparison.Ordinal),
+                "the ACQUIRE answer must craft the selected row, not always the first one");
+        });
+    }
+
     private static string RowIdOf(string row)
     {
         int space = row.LastIndexOf(' ');
@@ -2907,6 +2945,7 @@ internal static class MissingDeckCardListChecks
         PickerRefusalCraft_LastRowClosesThroughThePopupClose();
         PickerRefusalCraft_EntryNamesItsDustPrice();
         PickerRefusalCraft_UnpaidRowShowsShortfallAndStays();
+        PickerRefusalKeyboard_CanCycleTheCraftTargetRow();
         DeckEditorEmptyHint_EmptyDeckShowsTheLine();
         DeckEditorEmptyHint_DeckWithCardsKeepsNoLine();
         DeckEditorEmptyHintClick_OpensCollectionOnEmptyDeck();

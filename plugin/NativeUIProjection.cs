@@ -1037,6 +1037,20 @@ internal static class NativeUIProjection
         }
         return PickerRefusalCraftEntries(profile, missing).Select(entry => entry.CardId).FirstOrDefault();
     }
+    // 改动80: the keyboard's craft target cycles through the payable rows in the order the popup lists them, so a
+    // keyboard player can reach the second, third row instead of always the first. No selection, or a card that keeps
+    // no payable row, starts at the first; the last row wraps back to it.
+    internal static string PickerRefusalCraftTargetNext(LocalProfile profile, IEnumerable<string> missing,
+        string currentCardId)
+    {
+        IReadOnlyList<PickerRefusalCraftEntry> entries = PickerRefusalCraftEntries(profile, missing);
+        if (entries.Count == 0) return null;
+        if (string.IsNullOrWhiteSpace(currentCardId)) return entries[0].CardId;
+        for (int i = 0; i < entries.Count; i++)
+            if (entries[i].CardId == currentCardId.Trim())
+                return entries[(i + 1) % entries.Count].CardId;
+        return entries[0].CardId;
+    }
     internal static PickerRefusalAcquire AcquireMissingCopyForPopup(LocalProfile profile, long deckId, string message,
         string cardId = null)
     {
@@ -1073,6 +1087,7 @@ internal static class NativeUIProjection
     // never name different cards. A gate with no route or no missing row names no dialog, and the popup keeps its OK.
     internal const string PickerRefusalFocusAcquire = "acquire-missing-cards";
     internal const string PickerRefusalActionAcquire = "acquire-missing-cards";
+    internal const string PickerRefusalActionCraftNext = "craft-next-missing-row";
     internal sealed class PickerRefusalDialog
     {
         internal PickerRefusalDialog(string defaultFocus, string keyboardAction)

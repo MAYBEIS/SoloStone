@@ -378,16 +378,35 @@ internal static partial class NativeUIProbe
     // so the projected default focus is the behavior and not just a label. The native dialog keeps its once-only answer
     // and its own Escape; this only presses CONFIRM, so the callback stays the single place that runs the route.
     private static AlertPopup.PopupInfo pickerRefusalInfo;
+    // 改动80: the payable row the popup's ACQUIRE answer crafts; Tab moves it on to the next one. It starts empty,
+    // so Enter alone still crafts the first payable row exactly as it did before.
+    private static string pickerRefusalCraftTarget;
+    private static long pickerRefusalDeckId;
     private static readonly MethodInfo AlertPress = AccessTools.Method(typeof(AlertPopup), "ButtonPress");
     private static void PickerRefusalKeyboard()
     {
         if (pickerRefusalInfo == null) return;
         var popup = Field(DialogManager.Get(), "m_currentDialog") as AlertPopup;
         if (popup == null || !ReferenceEquals(popup.GetInfo(), pickerRefusalInfo)) { pickerRefusalInfo = null; return; }
+        if (Input.GetKeyDown(KeyCode.Tab)) { PickerRefusalCraftTargetCycle(); return; }
         if (!Input.GetKeyDown(KeyCode.Return) && !Input.GetKeyDown(KeyCode.KeypadEnter)) return;
         pickerRefusalInfo = null;
         try { AlertPress.Invoke(popup, new object[] { AlertPopup.Response.CONFIRM }); }
         catch (Exception error) { log.LogWarning("NATIVE_PICKER_REFUSAL_KEY " + error.Message); }
+    }
+
+    // 改动80: Tab moves the craft target to the next payable row and rewrites the popup body in place, through the
+    // same refresh the acquire answer uses - the popup is never closed and reopened.
+    private static void PickerRefusalCraftTargetCycle()
+    {
+        if (pickerRefusalInfo == null) return;
+        try {
+            var rows = Profile.MissingDeckCards(pickerRefusalDeckId);
+            pickerRefusalCraftTarget = NativeUIProjection.PickerRefusalCraftTargetNext(Profile, rows,
+                pickerRefusalCraftTarget);
+            RefreshPickerRefusal(pickerRefusalInfo,
+                NativeUIProjection.PickerRefusalCraftBody(pickerRefusalInfo.m_text, rows, Profile));
+        } catch (Exception error) { log.LogWarning("NATIVE_PICKER_REFUSAL_CYCLE " + error.Message); }
     }
 
     public static void Update(bool bridgeReady)
@@ -1884,7 +1903,7 @@ internal static partial class NativeUIProbe
                 if (response != AlertPopup.Response.CONFIRM) return;
                 if (dialog.KeyboardAction != NativeUIProjection.PickerRefusalActionAcquire) return;
                 NativeUIProjection.PickerRefusalAcquire step;
-                try { step = NativeUIProjection.AcquireMissingCopyForPopup(Profile, deckId, refusal); }
+                try { step = NativeUIProjection.AcquireMissingCopyForPopup(Profile, deckId, refusal, pickerRefusalCraftTarget); }
                 catch (Exception error) { log.LogWarning("NATIVE_PICKER_ACQUIRE " + error.Message); return; }
                 // A craft that cannot be paid keeps the row and the body exactly as they are.
                 if (step == null || !step.Acquired) return;
@@ -1899,7 +1918,7 @@ internal static partial class NativeUIProbe
                 // dialog shows it as it is. Composing it a second time printed the list twice and buried the tally.
                 RefreshPickerRefusal(info, step.Text);
             };
-            pickerRefusalInfo = info;
+            pickerRefusalInfo = info; pickerRefusalCraftTarget = null; pickerRefusalDeckId = deckId;
         }
         DialogManager.Get()?.ShowPopup(info);
     }
