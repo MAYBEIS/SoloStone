@@ -458,6 +458,80 @@ internal static class WildAdversarialChecks
         finally { Directory.Delete(root, true); }
     }
 
+    // 改动92: a Wild-only Past card is visible in the collection but has no crafting entry; its fallback
+    // must say the card comes with a Wild deck at game start and needs no crafting, not that no entry exists.
+    internal static void WildAdmittedCard_NoCraftEntryExplainsWildGrant()
+    {
+        const string OwnedCard = "EX1_008";
+        Check(LocalProfile.IsWildAdmittedCard(PastCard), "premise: AT_004 is Wild-admitted");
+        Check(LocalCrafting.GetIneligibility(PastCard) != CraftIneligibility.None,
+            "premise: no craft entry: " + LocalCrafting.GetIneligibility(PastCard));
+        Check(!LocalProfile.IsWildAdmittedCard(OwnedCard), "premise: the plain owned card is not Wild-admitted");
+
+        var plan = NativeUIProjection.CollectionEntryRouteFor(PastCard, false, 1, false);
+        Check(plan != null, "a Wild Past card must still name a route");
+        Check(plan?.Action == NativeUIProjection.CollectionEntryRoute.Fallback,
+            "a Wild Past card without an entry must fall back: " + plan?.Action);
+        Check(plan?.Message == NativeUIProjection.CollectionEntryNoCraftText(PastCard, true),
+            "the fallback must speak the Wild grant text: " + (plan?.Message ?? "null"));
+        Check(plan != null && plan.Message.Contains(PastCard, StringComparison.Ordinal),
+            "the Wild text must name the card: " + (plan?.Message ?? "null"));
+        Check(plan != null && plan.Message.Contains("狂野", StringComparison.Ordinal),
+            "the Wild text must say the card comes with a Wild deck: " + (plan?.Message ?? "null"));
+        Check(plan != null && plan.Message.Contains("无需合成", StringComparison.Ordinal),
+            "the Wild text must say no crafting is needed: " + (plan?.Message ?? "null"));
+        Check(plan == null || !plan.Message.Contains("暂无可用的合成入口", StringComparison.Ordinal),
+            "a Wild card must not claim there is no crafting entry at all: " + (plan?.Message ?? "null"));
+
+        // The ordinary no-entry wording is unchanged, word for word.
+        Check(NativeUIProjection.CollectionEntryNoCraftText(OwnedCard, false)
+            == OwnedCard + " 暂无可用的合成入口，已在收藏页定位到它",
+            "the ordinary no-entry text must stay verbatim: " + NativeUIProjection.CollectionEntryNoCraftText(OwnedCard, false));
+
+        // Source guard: both production call sites pass the Wild admission, and no bare one-argument call survives.
+        string root = RepoRoot.Find("plugin/NativeUIProjection.cs");
+        Check(root != null, "the repository root must be readable for the Wild text guard");
+        string projection = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProjection.cs"));
+        string probe = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+        Check(CountOf(projection, "CollectionEntryNoCraftText(string cardId, bool wildAdmitted = false)") == 1,
+            "the Wild-aware signature must be defined once");
+        Check(CountOf(projection, "CollectionEntryNoCraftText(id, LocalProfile.IsWildAdmittedCard(id))") == 1,
+            "the projection fallback must pass the Wild admission once");
+        Check(CountOf(probe, "CollectionEntryNoCraftText(card, LocalProfile.IsWildAdmittedCard(card))") == 1,
+            "the probe popup must pass the Wild admission once");
+        Check(SingleArgCalls(projection) == 0 && SingleArgCalls(probe) == 0,
+            "no production call may keep the bare one-argument form");
+    }
+
+    static int CountOf(string source, string token)
+    {
+        int n = 0, i = 0;
+        while ((i = source.IndexOf(token, i, StringComparison.Ordinal)) >= 0) { n++; i += token.Length; }
+        return n;
+    }
+
+    static int SingleArgCalls(string source)
+    {
+        const string token = "CollectionEntryNoCraftText(";
+        int n = 0, i = 0;
+        while ((i = source.IndexOf(token, i, StringComparison.Ordinal)) >= 0)
+        {
+            int start = i + token.Length, depth = 1, j = start;
+            bool comma = false;
+            while (j < source.Length && depth > 0)
+            {
+                char c = source[j];
+                if (c == '(') depth++;
+                else if (c == ')') depth--;
+                else if (c == ',' && depth == 1) comma = true;
+                j++;
+            }
+            if (!comma) n++;
+            i = start;
+        }
+        return n;
+    }
+
     internal static void Run()
     {
         SameFormatRefreshIsNoOp();
@@ -477,5 +551,6 @@ internal static class WildAdversarialChecks
         SavePathsBeforeBinding();
         BindOpensSideboardChannel();
         RepeatedSaves();
+        WildAdmittedCard_NoCraftEntryExplainsWildGrant();
     }
 }

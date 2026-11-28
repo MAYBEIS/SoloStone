@@ -1603,12 +1603,14 @@ internal static class NativeUIProjection
         if (owned || missingCopies <= 0) return new CollectionEntryRoutePlan(CollectionEntryRoute.Collection, id, null);
         return craftingEntry
             ? new CollectionEntryRoutePlan(CollectionEntryRoute.Crafting, id, null)
-            : new CollectionEntryRoutePlan(CollectionEntryRoute.Fallback, id, CollectionEntryNoCraftText(id));
+            : new CollectionEntryRoutePlan(CollectionEntryRoute.Fallback, id, CollectionEntryNoCraftText(id, LocalProfile.IsWildAdmittedCard(id)));
     }
     // The one wording of the no-entry fallback: the card the click landed on, and what it could not open. The probe
     // shows this text in the native popup channel, so a card without a crafting entry is explained rather than ignored.
-    internal static string CollectionEntryNoCraftText(string cardId) =>
-        (string.IsNullOrWhiteSpace(cardId) ? "该卡" : cardId.Trim()) + " 暂无可用的合成入口，已在收藏页定位到它";
+    internal static string CollectionEntryNoCraftText(string cardId, bool wildAdmitted = false) =>
+        wildAdmitted
+            ? (string.IsNullOrWhiteSpace(cardId) ? "该卡" : cardId.Trim()) + " 是狂野模式随牌库开局自动拥有的卡，无需合成，已在收藏页定位到它"
+            : (string.IsNullOrWhiteSpace(cardId) ? "该卡" : cardId.Trim()) + " 暂无可用的合成入口，已在收藏页定位到它";
     // The start refusal for an illegal deck, spelled the way the repository already refuses it (LocalShop.ValidateDeck
     // throws "Invalid local deck: <name>"). The missing-copy popup keeps its own text and card list.
     internal static string PickerIllegalDeckRefusal(string name) => "Invalid local deck: " + (name ?? "");

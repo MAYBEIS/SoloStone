@@ -3170,7 +3170,7 @@ internal static partial class NativeUIProbe
             var info = new AlertPopup.PopupInfo
             {
                 m_headerText = NativeStrings.Get("GLUE_COLLECTION_CRAFTING_UNAVAILABLE", "无法合成"),
-                m_text = NativeUIProjection.CollectionEntryNoCraftText(card),
+                m_text = NativeUIProjection.CollectionEntryNoCraftText(card, LocalProfile.IsWildAdmittedCard(card)),
                 m_responseDisplay = AlertPopup.ResponseDisplay.OK
             };
             DialogManager.Get()?.ShowPopup(info);
