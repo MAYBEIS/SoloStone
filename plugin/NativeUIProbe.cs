@@ -1895,8 +1895,11 @@ internal static partial class NativeUIProbe
         // same default target AcquireMissingCopyForPopup takes when the cycle has not moved, so the body and Enter never disagree.
         // 改动86: the body follows the gate, not the dialog. A missing-card refusal always prints the decorated body, so a
         // deck whose dust pays no recipe still names the shortfall even though 改动85 gives it no ACQUIRE button.
+        // 改动90: the body opens on the refusal's stable headline (no count, no card) so the head stays true after a craft
+        // rewrites the rows below it; the refusal's own list and tally still come from MissingCardRefusal.
+        string popupMessage = NativeUIProjection.PickerRefusalStableMessage(gate, refusal, missing);
         string body = gate == NativeUIProjection.PickerDeckGate.MissingCards
-            ? NativeUIProjection.PickerRefusalCraftBody(refusal, missing, Profile,
+            ? NativeUIProjection.PickerRefusalCraftBody(popupMessage, missing, Profile,
                 NativeUIProjection.PickerRefusalCraftTarget(Profile, missing))
             : refusal;
         var info = new AlertPopup.PopupInfo {
@@ -1945,7 +1948,7 @@ internal static partial class NativeUIProbe
                 RefreshPickerRefusal(info, NativeUIProjection.PickerRefusalCraftBody(pickerRefusalMessage, step.Rows, Profile, nextTarget));
             };
             pickerRefusalInfo = info; pickerRefusalCraftTarget = null; pickerRefusalDeckId = deckId;
-            pickerRefusalMessage = refusal;
+            pickerRefusalMessage = popupMessage;
         }
         DialogManager.Get()?.ShowPopup(info);
     }

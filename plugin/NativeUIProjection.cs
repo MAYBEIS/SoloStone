@@ -1661,6 +1661,19 @@ internal static class NativeUIProjection
     // The tally both the refusal and the tooltip print ("缺 N 张："); null when the deck misses nothing.
     private static string PickerMissingCopiesPrefix(IReadOnlyList<string> rows) =>
         rows.Count == 0 ? null : "缺 " + rows.Sum(row => MissingCopies(RowCount(row))) + " 张：";
+    // 改动90: the popup opens on the engine's start refusal, which names a count and a first card ("缺 3 张：AT_004").
+    // Crafting from the popup rewrites that body from the rows it left, but the sentence in front stayed the one printed at
+    // open, so the head said three cards while the tally below said two. A missing-copy refusal therefore opens on the
+    // stable headline (no count, no card) and every recompute reads true. Any other gate, a sentence another caller wrote,
+    // and null keep their own words, so the popups this change never touched read exactly as before.
+    internal static string PickerRefusalStableMessage(PickerDeckGate gate, string refusal, IEnumerable<string> missing)
+    {
+        if (gate != PickerDeckGate.MissingCards || string.IsNullOrEmpty(refusal)) return refusal;
+        string prefix = PickerMissingCopiesPrefix(SortedMissingRows(missing));
+        return prefix != null && refusal.StartsWith(prefix, StringComparison.Ordinal)
+            ? PickerPlayTooltipHeadline
+            : refusal;
+    }
     // A row's card id read as the card's own name, so the hover text says what the collection shows.
     private static string PickerCardName(string cardId) =>
         string.IsNullOrEmpty(cardId) ? cardId : SabberStoneCore.Model.Cards.FromId(cardId)?.Name ?? cardId;

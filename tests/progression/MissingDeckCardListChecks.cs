@@ -1731,7 +1731,8 @@ internal static class MissingDeckCardListChecks
             string show = ProbeBody(source, "private static void ShowPickerStartRefusal(",
                 "// Gated while a native presentation owns HUB input");
             Check(show.Length > 0, "premise: the picker refusal body is readable");
-            Check(show.Contains("PickerRefusalCraftBody(refusal, missing, Profile,", StringComparison.Ordinal),
+            // 改动90: the body is built from the stable headline, so a craft's recompute never keeps the old count.
+            Check(show.Contains("PickerRefusalCraftBody(popupMessage, missing, Profile,", StringComparison.Ordinal),
                 "the popup must open with the decorated body that carries the target");
             Check(show.Contains("PickerRefusalCraftTarget(Profile, missing)", StringComparison.Ordinal),
                 "the popup must open on the same default target the acquire path uses");
@@ -3462,11 +3463,84 @@ internal static class MissingDeckCardListChecks
             Check(show.Length > 0, "premise: the picker refusal body is readable");
             Check(show.Contains("gate == NativeUIProjection.PickerDeckGate.MissingCards", StringComparison.Ordinal),
                 "the refusal body must be chosen by the gate, not by whether a dialog was found");
-            Check(show.Contains("PickerRefusalCraftBody(refusal, missing, Profile,", StringComparison.Ordinal),
+            Check(show.Contains("PickerRefusalCraftBody(popupMessage, missing, Profile,", StringComparison.Ordinal),
                 "a missing-card refusal must always print the decorated body");
             Check(!show.Contains("dialog == null ? refusal :", StringComparison.Ordinal),
                 "the body must not fall back to the raw refusal when no payable row exists");
         });
+    }
+
+    // 改动90: the popup opens on the engine's own start refusal ("缺 3 张：AT_004"), which names a count and a first card.
+    // Crafting one copy rewrites the body from the rows that are left, but the sentence in front stays the one printed at
+    // open: the head still said three cards and AT_004 while the tally below said two and the first row was gone. The
+    // popup therefore opens on a stable headline that carries no count and no card, so every recompute reads true; a
+    // refusal of any other gate, a placeholder sentence another caller wrote, and null keep their own words.
+    internal static void PickerRefusalCraftBody_RecomputesCountAfterCraftWithRealRefusal()
+    {
+        WithProfile("refusal-body-real-refusal", profile =>
+        {
+            GiveDust(profile);
+            MissingThreeFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            List<string> rows = profile.MissingDeckCards(draft.Id).ToList();
+            var gate = NativeUIProjection.PickerDeckGate.MissingCards;
+            Check(rows.Count == 3, "premise: the deck misses three cards: " + string.Join(" | ", rows));
+            Check(NativeUIProjection.PickerDeckGateFor(profile, true, draft) == gate,
+                "premise: the deck's own gate is the missing-copy refusal");
+            string refusal = NativeUIProjection.PickerStartRefusal(gate, "Deck", rows);
+            Check(refusal != null && refusal.StartsWith("缺 3 张：", StringComparison.Ordinal),
+                "premise: the start refusal tallies three cards: " + (refusal ?? "null"));
+            string first = NativeUIProjection.PickerPlayFirstMissingCard(rows);
+            Check(first != null && refusal.EndsWith(first, StringComparison.Ordinal),
+                "premise: the refusal ends with the first missing card: " + (refusal ?? "null"));
+            // The real refusal keeps its own words for every other gate, for a placeholder sentence and for null, so the
+            // popups this change never touched keep the text they had.
+            Check(NativeUIProjection.PickerRefusalStableMessage(gate, "This deck is incomplete.", rows) == "This deck is incomplete.",
+                "a placeholder sentence must keep its own words");
+            Check(NativeUIProjection.PickerRefusalStableMessage(NativeUIProjection.PickerDeckGate.IllegalDeck, refusal, rows) == refusal,
+                "an illegal-deck refusal must keep its own words");
+            Check(NativeUIProjection.PickerRefusalStableMessage(gate, null, rows) == null,
+                "null must stay null");
+            string stable = NativeUIProjection.PickerRefusalStableMessage(gate, refusal, rows);
+            Check(stable == NativeUIProjection.PickerPlayTooltipHeadline,
+                "the popup headline must carry no count and no card: " + (stable ?? "null"));
+            Check(!stable.Contains("缺 3 张", StringComparison.Ordinal) && !stable.Contains(first, StringComparison.Ordinal),
+                "the headline must not keep the old count or the old first card: " + stable);
+            NativeUIProjection.PickerRefusalAcquire step =
+                NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, stable);
+            Check(step != null && step.Acquired && step.CardId == first,
+                "the acquire answer must craft the first missing card: " + (step == null ? "null" : step.CardId));
+            Check(step.Text.Contains("2 cards missing.", StringComparison.Ordinal),
+                "the rebuilt body must tally the two copies left: " + step.Text.Replace("\n", "\\n"));
+            Check(!step.Text.Contains("缺 3 张", StringComparison.Ordinal),
+                "the rebuilt body must not keep the old count: " + step.Text.Replace("\n", "\\n"));
+            string head = step.Text.Split('\n').FirstOrDefault() ?? string.Empty;
+            Check(!head.Contains(first, StringComparison.Ordinal),
+                "the opening line must not name the card that was just crafted: " + head);
+            Check(step.Text.Split(new[] { " Missing: " }, StringSplitOptions.None).Length - 1 == 1,
+                "the rebuilt body must print the missing list once: " + step.Text.Replace("\n", "\\n"));
+            string nextTarget = NativeUIProjection.PickerRefusalCraftTargetAfterCraft(profile, step.BeforeRows, step.Rows, step.CardId);
+            string rebuilt = NativeUIProjection.PickerRefusalCraftBody(stable, step.Rows, profile, nextTarget);
+            Check(rebuilt.Contains("2 cards missing.", StringComparison.Ordinal)
+                    && !rebuilt.Contains("缺 3 张", StringComparison.Ordinal),
+                "the Enter rebuild must read the rows it was handed: " + rebuilt.Replace("\n", "\\n"));
+            string rebuiltHead = rebuilt.Split('\n').FirstOrDefault() ?? string.Empty;
+            Check(!rebuiltHead.Contains(first, StringComparison.Ordinal),
+                "the Enter rebuild's opening line must not name the crafted card: " + rebuiltHead);
+            Check(rebuilt.Split(new[] { " Missing: " }, StringSplitOptions.None).Length - 1 == 1,
+                "the Enter rebuild must print the missing list once: " + rebuilt.Replace("\n", "\\n"));
+        });
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the stable-message guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+        string show = ProbeBody(source, "private static void ShowPickerStartRefusal(",
+            "private static AlertPopup OpenPickerRefusal(");
+        Check(show.Contains("PickerRefusalStableMessage(gate, refusal, missing)", StringComparison.Ordinal),
+            "the popup must open on the stable headline, not on the raw refusal");
+        Check(show.Contains("pickerRefusalMessage = popupMessage;", StringComparison.Ordinal),
+            "every later rebuild must read the stable headline");
+        Check(!show.Contains("pickerRefusalMessage = refusal;", StringComparison.Ordinal),
+            "the raw refusal must not be kept for the rebuilds");
     }
 
     internal static void Run()
@@ -3553,6 +3627,7 @@ internal static class MissingDeckCardListChecks
         PickerRefusalCraft_UnpaidRowShowsShortfallAndStays();
         PickerRefusalKeyboard_CanCycleTheCraftTargetRow();
         PickerRefusalBody_ZeroPayableRowStillNamesTheDustShortfall();
+        PickerRefusalCraftBody_RecomputesCountAfterCraftWithRealRefusal();
         PickerRefusalKeyboard_CycleRebuildsBodyFromRawMessage();
         PickerRefusalCraftTarget_IsVisibleInTheRebuiltBody();
         PickerRefusalCraftTarget_OpeningBodyMarksTheDefaultEnterRow();
