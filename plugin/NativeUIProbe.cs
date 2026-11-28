@@ -1917,7 +1917,7 @@ internal static partial class NativeUIProbe
                 if (response != AlertPopup.Response.CONFIRM) return;
                 if (dialog.KeyboardAction != NativeUIProjection.PickerRefusalActionAcquire) return;
                 NativeUIProjection.PickerRefusalAcquire step;
-                try { step = NativeUIProjection.AcquireMissingCopyForPopup(Profile, deckId, refusal, pickerRefusalCraftTarget); }
+                try { step = NativeUIProjection.AcquireMissingCopyForPopup(Profile, deckId, popupMessage, pickerRefusalCraftTarget); }
                 catch (Exception error) { log.LogWarning("NATIVE_PICKER_ACQUIRE " + error.Message); return; }
                 // A craft that cannot be paid keeps the row and the body exactly as they are, but it leaves no
                 // acquire key behind: once the dust no longer pays for a single row (改动85 gates the button on that
@@ -1941,7 +1941,7 @@ internal static partial class NativeUIProbe
                 if (nextDialog == null) { ArmPickerRefusalCloseReturn(deckId, step.CardId); HidePickerRefusal(info); return; }
                 // 改动83: a craft that leaves gaps behind keeps this popup open and the keyboard on it. The target moves
                 // on to the next payable row, so the next Enter does not hit the one just filled, and the body is rebuilt
-                // once from the raw refusal wording with that row marked - never from the body already printed.
+                // once from the stable popup wording with that row marked - never from the body already printed.
                 string nextTarget = NativeUIProjection.PickerRefusalCraftTargetAfterCraft(Profile, step.BeforeRows, step.Rows, step.CardId);
                 pickerRefusalCraftTarget = nextTarget;
                 pickerRefusalInfo = info;

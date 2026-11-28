@@ -1584,7 +1584,7 @@ internal static class MissingDeckCardListChecks
             string acquire = ProbeBody(source, "private static void ShowPickerStartRefusal(",
                 "private static AlertPopup OpenPickerRefusal(");
             Check(acquire.Contains(
-                    "AcquireMissingCopyForPopup(Profile, deckId, refusal, pickerRefusalCraftTarget)",
+                    "AcquireMissingCopyForPopup(Profile, deckId, popupMessage, pickerRefusalCraftTarget)",
                     StringComparison.Ordinal),
                 "the ACQUIRE answer must craft the selected row, not always the first one");
         });
@@ -3543,6 +3543,78 @@ internal static class MissingDeckCardListChecks
             "the raw refusal must not be kept for the rebuilds");
     }
 
+    // 改动91: the CONFIRM answer runs the shared projection on the popup's body. 改动90 gave the popup the stable headline
+    // but the answer still handed AcquireMissingCopyForPopup the raw refusal, so the shared step.Text carried the count and
+    // first card printed at open; the popup only looked right because the keyboard rebuild overwrote it in place. The answer
+    // now passes the stable headline. Two saves with the same deck keep the two calls apart: the first call crafts, so a
+    // second call on the same save would craft the next row and not compare the same card.
+    internal static void PickerRefusalCraftBody_ConfirmCallbackUsesStableHeadline()
+    {
+        string rawText = null;
+        string stableText = null;
+        string first = null;
+        WithProfile("refusal-confirm-raw", profile =>
+        {
+            GiveDust(profile);
+            MissingThreeFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            List<string> rows = profile.MissingDeckCards(draft.Id).ToList();
+            Check(rows.Count == 3, "premise: the deck misses three cards: " + string.Join(" | ", rows));
+            string refusal = NativeUIProjection.PickerStartRefusal(NativeUIProjection.PickerDeckGate.MissingCards, "Deck", rows);
+            first = NativeUIProjection.PickerPlayFirstMissingCard(rows);
+            Check(first != null && refusal.StartsWith("缺 3 张：", StringComparison.Ordinal),
+                "premise: the raw refusal tallies three cards: " + (refusal ?? "null"));
+            NativeUIProjection.PickerRefusalAcquire step =
+                NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, refusal);
+            Check(step != null && step.Acquired && step.CardId == first,
+                "premise: the raw refusal crafts the first missing card: " + (step == null ? "null" : step.CardId));
+            rawText = step.Text;
+            Check(rawText.Contains("缺 3 张", StringComparison.Ordinal) && rawText.Contains(first, StringComparison.Ordinal),
+                "premise: the raw refusal's step keeps the old count and first card: " + rawText.Replace("\n", "\\n"));
+        });
+        WithProfile("refusal-confirm-stable", profile =>
+        {
+            GiveDust(profile);
+            MissingThreeFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            List<string> rows = profile.MissingDeckCards(draft.Id).ToList();
+            Check(rows.Count == 3, "premise: the deck misses three cards: " + string.Join(" | ", rows));
+            string refusal = NativeUIProjection.PickerStartRefusal(NativeUIProjection.PickerDeckGate.MissingCards, "Deck", rows);
+            string stable = NativeUIProjection.PickerRefusalStableMessage(NativeUIProjection.PickerDeckGate.MissingCards, refusal, rows);
+            Check(stable == NativeUIProjection.PickerPlayTooltipHeadline,
+                "premise: the popup opens on the stable headline: " + (stable ?? "null"));
+            NativeUIProjection.PickerRefusalAcquire step =
+                NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, stable);
+            Check(step != null && step.Acquired && step.CardId == first,
+                "the stable answer must craft the same first card as the raw one: "
+                    + (step == null ? "null" : step.CardId) + " expected " + first);
+            stableText = step.Text;
+        });
+        Check(rawText != null && stableText != null && first != null, "premise: both saves answered with a body");
+        Check(stableText.StartsWith(NativeUIProjection.PickerPlayTooltipHeadline, StringComparison.Ordinal),
+            "the confirm answer's body must open on the stable headline: " + stableText.Replace("\n", "\\n"));
+        Check(!stableText.Contains("缺 3 张", StringComparison.Ordinal),
+            "the confirm answer's body must not keep the old count: " + stableText.Replace("\n", "\\n"));
+        Check(!stableText.Contains(first, StringComparison.Ordinal),
+            "the confirm answer's body must not name the card it just crafted: " + stableText.Replace("\n", "\\n"));
+        Check(stableText.Split(new[] { " Missing: " }, StringSplitOptions.None).Length - 1 == 1,
+            "the confirm answer's body must print the missing list once: " + stableText.Replace("\n", "\\n"));
+        Check(!string.Equals(rawText, stableText, StringComparison.Ordinal),
+            "premise: the two calls must be told apart by their message");
+
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the confirm-answer guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+        string show = ProbeBody(source, "private static void ShowPickerStartRefusal(",
+            "private static AlertPopup OpenPickerRefusal(");
+        Check(show.Length > 0, "premise: the picker refusal body is readable");
+        Check(show.Contains("AcquireMissingCopyForPopup(Profile, deckId, popupMessage, pickerRefusalCraftTarget)",
+                StringComparison.Ordinal),
+            "the CONFIRM answer must run the shared projection on the stable headline, not on the raw refusal");
+        Check(!show.Contains("AcquireMissingCopyForPopup(Profile, deckId, refusal,", StringComparison.Ordinal),
+            "the raw refusal must not reach the shared projection");
+    }
+
     internal static void Run()
     {
         PickerPlayTooltip_MissingCardsNamesThreeAndTheTotal();
@@ -3628,6 +3700,7 @@ internal static class MissingDeckCardListChecks
         PickerRefusalKeyboard_CanCycleTheCraftTargetRow();
         PickerRefusalBody_ZeroPayableRowStillNamesTheDustShortfall();
         PickerRefusalCraftBody_RecomputesCountAfterCraftWithRealRefusal();
+        PickerRefusalCraftBody_ConfirmCallbackUsesStableHeadline();
         PickerRefusalKeyboard_CycleRebuildsBodyFromRawMessage();
         PickerRefusalCraftTarget_IsVisibleInTheRebuiltBody();
         PickerRefusalCraftTarget_OpeningBodyMarksTheDefaultEnterRow();
