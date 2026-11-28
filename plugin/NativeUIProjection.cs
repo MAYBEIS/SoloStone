@@ -39,13 +39,22 @@ internal static class NativeUIProjection
             ? "当前牌库含标准模式不支持的卡牌，无法切换为狂野模式；请先移除这些卡或改用标准模式。"
             : "当前牌库含狂野专属卡，无法切换为标准模式；请先移除这些卡或改用狂野模式。";
 
-    // 改动95: the Wild channel raises its own refusal (LocalShop) when the main deck has no Wild card but the
-    // sideboard still holds a Past card. Only that failure is the player's to fix, so the popup keys off this one
-    // marker instead of every exception the format write can throw (I/O, deck size, ...).
+    // 改动95/98: the Wild channel raises its own refusal (LocalShop) when the main deck has no Wild card but the
+    // sideboard still holds a Past card. LocalProfile rethrows it as "Invalid saved local draft." with the channel
+    // refusal as InnerException, so the check walks the chain; it matches the refusal's own message prefix, never a
+    // bare Contains, so a deck name or an I/O message that merely mentions the phrase cannot open the popup.
     internal const string WildChannelRefusalMarker = "outside the Wild channel";
+    internal const string WildChannelRefusalPrefix = "Sideboard card is outside the Wild channel:";
 
-    internal static bool IsWildChannelRefusal(string message) =>
-        message != null && message.Contains(WildChannelRefusalMarker, StringComparison.Ordinal);
+    internal static bool IsWildChannelRefusal(Exception error)
+    {
+        for (Exception current = error; current != null; current = current.InnerException)
+            if (current is InvalidOperationException
+                && current.Message != null
+                && current.Message.StartsWith(WildChannelRefusalPrefix, StringComparison.Ordinal))
+                return true;
+        return false;
+    }
 
     // 改动97: the native picker applies Options.SetFormatType before Keep() can refuse the write, and LocalDeckFormat
     // derives from Options.GetFormatType(); a refused switch would otherwise leave the medals, deck header and

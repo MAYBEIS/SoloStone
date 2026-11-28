@@ -74,22 +74,38 @@ internal static class FormatSwitchRefusalChecks
             "showing the refusal must not throw into the picker path");
     }
 
-    // 用例C: 改动95 - only the Wild channel's own refusal message is recognised; anything else (I/O, deck size) is not.
+    // 用例C: 改动95/98 - only the Wild channel's own refusal is recognised, and it is recognised through the
+    // LocalProfile rethrow chain; anything else (I/O, deck size, a message that merely mentions the phrase) is not.
     internal static void WildChannelRefusalIsRecognisedNarrowly()
     {
-        Check(NativeUIProjection.IsWildChannelRefusal("Sideboard card is outside the Wild channel: foo"),
+        Check(NativeUIProjection.IsWildChannelRefusal(
+                new InvalidOperationException(NativeUIProjection.WildChannelRefusalPrefix + " foo")),
             "the Wild channel refusal message must be recognised");
-        Check(!NativeUIProjection.IsWildChannelRefusal("disk I/O error"),
+        Check(!NativeUIProjection.IsWildChannelRefusal(new InvalidOperationException("disk I/O error")),
             "an unrelated failure must not be taken for the Wild channel refusal");
         Check(!NativeUIProjection.IsWildChannelRefusal(null),
-            "a missing message must not be taken for the Wild channel refusal");
+            "a missing exception must not be taken for the Wild channel refusal");
+
+        // 改动98 A 级：真实的重抛链。LocalProfile 把通道拒绝包成 "Invalid saved local draft."，顶层消息不含前缀，
+        // 只有沿 InnerException 找到内层 InvalidOperationException 才算拒绝，否则改动93 的弹窗永远不触发。
+        var nested = new InvalidOperationException("Invalid saved local draft.",
+            new InvalidOperationException(NativeUIProjection.WildChannelRefusalPrefix + " GVG_058"));
+        Check(NativeUIProjection.IsWildChannelRefusal(nested),
+            "the wrapped LocalProfile refusal must still open the popup");
+
+        // 反例：包装的 I/O 失败、只把短语写在普通消息里的异常，都不得误弹。
+        Check(!NativeUIProjection.IsWildChannelRefusal(new InvalidOperationException("Invalid saved local draft.",
+                new InvalidOperationException("disk I/O error"))),
+            "a wrapped disk failure must not be taken for the Wild channel refusal");
+        Check(!NativeUIProjection.IsWildChannelRefusal(new Exception("my deck name contains outside the Wild channel")),
+            "a message that merely mentions the phrase must not open the popup");
 
         string root = RepoRoot.Find("plugin/LocalShop.cs");
         Check(root != null, "the repository root must be readable for the Wild channel guard");
         string shop = File.ReadAllText(Path.Combine(root, "plugin", "LocalShop.cs"));
-        string throwText = "InvalidOperationException(\"Sideboard card is " + NativeUIProjection.WildChannelRefusalMarker + ": \" + name)";
+        string throwText = "InvalidOperationException(\"" + NativeUIProjection.WildChannelRefusalPrefix + " \" + name)";
         Check(shop.Contains(throwText, StringComparison.Ordinal),
-            "the LocalShop refusal must still carry the marker the popup test reads: " + throwText);
+            "the LocalShop refusal must still start with the prefix the popup test reads: " + throwText);
     }
 
     // 用例D: 改动95 - the catch keeps logging every failure but only the Wild channel refusal reaches the popup.
@@ -107,10 +123,10 @@ internal static class FormatSwitchRefusalChecks
         string afterFormat = formatAt < 0 ? "" : keep.Substring(formatAt);
         Check(afterFormat.Contains("NATIVE_FORMAT format not remembered", StringComparison.Ordinal),
             "the warning log must stay for every refused format write");
-        string guard = "if (NativeUIProjection.IsWildChannelRefusal(error.Message))";
+        string guard = "if (NativeUIProjection.IsWildChannelRefusal(error))";
         int guardAt = afterFormat.IndexOf(guard, StringComparison.Ordinal);
         int popupAt = afterFormat.IndexOf("NativeUIProbe.ShowFormatSwitchRefusal(wild)", StringComparison.Ordinal);
-        Check(guardAt > 0, "the popup must be guarded by IsWildChannelRefusal(error.Message): " + guard);
+        Check(guardAt > 0, "the popup must be guarded by IsWildChannelRefusal(error): " + guard);
         Check(popupAt > guardAt && popupAt - guardAt < 240,
             "ShowFormatSwitchRefusal(wild) must sit in the guarded branch that follows IsWildChannelRefusal");
         Check(CountOf(keep, "IsWildChannelRefusal") == 1,
