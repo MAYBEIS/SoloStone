@@ -230,6 +230,31 @@ internal static class MissingDeckCardListChecks
         return unowned;
     }
 
+    // 改动101 fixture: the same three unowned Standard cards, but the ordinal-first card fills two slots, so the first
+    // missing row misses two copies and stays missing after the middle row is crafted. That keeps 改动83's still-missing
+    // row reachable while 改动89's forward keyboard walk runs over one deck.
+    private static string[] MissingThreeWithFirstTwoFixture(LocalProfile profile)
+    {
+        var cards = LocalDecks.Get("mage").CardIds.ToArray();
+        cards[0] = PastCard;
+        string[] ordered = LocalShop.StandardCollectionCards
+            .Where(card => card != null && card.Implemented && LocalCardCatalog.InActiveMeta(card)
+                && LocalDecks.IsAllowedInDeck(card, SabberStoneCore.Enums.CardClass.MAGE)
+                && !profile.OwnedCards.Any(owned => owned.Id == card.Id))
+            .Select(card => card.Id).Distinct(StringComparer.Ordinal).Take(3)
+            .OrderBy(id => id, StringComparer.Ordinal).ToArray();
+        Check(ordered.Length == 3, "the fixture must find three unowned Standard cards: " + ordered.Length);
+        string first = ordered[0];
+        cards[1] = first;
+        cards[2] = first;
+        cards[3] = ordered[1];
+        cards[4] = ordered[2];
+        profile.SaveDeck("Picker collection route", "HERO_08", cards);
+        List<string> missing = profile.MissingDeckCards(profile.CustomDeck.Id).ToList();
+        Check(missing.Count == 3, "premise: the deck misses three rows: " + string.Join(" | ", missing));
+        Check(missing[0] == first + " ×2", "premise: the first row misses two copies: " + missing[0]);
+        return ordered;
+    }
     // 改动67 fixture: a mage deck that replaces two starter cards with unowned Standard copies, so the edited deck has
     // exactly two missing slots through the one missing list every 改动 before this one already reads.
     private static string[] MissingTwoFixture(LocalProfile profile)
@@ -1234,7 +1259,7 @@ internal static class MissingDeckCardListChecks
         WithProfile("refusal-craft-continues-forward", profile =>
         {
             GiveDust(profile);
-            MissingThreeFixture(profile);
+            MissingThreeWithFirstTwoFixture(profile);
             LocalCustomDeck draft = profile.CustomDeck;
             const string Message = "This deck is incomplete.";
             List<string> before = profile.MissingDeckCards(draft.Id).ToList();
@@ -1242,6 +1267,7 @@ internal static class MissingDeckCardListChecks
             var entriesBefore = NativeUIProjection.PickerRefusalCraftEntries(profile, before);
             Check(entriesBefore.Count == 3,
                 "premise: all three rows are payable: " + string.Join(" | ", entriesBefore.Select(entry => entry.CardId)));
+            Check(entriesBefore[0].Copies == 2, "premise: the first payable row misses two copies: " + entriesBefore[0].Copies);
             NativeUIProjection.PickerRefusalCraftEntry second = entriesBefore[1];
             NativeUIProjection.PickerRefusalAcquire step =
                 NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, Message, second.CardId);
@@ -1256,6 +1282,7 @@ internal static class MissingDeckCardListChecks
                 "the popup answer must remember the rows it opened with: " + string.Join(" | ", step.BeforeRows));
             var entriesAfter = NativeUIProjection.PickerRefusalCraftEntries(profile, after);
             Check(entriesAfter.Count == 2, "premise: two payable rows are left: " + entriesAfter.Count);
+            Check(entriesAfter[0].CardId == entriesBefore[0].CardId, "the two-copy row must stay first after the middle row craft");
             Check(entriesAfter[0].CardId == entriesBefore[0].CardId && entriesAfter[1].CardId == entriesBefore[2].CardId,
                 "premise: the rows left are the first and the third: "
                     + string.Join(" | ", entriesAfter.Select(entry => entry.CardId)));
@@ -1270,18 +1297,10 @@ internal static class MissingDeckCardListChecks
             string marked = body.Split('\n').FirstOrDefault(row => row.Contains(next, StringComparison.Ordinal));
             Check(marked != null && marked.Contains(mark, StringComparison.Ordinal),
                 "the third row must be the one the mark sits on: " + body);
-            // 改动80/83 kept: the last payable row has nothing behind it, so the target wraps back to the first one.
-            NativeUIProjection.PickerRefusalAcquire last =
-                NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, Message, entriesAfter[1].CardId);
-            Check(last != null && last.Acquired && !last.Close,
-                "premise: the last payable row leaves one row behind: " + (last == null ? "null" : last.Close.ToString()));
-            Check(NativeUIProjection.PickerRefusalCraftTargetAfterCraft(profile, last.BeforeRows, last.Rows, last.CardId)
-                    == entriesAfter[0].CardId,
-                "the last payable row must wrap the craft target back to the first one");
             // 改动83 kept: a row that is still missing after the craft keeps its count and hands the keyboard to the row
             // behind it. The answer reads that from the rows it opened with, so the target is the row after the crafted
             // position, never the first row.
-            Check(entriesAfter[0].Copies > 1, "premise: the first row misses more than one copy: " + entriesAfter[0].Copies);
+            Check(entriesAfter[0].Copies == 2, "premise: the two-copy row still misses two copies after the middle row craft: " + entriesAfter[0].Copies);
             NativeUIProjection.PickerRefusalAcquire still =
                 NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, Message, entriesAfter[0].CardId);
             Check(still != null && still.Acquired && !still.Close,
@@ -1291,6 +1310,14 @@ internal static class MissingDeckCardListChecks
             Check(NativeUIProjection.PickerRefusalCraftTargetAfterCraft(profile, still.BeforeRows, still.Rows, still.CardId)
                     == entriesAfter[1].CardId,
                 "a row that stays missing must hand the keyboard to the row behind it");
+            // 改动80/83 kept: the last payable row has nothing behind it, so the target wraps back to the first one.
+            NativeUIProjection.PickerRefusalAcquire last =
+                NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, Message, entriesAfter[1].CardId);
+            Check(last != null && last.Acquired && !last.Close,
+                "premise: the last payable row leaves one row behind: " + (last == null ? "null" : last.Close.ToString()));
+            Check(NativeUIProjection.PickerRefusalCraftTargetAfterCraft(profile, last.BeforeRows, last.Rows, last.CardId)
+                    == entriesAfter[0].CardId,
+                "the last payable row must wrap the craft target back to the first one");
             // An answer that remembers nothing (no rows before the craft) keeps 改动83's reading exactly.
             Check(NativeUIProjection.PickerRefusalCraftTargetAfterCraft(profile, Array.Empty<string>(), still.Rows, still.CardId)
                     == NativeUIProjection.PickerRefusalCraftTargetNext(profile, still.Rows, still.CardId),
