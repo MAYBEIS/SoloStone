@@ -1073,8 +1073,11 @@ internal static class MissingDeckCardListChecks
         string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
         string handler = ProbeBody(source, "private static void ShowPickerStartRefusal(",
             "// Gated while a native presentation owns HUB input");
-        int armAt = handler.IndexOf("ArmPickerRefusalCloseReturn(deckId, step.CardId)", StringComparison.Ordinal);
-        int hideAt = handler.IndexOf("HidePickerRefusal(info)", StringComparison.Ordinal);
+        // 改动88 gives the answer a second close route (no payable row left), so the order is read from the close
+        // branch's own body: it must arm the hand-back before it hides the popup.
+        string closeRoute = ProbeBody(handler, "if (step.Close)", "string nextTarget =");
+        int armAt = closeRoute.IndexOf("ArmPickerRefusalCloseReturn(deckId, step.CardId)", StringComparison.Ordinal);
+        int hideAt = closeRoute.IndexOf("HidePickerRefusal(info)", StringComparison.Ordinal);
         Check(armAt >= 0 && hideAt > armAt,
             "the close must hand the keyboard back before it hides the popup");
         string arm = ProbeBody(source, "private static void ArmPickerRefusalCloseReturn(",
@@ -1362,10 +1365,11 @@ internal static class MissingDeckCardListChecks
             "// Gated while a native presentation owns HUB input");
         Check(handler.Split(new[] { "if (step.Close)" }, StringSplitOptions.None).Length - 1 == 1,
             "the dialog must have exactly one close route");
-        // 改动87: the answer that finds nothing to craft closes through the same hide path, so the popup never keeps
-        // a live ACQUIRE key over a deck with no payable row. Two hide sites: the close route and that exhausted press.
-        Check(handler.Split(new[] { "HidePickerRefusal(info)" }, StringSplitOptions.None).Length - 1 == 2,
-            "the dialog must hide the popup from the close route and the exhausted acquire answer only");
+        // 改动87/88: the answer that finds nothing to craft, and the craft that leaves no payable row behind, close
+        // through the same hide path, so the popup never keeps a live ACQUIRE key over a deck with no payable row.
+        // Three hide sites: the close route and those two exhausted answers.
+        Check(handler.Split(new[] { "HidePickerRefusal(info)" }, StringSplitOptions.None).Length - 1 == 3,
+            "the dialog must hide the popup from the close route and the two exhausted acquire answers only");
         Check(handler.Contains("ArmPickerRefusalCloseReturn(deckId, step.CardId)", StringComparison.Ordinal),
             "that close route must arm the 改动72 hand-back for the card it completed");
     }
@@ -1675,8 +1679,10 @@ internal static class MissingDeckCardListChecks
                 "the next target's own row must carry the mark: " + body);
             Check(body.Split(new[] { Message }, StringSplitOptions.None).Length - 1 == 1,
                 "the rebuilt body must print the refusal wording exactly once: " + body);
-            Check(body.Split('\n').Last() == NativeUIProjection.PickerRefusalCraftBody(Message, after, profile)
-                    .Split('\n').Last(),
+            // 改动88: with one payable row left, the marked row is also the row NativeUIProjection.PickerRefusalCraftBody
+            // marks from the raw message, so the two readings are compared without the mark itself.
+            Check(body.Split('\n').Last().Replace(mark, "") == NativeUIProjection.PickerRefusalCraftBody(Message, after, profile)
+                    .Split('\n').Last().Replace(mark, ""),
                 "the mark must not disturb the closing tally: " + body.Split('\n').Last());
             string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
             Check(root != null, "the repository root must be readable for the popup keyboard guard");
@@ -1852,9 +1858,9 @@ internal static class MissingDeckCardListChecks
     }
 
     // 改动88 red phase: the add at b85342e and the guard body landed in one commit, so the revert that proves the guard
-    // can fail is kept as its own test. Cutting the source at \"arm = be the branch that hides the popup when no payable
-    // row is left; the recomputed dialog, the hand-back and the hide must all sit in it and the answer must still reach
-    // the target advance, which only a dialog keeps open can.
+    // can fail is kept as its own test. It slices the source between the close branch and the target advance - the only
+    // place the exhausted answer can live - and requires the recomputed dialog, the hand-back and the hide there. With
+    // the 改动87 source that span is empty, so the guard fails.
     internal static void PickerRefusalCraft_ExhaustedPayableRowsCloseImmediatelyRedPhase()
     {
         string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
