@@ -47,6 +47,12 @@ internal static class NativeUIProjection
     internal static bool IsWildChannelRefusal(string message) =>
         message != null && message.Contains(WildChannelRefusalMarker, StringComparison.Ordinal);
 
+    // 改动97: the native picker applies Options.SetFormatType before Keep() can refuse the write, and LocalDeckFormat
+    // derives from Options.GetFormatType(); a refused switch would otherwise leave the medals, deck header and
+    // collection filter on the requested format while the save still prefers the old one. Pure rule: only a request
+    // that differs from the remembered format needs that rollback.
+    internal static bool FormatSwitchNeedsRollback(bool requestedWild, bool rememberedWild) => requestedWild != rememberedWild;
+
     // Native collection rows: every owned (card, version) plus one Normal copy of each cosmetic hero.
     internal static IEnumerable<LocalCardCount> CollectionStacks(LocalProfile profile) => profile.OwnedCards
         .Concat(CosmeticHeroes(profile).Select(id => new LocalCardCount { Id = id, Count = 1 }));

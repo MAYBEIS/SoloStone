@@ -11,6 +11,7 @@ internal static class FormatSwitchRefusalChecks
         RefusalIsWiredIntoTheKeepPath();
         WildChannelRefusalIsRecognisedNarrowly();
         RefusalPopupOnlyFiresForTheWildChannel();
+        RejectedFormatSwitch_RestoresTheRememberedFormat();
     }
 
     static void Check(bool ok, string message) { if (!ok) throw new Exception(message); }
@@ -117,6 +118,47 @@ internal static class FormatSwitchRefusalChecks
         Check(!SliceOf(keep, "SetPreferredPlayMode(casual)", "profile.SetPreferredFormat(wild)")
                 .Contains("IsWildChannelRefusal", StringComparison.Ordinal),
             "the play-mode failure must not be re-gated by the Wild channel condition");
+    }
+
+    // 用例E: 改动97 - the native picker applies Options.SetFormatType before Keep() refuses the write, so a rejected
+    // switch must restore the remembered format; otherwise the medals, deck header and collection filter stay on the
+    // requested format while the save still says Wild (a half switch the popup does not explain).
+    internal static void RejectedFormatSwitch_RestoresTheRememberedFormat()
+    {
+        Check(NativeUIProjection.FormatSwitchNeedsRollback(false, true),
+            "a Standard request against a remembered Wild save needs the display rolled back");
+        Check(!NativeUIProjection.FormatSwitchNeedsRollback(true, true),
+            "a Wild request against a remembered Wild save must not roll the display back");
+        Check(NativeUIProjection.FormatSwitchNeedsRollback(true, false),
+            "a Wild request against a remembered Standard save needs the display rolled back");
+
+        string root = RepoRoot.Find("plugin/NativeFormatLock.cs");
+        Check(root != null, "the repository root must be readable for the rollback guard");
+        string lockSource = File.ReadAllText(Path.Combine(root, "plugin", "NativeFormatLock.cs"));
+
+        string keep = SliceOf(lockSource, "private static void Keep(VisualsFormatType mode)", "// Options.SetInRankedPlayMode");
+        Check(keep.Length > 0, "Keep() must be findable for the rollback guard");
+        Check(CountOf(keep, "RestoreRememberedFormat(wild)") == 1,
+            "the format catch must restore the remembered display exactly once");
+        int warningAt = keep.IndexOf("NATIVE_FORMAT format not remembered", StringComparison.Ordinal);
+        int popupAt = keep.IndexOf("NativeUIProbe.ShowFormatSwitchRefusal(wild)", StringComparison.Ordinal);
+        int restoreAt = keep.IndexOf("RestoreRememberedFormat(wild)", StringComparison.Ordinal);
+        Check(warningAt > 0, "the existing warning log must stay inside the format catch");
+        Check(popupAt > warningAt, "the popup must stay in the format catch after its warning");
+        Check(restoreAt > popupAt,
+            "the rollback must follow the refusal popup, inside the same catch");
+        Check(CountOf(keep, "ShowFormatSwitchRefusal") == 1,
+            "the rollback must not add a second popup to Keep()");
+
+        string restore = SliceOf(lockSource, "private static void RestoreRememberedFormat(bool requestedWild)",
+            "private static void Keep(VisualsFormatType mode)");
+        Check(restore.Length > 0, "RestoreRememberedFormat must be defined above Keep()");
+        Check(CountOf(restore, "NativeUIProjection.FormatSwitchNeedsRollback") == 1,
+            "the rollback must be gated by the pure rollback rule");
+        Check(CountOf(restore, "Options.SetFormatType(profile.PrefersWild ? FormatType.FT_WILD : FormatType.FT_STANDARD)") == 1,
+            "the rollback must set the native format from the remembered preference");
+        Check(!restore.Contains("ShowFormatSwitchRefusal", StringComparison.Ordinal),
+            "the rollback must never raise a second refusal popup");
     }
 
     static int CountOf(string source, string token)

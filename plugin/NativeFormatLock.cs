@@ -122,6 +122,22 @@ internal static class NativeFormatLock
         return __exception;
     }
 
+    // 改动97: a refused format write must not leave a half-switched display. The native picker applies
+    // Options.SetFormatType before Keep() runs and LocalDeckFormat derives from Options.GetFormatType(), so a
+    // rejected switch would otherwise show the requested format's medals and deck header while the save still
+    // prefers the old one. Best effort: a failure is logged and never becomes a second popup for the same click.
+    private static void RestoreRememberedFormat(bool requestedWild)
+    {
+        try
+        {
+            var profile = LocalLadder.Profile;
+            if (profile == null || !NativeUIProjection.FormatSwitchNeedsRollback(requestedWild, profile.PrefersWild)) return;
+            Options.SetFormatType(profile.PrefersWild ? FormatType.FT_WILD : FormatType.FT_STANDARD);
+            log?.LogInfo("NATIVE_FORMAT display restored to " + (profile.PrefersWild ? "Wild" : "Standard"));
+        }
+        catch (Exception error) { log?.LogWarning("NATIVE_FORMAT display not restored: " + error.Message); }
+    }
+
     // The picker's two axes are independent: Wild/Standard is the deck format, Ranked/Casual is the play mode.
     private static void Keep(VisualsFormatType mode)
     {
@@ -153,6 +169,9 @@ internal static class NativeFormatLock
                     // in the deck) is reported to the player; an I/O or deck-size failure must not claim it.
                     log?.LogWarning("NATIVE_FORMAT format not remembered: " + error.Message);
                     if (NativeUIProjection.IsWildChannelRefusal(error.Message)) NativeUIProbe.ShowFormatSwitchRefusal(wild);
+                    // The picker already applied Options.SetFormatType before this catch, so the display would stay on
+                    // the refused format; the popup above explains the switch, this puts the display back.
+                    RestoreRememberedFormat(wild);
                 }
             }
         }
