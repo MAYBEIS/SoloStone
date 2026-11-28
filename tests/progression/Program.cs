@@ -64,6 +64,7 @@ if (args.Length == 0)
     DeckInferenceOptionChecks.Run();
     MasteryChecks.Run();
     CurrentV14ProgressionChecks.Run();
+    TierCatchUpChecks.Run();
     // The gate runs only this no-argument path; keep the save-catalog/cheat checks in it.
     var gateCatalogRoot = Path.Combine(Path.GetTempPath(), "hs-profile-catalog-" + Guid.NewGuid());
     Directory.CreateDirectory(gateCatalogRoot);

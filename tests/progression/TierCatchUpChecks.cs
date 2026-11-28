@@ -1,0 +1,64 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Xml.Serialization;
+
+internal static class TierCatchUpChecks
+{
+    private static void Check(bool condition, string message)
+    {
+        if (!condition) throw new Exception("Tier catch-up: " + message);
+    }
+
+    internal static void Run()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "hs-tier-catchup-" + Guid.NewGuid());
+        Directory.CreateDirectory(root);
+        try { LatchResets(root); }
+        finally { Directory.Delete(root, true); }
+        Console.WriteLine("PASS milestone catch-up latch resets after a failed enqueue and after acknowledgement");
+    }
+
+    // A rule-0 shape no V13+ build writes, used here only to obtain a real pending catch-up receipt.
+    private static string PendingProfile(string root)
+    {
+        string legacy = Path.Combine(root, "profile.xml");
+        var slot = ProfileCatalog.Create(legacy, "Catch-up", new ProfileOptions());
+        string path = ProfileCatalog.ProfilePathForId(legacy, slot.Id);
+        LocalProfileData saved;
+        using (var stream = File.OpenRead(path))
+            saved = (LocalProfileData)new XmlSerializer(typeof(LocalProfileData)).Deserialize(stream);
+        saved.LadderRuleVersion = 0; saved.LadderState = null;
+        saved.Matches = Enumerable.Range(0, 15).Select(index => {
+            string id = Guid.NewGuid().ToString(); int seed = index; LocalReward reward;
+            do reward = LocalEconomy.RewardV4("Won", 10, false, LocalEconomy.RewardRollSeed(id, seed++));
+            while (reward.Dust != 0);
+            return new LocalMatchRecord { Id = id, Deck = "mage", DeckHero = "HERO_08", Opponent = "priest", Seed = seed - 1,
+                StartedUtc = "2026-10-24T00:00:00.0000000Z", Result = "Won", Turns = 10,
+                RewardVersion = 4, RewardFacts = new LocalRewardFacts(), Gold = GrindTiers.Standard.Gold(reward.Gold) };
+        }).ToList();
+        saved.GoldBalance = saved.Matches.Sum(match => match.Gold);
+        using (var stream = File.Create(path)) new XmlSerializer(typeof(LocalProfileData)).Serialize(stream, saved);
+        return path;
+    }
+
+    private static void LatchResets(string root)
+    {
+        using var profile = new LocalProfile(PendingProfile(root));
+        Check(profile.PendingMilestoneCatchUp != null, "fixture has no pending catch-up receipt");
+        var catchUp = new LocalTierRewardCatchUp();
+        var errors = new List<Exception>();
+        int failed = 0, presented = 0;
+        catchUp.Update(profile, true, (_, __) => {
+            failed++;
+            throw new InvalidOperationException("enqueue exploded");
+        }, error => errors.Add(error));
+        Check(failed == 1 && errors.Count == 1, "the exploding enqueue was not attempted once or not logged");
+        catchUp.Update(profile, true, (receipt, done) => { presented++; done(); }, error => errors.Add(error));
+        Check(presented == 1, "the retry after a failed enqueue never reached the presenter (queued latch stuck)");
+        Check(profile.PendingMilestoneCatchUp == null, "the accepted presentation did not acknowledge the receipt");
+        catchUp.Update(profile, true, (_, __) => presented++, error => errors.Add(error));
+        Check(presented == 1, "an acknowledged receipt was queued again");
+    }
+}
