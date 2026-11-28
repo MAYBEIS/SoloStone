@@ -1061,8 +1061,13 @@ internal static class NativeUIProjection
         if (profile == null) return null;
         IReadOnlyList<string> before = PickerRefusalRows(profile, deckId);
         string card = PickerRefusalCraftTarget(profile, before, cardId);
-        if (card == null) card = cardId == null ? PickerPlayFirstMissingCard(before) : null;
-        if (card == null) return new PickerRefusalAcquire { Rows = before, Text = message, Close = false, Acquired = false };
+        // 改动84: a deck with no payable row (an empty dust balance, a card the crafting rule refuses) has no craft target to
+        // click, so the answer must not run a batch the dust cannot pay for. It answers with the popup body it read, which
+        // already names the shortfall, and changes nothing - the same decision the popup's entries take.
+        if (card == null)
+            return new PickerRefusalAcquire {
+                Rows = before, Text = PickerRefusalCraftBody(message, before, profile), Close = false, Acquired = false
+            };
         bool acquired = false;
         try {
             CraftPlan plan = new LocalCraftingLedger(profile).CommitBatch(card, CraftDirection.Craft, 1,

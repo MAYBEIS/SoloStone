@@ -1096,6 +1096,47 @@ internal static class MissingDeckCardListChecks
         });
     }
 
+    // 改动84 A: an acquire with no payable row must never hand the craft to a card the dust cannot buy. The popup body
+    // already names the shortfall ("粉尘不足：需 X，现有 Y"), so the answer the click gets back must say the same thing
+    // instead of running a craft that fails behind the player's back, and the deck's rows must stand exactly as they were.
+    internal static void PickerRefusalAcquire_NoPayableRowNeverCraftsAnUnpayableCard()
+    {
+        WithProfile("refusal-acquire-no-payable", profile =>
+        {
+            MissingTwoFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            List<string> rows = profile.MissingDeckCards(draft.Id).ToList();
+            Check(!profile.InfiniteDust && profile.DustBalance == 0, "premise: the save has no dust to pay a craft");
+            Check(NativeUIProjection.PickerRefusalCraftEntries(profile, rows).Count == 0,
+                "premise: an empty dust balance keeps every row bare");
+            const string Message = "This deck is incomplete.";
+            NativeUIProjection.PickerRefusalAcquire step =
+                NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, Message);
+            Check(step != null && !step.Acquired && !step.Close,
+                "an acquire with no payable row must not craft and must keep the popup open: "
+                    + (step == null ? "null" : "acquired=" + step.Acquired + " close=" + step.Close));
+            List<string> after = profile.MissingDeckCards(draft.Id).ToList();
+            Check(after.SequenceEqual(rows),
+                "an acquire with no payable row must leave every row as it was: " + string.Join(" | ", after));
+            Check(step.Text == NativeUIProjection.PickerRefusalCraftBody(Message, rows, profile),
+                "the refused body must be the popup body for the rows that are left: [" + (step.Text ?? "null") + "]");
+            Check(step.Text != null && step.Text.Contains("粉尘不足", StringComparison.Ordinal),
+                "the refused body must name the shortfall: [" + (step.Text ?? "null") + "]");
+            Check(step.Text != null && Occurrences(step.Text, Message) == 1,
+                "the refusal sentence must be printed exactly once: [" + (step.Text ?? "null") + "]");
+
+            string root = RepoRoot.Find("plugin/NativeUIProjection.cs");
+            Check(root != null, "the repository root must be readable for the acquire guard");
+            string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProjection.cs"));
+            string acquire = ProbeBody(source, "internal static PickerRefusalAcquire AcquireMissingCopyForPopup(",
+                "private static IReadOnlyList<string> PickerRefusalRows(");
+            Check(!acquire.Contains("PickerPlayFirstMissingCard(before)", StringComparison.Ordinal),
+                "the acquire answer must not fall back to crafting a card it never priced: " + acquire);
+            Check(acquire.Contains("Text = PickerRefusalCraftBody(message, before, profile)", StringComparison.Ordinal),
+                "a refused acquire must answer with the popup body for the rows it read: " + acquire);
+        });
+    }
+
     // 改动73 B: the entry appears only where the save can really craft the card. An empty dust balance, and a card the
     // crafting rule refuses outright (Core cards, free cards, grant-only cards), both keep the row bare, and the click
     // target refuses as well instead of crafting something the rules do not allow.
@@ -3152,6 +3193,7 @@ internal static class MissingDeckCardListChecks
         PickerRefusalClose_OneGapLeftKeepsThePopupOpen();
         PickerRefusalClose_HandsTheKeyboardBackToTheCompletedSlot();
         PickerRefusalCraft_VisibleEntryCraftsThatRow();
+        PickerRefusalAcquire_NoPayableRowNeverCraftsAnUnpayableCard();
         PickerRefusalCraft_UnpayableOrIneligibleRowKeepsNoEntry();
         PickerRefusalCraft_RowCraftLeavesTheListAndKeepsTheTally();
         PickerRefusalCraft_LastRowClosesAndReturnsFocus();
