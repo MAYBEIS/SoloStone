@@ -1779,6 +1779,78 @@ internal static class MissingDeckCardListChecks
         });
     }
 
+    // 改动88: the craft that spends the last payable row leaves the popup with nothing to press. 改动87 closed it only
+    // on the next Enter or ACQUIRE, so the button still promised a craft the dust no longer pays for, against the 改动85/86
+    // rule that a popup with no payable row offers no ACQUIRE. The answer now re-asks the projection for the dialog on the
+    // rows the craft left; a null dialog (no payable row left) hands the keyboard back and closes at once.
+    internal static void PickerRefusalCraft_ExhaustedPayableRowsCloseImmediatelyAndHandBackFocus()
+    {
+        WithProfile("refusal-exhausted-rows-close", profile =>
+        {
+            GiveDust(profile);
+            // Same fixture as 改动87: one card, two copies missing, dust for one copy only. The unowned card fills the
+            // first slot and is added a second time through the editor; the second slot holds a card the profile owns.
+            string[] unowned = MissingTwoFixture(profile);
+            var cards = LocalDecks.Get("mage").CardIds.ToArray();
+            string owned = LocalShop.StandardCollectionCards
+                .Where(card => card != null && card.Implemented && LocalCardCatalog.InActiveMeta(card)
+                    && LocalDecks.IsAllowedInDeck(card, SabberStoneCore.Enums.CardClass.MAGE)
+                    && profile.OwnedCards.Any(row => row.Id == card.Id)
+                    && !cards.Contains(card.Id))
+                .Select(card => card.Id).Distinct(StringComparer.Ordinal).FirstOrDefault();
+            Check(owned != null, "premise: the fixture finds a Standard mage card the profile owns");
+            cards[0] = unowned[0];
+            cards[1] = unowned[0];
+            cards[2] = owned;
+            profile.SaveDeck("Exhausted payable rows close", "HERO_08", cards.ToList());
+            LocalCustomDeck draft = profile.CustomDeck;
+            var rows = profile.MissingDeckCards(draft.Id);
+            Check(rows.Count == 1 && RowCountOf(rows[0]) == 2,
+                "premise: the deck misses two copies of one card: " + string.Join(" | ", rows));
+            var entries = NativeUIProjection.PickerRefusalCraftEntries(profile, rows);
+            Check(entries.Count >= 1, "premise: the fixture has a payable row to spend: " + entries.Count);
+            int price = entries[0].Price;
+            Check(price > 0, "premise: a craft costs dust: " + price);
+            profile.CommitChange(next => { next.DustBalance = price; return true; });
+            rows = profile.MissingDeckCards(draft.Id);
+            entries = NativeUIProjection.PickerRefusalCraftEntries(profile, rows);
+            Check(entries.Count == 1, "premise: exactly one craft the dust still pays for: " + entries.Count);
+            string first = entries[0].CardId;
+            Check(profile.DustBalance == price, "premise: the balance pays for one craft only: " + profile.DustBalance);
+            Check(NativeUIProjection.PickerRefusalDialogFor(NativeUIProjection.PickerDeckGateFor(profile, true, draft),
+                    rows, profile) != null,
+                "premise: the popup opens with an ACQUIRE button while a payable row is left");
+            const string Message = "This deck is incomplete.";
+            NativeUIProjection.PickerRefusalAcquire step =
+                NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, Message, first);
+            Check(step != null && step.Acquired, "premise: the last payable row crafts a copy");
+            Check(step != null && !step.Close, "premise: the deck still misses a copy, so no close-by-completion");
+            Check(step != null && step.Rows.Count == 1,
+                "premise: the rows the craft left carry the one copy left: " + (step == null ? "null" : step.Rows.Count));
+            Check(NativeUIProjection.PickerRefusalCraftEntries(profile, step.Rows).Count == 0,
+                "premise: the craft spent the last payable row");
+            var gate = NativeUIProjection.PickerDeckGateFor(profile, true, draft);
+            Check(NativeUIProjection.PickerRefusalDialogFor(gate, step.Rows, profile) == null,
+                "a popup rebuilt from the leftover rows must have no ACQUIRE button");
+
+            string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+            Check(root != null, "the repository root must be readable for the popup answer guard");
+            string source = File.ReadAllText(Path.Combine(root, "plugin/NativeUIProbe.cs"));
+            string show = ProbeBody(source, "private static void ShowPickerStartRefusal(",
+                "private static AlertPopup OpenPickerRefusal(");
+            string settled = ProbeBody(show, "if (step.Close)", "string nextTarget =");
+            Check(settled.Length > 0, "premise: the acquire answer body is readable");
+            Check(settled.Contains("PickerRefusalDialogFor(gate, step.Rows, Profile)", StringComparison.Ordinal),
+                "the answer must re-ask the projection which dialog the leftover rows still give");
+            Check(settled.Contains("ArmPickerRefusalCloseReturn(deckId, step.CardId)", StringComparison.Ordinal),
+                "an exhausted answer must hand the keyboard back through the one close return");
+            Check(settled.Contains("HidePickerRefusal(info)", StringComparison.Ordinal),
+                "an exhausted answer must close the popup through the one hide path");
+            Check(!settled.Contains("pickerRefusalInfo = info;", StringComparison.Ordinal),
+                "an exhausted answer must not leave the popup's keys armed");
+        });
+    }
+
     private static string RowIdOf(string row)
     {
         int space = row.LastIndexOf(' ');
@@ -3364,6 +3436,7 @@ internal static class MissingDeckCardListChecks
         PickerRefusalCraftTarget_OpeningBodyMarksTheDefaultEnterRow();
         PickerRefusalKeyboard_CraftKeepsKeyboardArmedAndMarksNextTarget();
         PickerRefusalAcquire_ExhaustedPayableRowsLeaveNoLiveAcquireKey();
+        PickerRefusalCraft_ExhaustedPayableRowsCloseImmediatelyAndHandBackFocus();
         DeckEditorEmptyHint_EmptyDeckShowsTheLine();
         DeckEditorEmptyHint_DeckWithCardsKeepsNoLine();
         DeckEditorEmptyHintClick_OpensCollectionOnEmptyDeck();
