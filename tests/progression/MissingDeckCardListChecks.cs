@@ -1661,7 +1661,7 @@ internal static class MissingDeckCardListChecks
             Check(first != null && first.Acquired && !first.Close,
                 "premise: the crafted row leaves gaps behind and the popup stays open: "
                     + (first == null ? "null" : first.CardId + " / " + first.Close));
-            List<string> after = profile.MissingDeckCards(draft.Id);
+            List<string> after = profile.MissingDeckCards(draft.Id).ToList();
             var afterEntries = NativeUIProjection.PickerRefusalCraftEntries(profile, after);
             Check(afterEntries.Count >= 1, "premise: a payable row is left for the next press: " + afterEntries.Count);
             string expected = NativeUIProjection.PickerRefusalCraftTargetNext(profile, after, first.CardId);
@@ -1713,9 +1713,27 @@ internal static class MissingDeckCardListChecks
         WithProfile("refusal-exhausted-rows", profile =>
         {
             GiveDust(profile);
-            MissingTwoFixture(profile);
+            // 改动87 premise: one card, two copies missing, and dust for one copy only. Two different cards would leave
+            // the dust still paying for the second one whenever its price is no higher than the first's. A deck holds one
+            // copy of a card per slot, so the fixture puts the unowned card in the first slot, a card the profile owns in
+            // the second, and adds a second copy of the unowned card through the editor.
+            string[] unowned = MissingTwoFixture(profile);
+            var cards = LocalDecks.Get("mage").CardIds.ToArray();
+            string owned = LocalShop.StandardCollectionCards
+                .Where(card => card != null && card.Implemented && LocalCardCatalog.InActiveMeta(card)
+                    && LocalDecks.IsAllowedInDeck(card, SabberStoneCore.Enums.CardClass.MAGE)
+                    && profile.OwnedCards.Any(row => row.Id == card.Id)
+                    && !cards.Contains(card.Id))
+                .Select(card => card.Id).Distinct(StringComparer.Ordinal).FirstOrDefault();
+            Check(owned != null, "premise: the fixture finds a Standard mage card the profile owns");
+            cards[0] = unowned[0];
+            cards[1] = unowned[0];
+            cards[2] = owned;
+            profile.SaveDeck("Exhausted payable rows", "HERO_08", cards.ToList());
             LocalCustomDeck draft = profile.CustomDeck;
             var rows = profile.MissingDeckCards(draft.Id);
+            Check(rows.Count == 1 && RowCountOf(rows[0]) == 2,
+                "premise: the deck misses two copies of one card: " + string.Join(" | ", rows));
             var entries = NativeUIProjection.PickerRefusalCraftEntries(profile, rows);
             Check(entries.Count >= 1, "premise: the fixture has a payable row to spend: " + entries.Count);
             int price = entries[0].Price;
