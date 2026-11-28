@@ -1929,6 +1929,13 @@ internal static partial class NativeUIProbe
                     HidePickerRefusal(info);
                     return;
                 }
+                // 改动88: a craft can leave rows behind that the dust no longer pays for. The popup's ACQUIRE button was
+                // set once at open, so a live one would still promise a craft and only close the popup when pressed,
+                // against the 改动85/86 rule that a popup with no payable row offers no ACQUIRE. The answer re-asks the
+                // projection what dialog the rows it left still give; no dialog closes the popup at once, through the same
+                // return the 改动72 completion arms, so the keyboard lands back on the slot it just filled.
+                var nextDialog = NativeUIProjection.PickerRefusalDialogFor(gate, step.Rows, Profile);
+                if (nextDialog == null) { ArmPickerRefusalCloseReturn(deckId, step.CardId); HidePickerRefusal(info); return; }
                 // 改动83: a craft that leaves gaps behind keeps this popup open and the keyboard on it. The target moves
                 // on to the next payable row, so the next Enter does not hit the one just filled, and the body is rebuilt
                 // once from the raw refusal wording with that row marked - never from the body already printed.
