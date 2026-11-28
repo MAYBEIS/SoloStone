@@ -408,7 +408,7 @@ internal static partial class NativeUIProbe
             pickerRefusalCraftTarget = NativeUIProjection.PickerRefusalCraftTargetNext(Profile, rows,
                 pickerRefusalCraftTarget);
             RefreshPickerRefusal(pickerRefusalInfo,
-                NativeUIProjection.PickerRefusalCraftBody(pickerRefusalMessage, rows, Profile));
+                NativeUIProjection.PickerRefusalCraftBody(pickerRefusalMessage, rows, Profile, pickerRefusalCraftTarget));
         } catch (Exception error) { log.LogWarning("NATIVE_PICKER_REFUSAL_CYCLE " + error.Message); }
     }
 

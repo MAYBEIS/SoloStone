@@ -975,6 +975,8 @@ internal static class NativeUIProjection
         internal bool Payable { get; }
         internal long Dust { get; }
         internal const string Label = "合成";
+        // 改动81: the row the popup's Enter key would craft carries this mark, so the player can read which row is the target.
+        internal const string PickerRefusalCraftTargetMark = "▸";
         internal string Suffix => Payable
             ? " " + Label + "（" + Price + " 粉尘）"
             : " 粉尘不足：需 " + Price + "，现有 " + Dust;
@@ -1017,12 +1019,14 @@ internal static class NativeUIProjection
     // entry gains the "合成" label, so only a craftable and paid-for card shows the way to craft it. 改动74: the label is
     // a suffix on that same body, so the rows, their alignment and the closing tally are still printed once, by
     // MissingCardRefusal; the popup body and the body a recompute hands back are one string from one builder.
-    internal static string PickerRefusalCraftBody(string message, IEnumerable<string> missing, LocalProfile profile)
+    internal static string PickerRefusalCraftBody(string message, IEnumerable<string> missing, LocalProfile profile,
+        string targetCardId = null)
     {
         return MissingCardRefusal(message, missing, row =>
         {
             PickerRefusalCraftEntry entry = PickerRefusalCraftEntryFor(profile, row);
-            return entry?.Suffix;
+            if (entry == null) return entry?.Suffix;
+            return entry.CardId == targetCardId ? PickerRefusalCraftTargetMark + entry.Suffix : entry.Suffix;
         });
     }
     // The row a click on the popup's one accept answer fills: the clicked card when the per-row entry names one, else
