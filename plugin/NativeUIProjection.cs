@@ -39,6 +39,14 @@ internal static class NativeUIProjection
             ? "当前牌库含标准模式不支持的卡牌，无法切换为狂野模式；请先移除这些卡或改用标准模式。"
             : "当前牌库含狂野专属卡，无法切换为标准模式；请先移除这些卡或改用狂野模式。";
 
+    // 改动95: the Wild channel raises its own refusal (LocalShop) when the main deck has no Wild card but the
+    // sideboard still holds a Past card. Only that failure is the player's to fix, so the popup keys off this one
+    // marker instead of every exception the format write can throw (I/O, deck size, ...).
+    internal const string WildChannelRefusalMarker = "outside the Wild channel";
+
+    internal static bool IsWildChannelRefusal(string message) =>
+        message != null && message.Contains(WildChannelRefusalMarker, StringComparison.Ordinal);
+
     // Native collection rows: every owned (card, version) plus one Normal copy of each cosmetic hero.
     internal static IEnumerable<LocalCardCount> CollectionStacks(LocalProfile profile) => profile.OwnedCards
         .Concat(CosmeticHeroes(profile).Select(id => new LocalCardCount { Id = id, Count = 1 }));

@@ -9,6 +9,8 @@ internal static class FormatSwitchRefusalChecks
     {
         StandardRefusalTextIsExplicit();
         RefusalIsWiredIntoTheKeepPath();
+        WildChannelRefusalIsRecognisedNarrowly();
+        RefusalPopupOnlyFiresForTheWildChannel();
     }
 
     static void Check(bool ok, string message) { if (!ok) throw new Exception(message); }
@@ -69,6 +71,52 @@ internal static class FormatSwitchRefusalChecks
             "the refusal must use the existing popup channel");
         Check(popup.Contains("try", StringComparison.Ordinal) && popup.Contains("catch", StringComparison.Ordinal),
             "showing the refusal must not throw into the picker path");
+    }
+
+    // 用例C: 改动95 - only the Wild channel's own refusal message is recognised; anything else (I/O, deck size) is not.
+    internal static void WildChannelRefusalIsRecognisedNarrowly()
+    {
+        Check(NativeUIProjection.IsWildChannelRefusal("Sideboard card is outside the Wild channel: foo"),
+            "the Wild channel refusal message must be recognised");
+        Check(!NativeUIProjection.IsWildChannelRefusal("disk I/O error"),
+            "an unrelated failure must not be taken for the Wild channel refusal");
+        Check(!NativeUIProjection.IsWildChannelRefusal(null),
+            "a missing message must not be taken for the Wild channel refusal");
+
+        string root = RepoRoot.Find("plugin/LocalShop.cs");
+        Check(root != null, "the repository root must be readable for the Wild channel guard");
+        string shop = File.ReadAllText(Path.Combine(root, "plugin", "LocalShop.cs"));
+        string throwText = "InvalidOperationException(\"Sideboard card is " + NativeUIProjection.WildChannelRefusalMarker + ": \" + name)";
+        Check(shop.Contains(throwText, StringComparison.Ordinal),
+            "the LocalShop refusal must still carry the marker the popup test reads: " + throwText);
+    }
+
+    // 用例D: 改动95 - the catch keeps logging every failure but only the Wild channel refusal reaches the popup.
+    internal static void RefusalPopupOnlyFiresForTheWildChannel()
+    {
+        string root = RepoRoot.Find("plugin/NativeFormatLock.cs");
+        Check(root != null, "the repository root must be readable for the narrowed format guard");
+        string lockSource = File.ReadAllText(Path.Combine(root, "plugin", "NativeFormatLock.cs"));
+
+        string keep = SliceOf(lockSource, "private static void Keep(VisualsFormatType mode)", "// Options.SetInRankedPlayMode");
+        Check(keep.Length > 0, "Keep() must be findable for the narrowed format guard");
+        Check(CountOf(keep, "NativeUIProbe.ShowFormatSwitchRefusal(wild)") == 1,
+            "Keep() must keep exactly one refusal popup call");
+        int formatAt = keep.IndexOf("profile.SetPreferredFormat(wild)", StringComparison.Ordinal);
+        string afterFormat = formatAt < 0 ? "" : keep.Substring(formatAt);
+        Check(afterFormat.Contains("NATIVE_FORMAT format not remembered", StringComparison.Ordinal),
+            "the warning log must stay for every refused format write");
+        string guard = "if (NativeUIProjection.IsWildChannelRefusal(error.Message))";
+        int guardAt = afterFormat.IndexOf(guard, StringComparison.Ordinal);
+        int popupAt = afterFormat.IndexOf("NativeUIProbe.ShowFormatSwitchRefusal(wild)", StringComparison.Ordinal);
+        Check(guardAt > 0, "the popup must be guarded by IsWildChannelRefusal(error.Message): " + guard);
+        Check(popupAt > guardAt && popupAt - guardAt < 240,
+            "ShowFormatSwitchRefusal(wild) must sit in the guarded branch that follows IsWildChannelRefusal");
+        Check(CountOf(keep, "IsWildChannelRefusal") == 1,
+            "the narrow condition must appear once, for the format write only");
+        Check(!SliceOf(keep, "SetPreferredPlayMode(casual)", "profile.SetPreferredFormat(wild)")
+                .Contains("IsWildChannelRefusal", StringComparison.Ordinal),
+            "the play-mode failure must not be re-gated by the Wild channel condition");
     }
 
     static int CountOf(string source, string token)

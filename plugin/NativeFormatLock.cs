@@ -149,8 +149,10 @@ internal static class NativeFormatLock
                 }
                 catch (Exception error)
                 {
+                    // 改动95: every failure is logged, but only the Wild channel's own refusal (Wild-only cards left
+                    // in the deck) is reported to the player; an I/O or deck-size failure must not claim it.
                     log?.LogWarning("NATIVE_FORMAT format not remembered: " + error.Message);
-                    NativeUIProbe.ShowFormatSwitchRefusal(wild);
+                    if (NativeUIProjection.IsWildChannelRefusal(error.Message)) NativeUIProbe.ShowFormatSwitchRefusal(wild);
                 }
             }
         }
