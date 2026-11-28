@@ -1617,9 +1617,9 @@ internal static class MissingDeckCardListChecks
         });
     }
 
-    // 改动80-fix A: the Tab cycle rewrites the popup from the raw refusal text the popup opened with, never from the
-    // body already printed. Reading that body back printed the missing list once more on every Tab, so the guard also
-    // holds the pure builder: one rebuild from the raw message names it once, a second one would name it twice.
+    // 改动80-fix A / 改动90: the Tab cycle rewrites the popup from the stable headline the popup opened with, never from
+    // the body already printed. Reading that body back printed the missing list once more on every Tab, so the guard also
+    // holds the pure builder: one rebuild from the stable message names it once, a second one would name it twice.
     internal static void PickerRefusalKeyboard_CycleRebuildsBodyFromRawMessage()
     {
         WithProfile("refusal-craft-raw", profile =>
@@ -1647,8 +1647,8 @@ internal static class MissingDeckCardListChecks
                 "the cycle must rebuild the body from the original refusal text and the current craft target");
             string show = ProbeBody(source, "private static void ShowPickerStartRefusal(",
                 "private static AlertPopup OpenPickerRefusal(");
-            Check(show.Contains("pickerRefusalMessage = refusal", StringComparison.Ordinal),
-                "the raw refusal text must be stored when the popup opens");
+            Check(show.Contains("pickerRefusalMessage = popupMessage;", StringComparison.Ordinal),
+                "the stable headline must be stored when the popup opens, not the raw refusal");
             Check(show.Contains("m_text = body", StringComparison.Ordinal),
                 "premise: the popup text is the decorated body");
         });
