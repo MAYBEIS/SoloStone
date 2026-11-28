@@ -1851,6 +1851,26 @@ internal static class MissingDeckCardListChecks
         });
     }
 
+    // 改动88 red phase: the add at b85342e and the guard body landed in one commit, so the revert that proves the guard
+    // can fail is kept as its own test. Cutting the source at \"arm = be the branch that hides the popup when no payable
+    // row is left; the recomputed dialog, the hand-back and the hide must all sit in it and the answer must still reach
+    // the target advance, which only a dialog keeps open can.
+    internal static void PickerRefusalCraft_ExhaustedPayableRowsCloseImmediatelyRedPhase()
+    {
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the red-phase guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+        string show = ProbeBody(source, "private static void ShowPickerStartRefusal(",
+            "private static AlertPopup OpenPickerRefusal(");
+        string settled = ProbeBody(show, "if (step.Close)", "string nextTarget =");
+        Check(settled.Contains("PickerRefusalDialogFor(gate, step.Rows, Profile)", StringComparison.Ordinal),
+            "red phase: the exhausted branch re-asks the projection for the dialog");
+        Check(settled.Contains("HidePickerRefusal(info)", StringComparison.Ordinal),
+            "red phase: the exhausted branch closes the popup it cannot serve");
+        Check(!show.Contains("if (step == null || !step.Acquired) return;", StringComparison.Ordinal),
+            "red phase: the answer never returns with the popup and its keys still armed");
+    }
+
     private static string RowIdOf(string row)
     {
         int space = row.LastIndexOf(' ');
@@ -3437,6 +3457,7 @@ internal static class MissingDeckCardListChecks
         PickerRefusalKeyboard_CraftKeepsKeyboardArmedAndMarksNextTarget();
         PickerRefusalAcquire_ExhaustedPayableRowsLeaveNoLiveAcquireKey();
         PickerRefusalCraft_ExhaustedPayableRowsCloseImmediatelyAndHandBackFocus();
+        PickerRefusalCraft_ExhaustedPayableRowsCloseImmediatelyRedPhase();
         DeckEditorEmptyHint_EmptyDeckShowsTheLine();
         DeckEditorEmptyHint_DeckWithCardsKeepsNoLine();
         DeckEditorEmptyHintClick_OpensCollectionOnEmptyDeck();
