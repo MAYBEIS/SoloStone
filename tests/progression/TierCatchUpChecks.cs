@@ -15,9 +15,28 @@ internal static class TierCatchUpChecks
     {
         string root = Path.Combine(Path.GetTempPath(), "hs-tier-catchup-" + Guid.NewGuid());
         Directory.CreateDirectory(root);
-        try { LatchResets(root); }
+        try { TruthTable(); LatchResets(root); }
         finally { Directory.Delete(root, true); }
         Console.WriteLine("PASS milestone catch-up latch resets after a failed enqueue and after acknowledgement");
+    }
+
+    // The gate must let a second attempt through only when nothing is in flight or the last one failed.
+    private static void TruthTable()
+    {
+        Check(LocalTierRewardCatchUp.ShouldQueueMilestoneCatchUp(false, true, true, true, false),
+            "a fresh idle profile with pending rewards must queue");
+        Check(!LocalTierRewardCatchUp.ShouldQueueMilestoneCatchUp(true, true, true, true, false),
+            "a queued attempt must not queue twice while it has not failed");
+        Check(LocalTierRewardCatchUp.ShouldQueueMilestoneCatchUp(true, true, true, true, true),
+            "a queued attempt that failed must be allowed to retry");
+        Check(!LocalTierRewardCatchUp.ShouldQueueMilestoneCatchUp(false, false, true, true, false),
+            "a busy client must not queue");
+        Check(!LocalTierRewardCatchUp.ShouldQueueMilestoneCatchUp(false, true, false, true, false),
+            "a missing profile must not queue");
+        Check(!LocalTierRewardCatchUp.ShouldQueueMilestoneCatchUp(false, true, true, false, false),
+            "a profile without pending rewards must not queue");
+        Check(!LocalTierRewardCatchUp.ShouldQueueMilestoneCatchUp(false, true, true, false, true),
+            "no pending rewards must not queue even after a failure");
     }
 
     // A rule-0 shape no V13+ build writes, used here only to obtain a real pending catch-up receipt.
