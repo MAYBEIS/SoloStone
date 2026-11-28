@@ -1939,7 +1939,7 @@ internal static partial class NativeUIProbe
                 // 改动83: a craft that leaves gaps behind keeps this popup open and the keyboard on it. The target moves
                 // on to the next payable row, so the next Enter does not hit the one just filled, and the body is rebuilt
                 // once from the raw refusal wording with that row marked - never from the body already printed.
-                string nextTarget = NativeUIProjection.PickerRefusalCraftTargetNext(Profile, step.Rows, step.CardId);
+                string nextTarget = NativeUIProjection.PickerRefusalCraftTargetAfterCraft(Profile, step.BeforeRows, step.Rows, step.CardId);
                 pickerRefusalCraftTarget = nextTarget;
                 pickerRefusalInfo = info;
                 RefreshPickerRefusal(info, NativeUIProjection.PickerRefusalCraftBody(pickerRefusalMessage, step.Rows, Profile, nextTarget));

@@ -950,6 +950,10 @@ internal static class NativeUIProjection
         internal bool Acquired { get; set; }
         internal string CardId { get; set; }
         internal IReadOnlyList<string> Rows { get; set; } = Array.Empty<string>();
+        // 改动89: the rows the popup listed before the craft. The row a craft completes leaves Rows, so the answer keeps
+        // the position that row held in this list and names the row that now sits there - the keyboard moves on instead of
+        // falling back to the first row.
+        internal IReadOnlyList<string> BeforeRows { get; set; } = Array.Empty<string>();
         internal string Text { get; set; }
         internal bool Close { get; set; }
     }
@@ -1055,6 +1059,31 @@ internal static class NativeUIProjection
                 return entries[(i + 1) % entries.Count].CardId;
         return entries[0].CardId;
     }
+    // 改动89: the craft target for the popup a craft leaves open. The crafted row leaves the rows the popup lists, so
+    // PickerRefusalCraftTargetNext can no longer find it and starts again at the first row - after crafting the second of
+    // three rows the keyboard jumped back to the first instead of moving on to the third. The answer keeps the position the
+    // crafted row held among the payable rows the popup opened with and names the row that now sits at that position:
+    // [A,B,C] crafted B leaves [A,C] and the target is C; crafting A leaves [B,C] and the target is B; with A and C and B
+    // left, crafting C finds nothing behind it and wraps back to A. A row that is still missing after the craft (a copy
+    // short of two) keeps 改动83's reading unchanged, and an answer that remembers no rows before the craft falls back to
+    // the same cycle.
+    internal static string PickerRefusalCraftTargetAfterCraft(LocalProfile profile, IReadOnlyList<string> beforeRows,
+        IReadOnlyList<string> afterRows, string craftedCardId)
+    {
+        IReadOnlyList<PickerRefusalCraftEntry> entriesAfter = PickerRefusalCraftEntries(profile, afterRows);
+        if (entriesAfter.Count == 0) return null;
+        string crafted = craftedCardId == null ? null : craftedCardId.Trim();
+        int kept = -1;
+        for (int i = 0; i < entriesAfter.Count; i++)
+            if (entriesAfter[i].CardId == crafted) { kept = i; break; }
+        if (kept >= 0) return entriesAfter[(kept + 1) % entriesAfter.Count].CardId;
+        IReadOnlyList<PickerRefusalCraftEntry> entriesBefore = PickerRefusalCraftEntries(profile, beforeRows);
+        int position = -1;
+        for (int i = 0; i < entriesBefore.Count; i++)
+            if (entriesBefore[i].CardId == crafted) { position = i; break; }
+        if (position < 0) return PickerRefusalCraftTargetNext(profile, afterRows, craftedCardId);
+        return entriesAfter[position % entriesAfter.Count].CardId;
+    }
     internal static PickerRefusalAcquire AcquireMissingCopyForPopup(LocalProfile profile, long deckId, string message,
         string cardId = null)
     {
@@ -1066,7 +1095,8 @@ internal static class NativeUIProjection
         // already names the shortfall, and changes nothing - the same decision the popup's entries take.
         if (card == null)
             return new PickerRefusalAcquire {
-                Rows = before, Text = PickerRefusalCraftBody(message, before, profile), Close = false, Acquired = false
+                Rows = before, BeforeRows = before, Text = PickerRefusalCraftBody(message, before, profile),
+                Close = false, Acquired = false
             };
         bool acquired = false;
         try {
@@ -1080,7 +1110,7 @@ internal static class NativeUIProjection
         // just completed is gone from it and every row that remains still shows its own entry.
         IReadOnlyList<string> after = PickerRefusalRows(profile, deckId);
         return new PickerRefusalAcquire {
-            Acquired = acquired, CardId = card, Rows = after,
+            Acquired = acquired, CardId = card, Rows = after, BeforeRows = before,
             Text = PickerRefusalCraftBody(message, after, profile), Close = after.Count == 0
         };
     }

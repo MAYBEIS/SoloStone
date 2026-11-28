@@ -1224,6 +1224,101 @@ internal static class MissingDeckCardListChecks
     // crafted row leaves the popup's missing set at once: every other row keeps its count, the body the popup shows is
     // the one refusal wording (one list, one tally) for the rows that are left, and the rows that remain keep their own
     // entries, so the player can craft the next one without the popup ever closing or reopening.
+    // 改动89: a keyboard craft on the second of three payable rows leaves the popup open with the first and the third.
+    // The crafted row is gone from the list, so 改动83's search for "the row after the crafted one" found nothing and fell
+    // back to the first row: the keyboard jumped back to the first row instead of moving on to the third. The answer keeps
+    // the crafted row's own payable position, read from the rows the popup opened with, and names the row that now sits
+    // there. When the crafted row was the last one the target wraps back to the first, as 改动80/83 already had it.
+    internal static void PickerRefusalCraftTarget_AfterCraftContinuesForwardInsteadOfFirst()
+    {
+        WithProfile("refusal-craft-continues-forward", profile =>
+        {
+            GiveDust(profile);
+            MissingThreeFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            const string Message = "This deck is incomplete.";
+            List<string> before = profile.MissingDeckCards(draft.Id).ToList();
+            Check(before.Count == 3, "premise: the fixture misses three rows: " + string.Join(" | ", before));
+            var entriesBefore = NativeUIProjection.PickerRefusalCraftEntries(profile, before);
+            Check(entriesBefore.Count == 3,
+                "premise: all three rows are payable: " + string.Join(" | ", entriesBefore.Select(entry => entry.CardId)));
+            NativeUIProjection.PickerRefusalCraftEntry second = entriesBefore[1];
+            NativeUIProjection.PickerRefusalAcquire step =
+                NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, Message, second.CardId);
+            Check(step != null && step.Acquired && !step.Close,
+                "premise: the crafted row leaves gaps behind and the popup stays open: "
+                    + (step == null ? "null" : step.CardId + " / " + step.Close));
+            List<string> after = step.Rows.ToList();
+            Check(after.Count == 2, "the crafted row must leave the missing list: " + string.Join(" | ", after));
+            Check(!after.Any(row => RowIdOf(row) == second.CardId),
+                "the crafted row must be gone from the rows the popup reads: " + string.Join(" | ", after));
+            Check(step.BeforeRows.SequenceEqual(before),
+                "the popup answer must remember the rows it opened with: " + string.Join(" | ", step.BeforeRows));
+            var entriesAfter = NativeUIProjection.PickerRefusalCraftEntries(profile, after);
+            Check(entriesAfter.Count == 2, "premise: two payable rows are left: " + entriesAfter.Count);
+            Check(entriesAfter[0].CardId == entriesBefore[0].CardId && entriesAfter[1].CardId == entriesBefore[2].CardId,
+                "premise: the rows left are the first and the third: "
+                    + string.Join(" | ", entriesAfter.Select(entry => entry.CardId)));
+            string next = NativeUIProjection.PickerRefusalCraftTargetAfterCraft(
+                profile, step.BeforeRows, step.Rows, step.CardId);
+            Check(next == entriesBefore[2].CardId,
+                "the craft target must continue forward to the third row: " + (next ?? "null"));
+            Check(next != entriesAfter[0].CardId, "the craft target must not fall back to the first row: " + (next ?? "null"));
+            string mark = NativeUIProjection.PickerRefusalCraftEntry.PickerRefusalCraftTargetMark;
+            string body = NativeUIProjection.PickerRefusalCraftBody(Message, after, profile, next);
+            Check(body.Split(mark).Length - 1 == 1, "the rebuilt body must mark exactly one row: " + body);
+            string marked = body.Split('\n').FirstOrDefault(row => row.Contains(next, StringComparison.Ordinal));
+            Check(marked != null && marked.Contains(mark, StringComparison.Ordinal),
+                "the third row must be the one the mark sits on: " + body);
+            // 改动80/83 kept: the last payable row has nothing behind it, so the target wraps back to the first one.
+            NativeUIProjection.PickerRefusalAcquire last =
+                NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, Message, entriesAfter[1].CardId);
+            Check(last != null && last.Acquired && !last.Close,
+                "premise: the last payable row leaves one row behind: " + (last == null ? "null" : last.Close.ToString()));
+            Check(NativeUIProjection.PickerRefusalCraftTargetAfterCraft(profile, last.BeforeRows, last.Rows, last.CardId)
+                    == entriesAfter[0].CardId,
+                "the last payable row must wrap the craft target back to the first one");
+            // 改动83 kept: a row that is still missing after the craft keeps its count and hands the keyboard to the row
+            // behind it. The answer reads that from the rows it opened with, so the target is the row after the crafted
+            // position, never the first row.
+            Check(entriesAfter[0].Copies > 1, "premise: the first row misses more than one copy: " + entriesAfter[0].Copies);
+            NativeUIProjection.PickerRefusalAcquire still =
+                NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, Message, entriesAfter[0].CardId);
+            Check(still != null && still.Acquired && !still.Close,
+                "premise: a deck that still misses a copy keeps the popup open");
+            Check(still.Rows.Any(row => RowIdOf(row) == entriesAfter[0].CardId),
+                "the row crafted once must stay missing with its own count: " + string.Join(" | ", still.Rows));
+            Check(NativeUIProjection.PickerRefusalCraftTargetAfterCraft(profile, still.BeforeRows, still.Rows, still.CardId)
+                    == entriesAfter[1].CardId,
+                "a row that stays missing must hand the keyboard to the row behind it");
+            // An answer that remembers nothing (no rows before the craft) keeps 改动83's reading exactly.
+            Check(NativeUIProjection.PickerRefusalCraftTargetAfterCraft(profile, Array.Empty<string>(), still.Rows, still.CardId)
+                    == NativeUIProjection.PickerRefusalCraftTargetNext(profile, still.Rows, still.CardId),
+                "an answer with no rows before the craft must keep the cycle's own target");
+            // A craft that cleared the last gap leaves no row and no target at all.
+            Check(NativeUIProjection.PickerRefusalCraftTargetAfterCraft(profile, still.BeforeRows, Array.Empty<string>(),
+                    still.CardId) == null,
+                "a popup with no missing row left has no craft target");
+            // The popup's own plane: the Enter answer of ShowPickerStartRefusal moves the target through the rows the
+            // answer opened with, not through the rows left behind.
+            string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+            Check(root != null, "the repository root must be readable for the popup keyboard guard");
+            string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+            string handler = ProbeBody(source, "private static void ShowPickerStartRefusal(",
+                "// Gated while a native presentation owns HUB input");
+            Check(handler.Length > 0, "premise: the picker refusal body is readable");
+            int close = handler.IndexOf("if (step.Close) {", StringComparison.Ordinal);
+            int next = handler.IndexOf("string nextTarget =", StringComparison.Ordinal);
+            Check(close >= 0 && next > close, "premise: the craft answer is readable from the close branch to the target");
+            string answer = next > close ? handler.Substring(close, next - close) : string.Empty;
+            Check(answer.Contains("NativeUIProjection.PickerRefusalCraftTargetAfterCraft(Profile, step.BeforeRows, step.Rows, step.CardId)",
+                    StringComparison.Ordinal),
+                "the open popup must name its next target from the rows it opened with");
+            Check(!answer.Contains("PickerRefusalCraftTargetNext(Profile, step.Rows", StringComparison.Ordinal),
+                "the open popup must not fall back to the first row through the plain cycle");
+        });
+    }
+
     internal static void PickerRefusalCraft_RowLeavesTheMissingSetAtOnce()
     {
         WithProfile("refusal-craft-row-leaves", profile =>
@@ -3452,6 +3547,7 @@ internal static class MissingDeckCardListChecks
         PickerRefusalCraft_RowCraftLeavesTheListAndKeepsTheTally();
         PickerRefusalCraft_LastRowClosesAndReturnsFocus();
         PickerRefusalCraft_RowLeavesTheMissingSetAtOnce();
+        PickerRefusalCraftTarget_AfterCraftContinuesForwardInsteadOfFirst();
         PickerRefusalCraft_LastRowClosesThroughThePopupClose();
         PickerRefusalCraft_EntryNamesItsDustPrice();
         PickerRefusalCraft_UnpaidRowShowsShortfallAndStays();
