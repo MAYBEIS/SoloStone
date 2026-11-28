@@ -2648,6 +2648,128 @@ internal static class MissingDeckCardListChecks
             "the empty deck branch must come before the gap-row route that refuses it");
     }
 
+// 改动79 A: one Enter answers at most one line. The three lines that share the Return key (the missing summary,
+    // the remove entry and the undo entry) name exactly one action, and the summary keeps priority so a stale focus
+    // flag on a lower line can never make Return run two actions.
+    internal static void DeckEditorLineEnter_PicksExactlyOneLine()
+    {
+        Check(NativeUIProjection.DeckEditorLineEnterFor(true, true, true) == NativeUIProjection.DeckEditorLineEnter.Summary,
+            "the summary line must answer Enter when several lines are marked");
+        Check(NativeUIProjection.DeckEditorLineEnterFor(false, true, true) == NativeUIProjection.DeckEditorLineEnter.Remove,
+            "the remove entry must answer Enter above the undo entry");
+        Check(NativeUIProjection.DeckEditorLineEnterFor(false, false, true) == NativeUIProjection.DeckEditorLineEnter.Undo,
+            "the undo entry must answer Enter when it alone is focused");
+        Check(NativeUIProjection.DeckEditorLineEnterFor(true, false, false) == NativeUIProjection.DeckEditorLineEnter.Summary,
+            "the summary line must answer Enter when it alone is focused");
+        Check(NativeUIProjection.DeckEditorLineEnterFor(false, false, false) == NativeUIProjection.DeckEditorLineEnter.None,
+            "no focused line must answer no action");
+        foreach (bool summary in new[] { false, true })
+        foreach (bool remove in new[] { false, true })
+        foreach (bool undo in new[] { false, true })
+        {
+            NativeUIProjection.DeckEditorLineEnter hit = NativeUIProjection.DeckEditorLineEnterFor(summary, remove, undo);
+            Check(Enum.IsDefined(typeof(NativeUIProjection.DeckEditorLineEnter), hit),
+                "one Enter must name one of the four states only: " + hit);
+            Check(!summary || hit == NativeUIProjection.DeckEditorLineEnter.Summary,
+                "a focused summary must win over the other lines");
+            Check(summary || !remove || hit == NativeUIProjection.DeckEditorLineEnter.Remove,
+                "a focused remove entry must win over the undo entry");
+            Check(summary || remove || !undo || hit == NativeUIProjection.DeckEditorLineEnter.Undo,
+                "a focused undo entry must answer when nothing above it is focused");
+            Check(summary || remove || undo || hit == NativeUIProjection.DeckEditorLineEnter.None,
+                "no focused line must stay None");
+        }
+    }
+
+    // 改动79 B: "移除缺失卡（N）" takes the pointer as before and now takes the keyboard too. Rollover hands the
+    // keyboard to that line and clears the other two focus flags, so Return answers exactly this entry.
+    internal static void DeckEditorRemoveAction_TakesPointerAndKeyboard()
+    {
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the remove entry guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+        string show = ProbeBody(source, "private static void ShowDeckEditorRemoveMissingAction(",
+            "private static void HideDeckEditorRemoveMissingAction()");
+        Check(show.Length > 0, "premise: the remove entry's show must be readable");
+        foreach (string want in new[]
+                 {
+                     "UIEventType.ROLLOVER", "UIEventType.ROLLOUT",
+                     "deckEditorRemoveMissingFocused = true", "deckEditorRemoveMissingFocused = false",
+                     "deckEditorMissingSummaryFocused = false", "deckEditorUndoRemoveMissingFocused = false",
+                     "BlurMissingMark(missingFocusedTile)",
+                 })
+        {
+            Check(show.Contains(want, StringComparison.Ordinal),
+                "the remove entry must take the keyboard on rollover: " + want);
+        }
+        Check(show.Contains("UIEventType.RELEASE", StringComparison.Ordinal)
+            && show.Contains("ClickDeckEditorRemoveMissing()", StringComparison.Ordinal),
+            "the remove entry must keep its pointer route");
+        string hide = ProbeBody(source, "private static void HideDeckEditorRemoveMissingAction()", "// 改动69: the Undo entry");
+        Check(hide.Length > 0, "premise: the remove entry's hide must be readable");
+        Check(hide.Contains("deckEditorRemoveMissingFocused = false", StringComparison.Ordinal),
+            "a hidden remove entry must give the keyboard back");
+    }
+
+    // 改动79 C: "撤销移除（N）" takes the pointer as before and now takes the keyboard too, clearing the summary and
+    // the remove focus flags so Return answers exactly this entry.
+    internal static void DeckEditorUndoAction_TakesPointerAndKeyboard()
+    {
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the undo entry guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+        string show = ProbeBody(source, "private static void ShowDeckEditorUndoRemoveMissingAction(",
+            "private static void HideDeckEditorUndoRemoveMissingAction()");
+        Check(show.Length > 0, "premise: the undo entry's show must be readable");
+        foreach (string want in new[]
+                 {
+                     "UIEventType.ROLLOVER", "UIEventType.ROLLOUT",
+                     "deckEditorUndoRemoveMissingFocused = true", "deckEditorUndoRemoveMissingFocused = false",
+                     "deckEditorRemoveMissingFocused = false", "deckEditorMissingSummaryFocused = false",
+                     "BlurMissingMark(missingFocusedTile)",
+                 })
+        {
+            Check(show.Contains(want, StringComparison.Ordinal),
+                "the undo entry must take the keyboard on rollover: " + want);
+        }
+        Check(show.Contains("UIEventType.RELEASE", StringComparison.Ordinal)
+            && show.Contains("ClickDeckEditorUndoRemoveMissing()", StringComparison.Ordinal),
+            "the undo entry must keep its pointer route");
+        string hide = ProbeBody(source, "private static void HideDeckEditorUndoRemoveMissingAction()",
+            "// 改动69: the Undo entry");
+        Check(hide.Length > 0, "premise: the undo entry's hide must be readable");
+        Check(hide.Contains("deckEditorUndoRemoveMissingFocused = false", StringComparison.Ordinal),
+            "a hidden undo entry must give the keyboard back");
+    }
+
+    // 改动79 D: the editor pass dispatches Return through the one-line decision, so a Return press runs the summary,
+    // the remove entry or the undo entry, never two of them. The key check keeps its shape from 改动61, and the pass
+    // itself resets no focus flag: the flags are cleared where the lines take and give the keyboard.
+    internal static void DeckEditorLineEnter_KeyboardDispatchRunsOneAction()
+    {
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the line keyboard guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+        string marking = ProbeBody(source, "private static void MarkMissingDeckEditorCards()", "private static void BindMissingMarkTile");
+        Check(marking.Length > 0, "premise: the editor marking pass must be readable");
+        Check(marking.Contains("DeckEditorLineEnterFor(", StringComparison.Ordinal),
+            "the Return key must ask the one-line decision");
+        Check(marking.Contains("ClickDeckEditorMissingSummary();", StringComparison.Ordinal),
+            "the summary line must stay on the Return key");
+        Check(marking.Contains("ClickDeckEditorRemoveMissing();", StringComparison.Ordinal),
+            "the remove entry must take the Return key");
+        Check(marking.Contains("ClickDeckEditorUndoRemoveMissing();", StringComparison.Ordinal),
+            "the undo entry must take the Return key");
+        Check(marking.Contains("deckEditorMissingSummaryFocused", StringComparison.Ordinal)
+            && marking.Contains("UnityEngine.KeyCode.Return", StringComparison.Ordinal)
+            && marking.Contains("UnityEngine.KeyCode.KeypadEnter", StringComparison.Ordinal),
+            "the Return key check must keep the shape 改动61 gave it");
+        Check(!marking.Contains("deckEditorMissingSummaryFocused = false", StringComparison.Ordinal)
+            && !marking.Contains("deckEditorRemoveMissingFocused = false", StringComparison.Ordinal)
+            && !marking.Contains("deckEditorUndoRemoveMissingFocused = false", StringComparison.Ordinal),
+            "三条线的焦点重置只该发生在 ROLLOUT/Hide，键盘分支不许重置它们");
+    }
+
     // 改动77 A: the editing surface's title names the open deck and how full it is, read from the profile as it
     // stands at that moment: the same saved deck with one more card shows the bigger count without reopening the
     // editor. A title with no deck name names no line, so the native title is left as it is.
@@ -2788,6 +2910,10 @@ internal static class MissingDeckCardListChecks
         DeckEditorEmptyHint_DeckWithCardsKeepsNoLine();
         DeckEditorEmptyHintClick_OpensCollectionOnEmptyDeck();
         DeckEditorEmptyHintClick_ClickOpensTheCollection();
+        DeckEditorLineEnter_PicksExactlyOneLine();
+        DeckEditorRemoveAction_TakesPointerAndKeyboard();
+        DeckEditorUndoAction_TakesPointerAndKeyboard();
+        DeckEditorLineEnter_KeyboardDispatchRunsOneAction();
         DeckEditorTitleLine_NamesTheDeckAndItsCount();
         DeckEditorTitleLine_NoOpenDeckKeepsTheNativeTitle();
     }

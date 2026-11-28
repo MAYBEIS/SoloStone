@@ -2826,10 +2826,17 @@ internal static partial class NativeUIProbe
         }
         // 改动61: Enter on the focused summary line runs the same click as the pointer; a line that is hidden or not
         // focused answers nothing, so a completed deck can never route.
-        if (deckEditorMissingSummaryFocused
-            && (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Return)
-                || UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.KeypadEnter)))
-            ClickDeckEditorMissingSummary();
+        // 改动79: the same key answers the remove and undo entries, through one decision, so a press runs one action.
+        if (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Return)
+            || UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.KeypadEnter))
+        {
+            switch (NativeUIProjection.DeckEditorLineEnterFor(deckEditorMissingSummaryFocused, deckEditorRemoveMissingFocused, deckEditorUndoRemoveMissingFocused))
+            {
+                case NativeUIProjection.DeckEditorLineEnter.Summary: ClickDeckEditorMissingSummary(); break;
+                case NativeUIProjection.DeckEditorLineEnter.Remove: ClickDeckEditorRemoveMissing(); break;
+                case NativeUIProjection.DeckEditorLineEnter.Undo: ClickDeckEditorUndoRemoveMissing(); break;
+            }
+        }
     }
     private static void HideDeckEditorMissingMarks()
     {
@@ -2852,6 +2859,11 @@ internal static partial class NativeUIProbe
     // 改动61: the summary line takes the pointer and keyboard focus like a marked slot, so Enter runs its click.
     private static bool deckEditorMissingSummaryFocused;
     private static bool deckEditorMissingSummaryHitTarget;
+    // 改动79: the remove and undo entries under the summary line take the keyboard the same way the line does, so one
+    // Return answers the entry the pointer rests on. The focus flags are cleared where a line loses the pointer or is
+    // hidden, never in the Return branch, and the one-line decision below keeps one press to one action.
+    private static bool deckEditorRemoveMissingFocused;
+    private static bool deckEditorUndoRemoveMissingFocused;
     private static void ShowDeckEditorMissingSummary(CollectionDeckTray tray, string deckName, string text)
     {
         if (text == null) { HideDeckEditorMissingSummary(); return; }
@@ -2919,6 +2931,8 @@ internal static partial class NativeUIProbe
             var element = clone.GetComponent<PegUIElement>();
             if (element == null) element = clone.gameObject.AddComponent<PegUIElement>();
             element.AddEventListener(UIEventType.RELEASE, _ => ClickDeckEditorRemoveMissing());
+            element.AddEventListener(UIEventType.ROLLOVER, _ => { BlurMissingMark(missingFocusedTile); deckEditorMissingSummaryFocused = false; deckEditorUndoRemoveMissingFocused = false; deckEditorRemoveMissingFocused = true; });
+            element.AddEventListener(UIEventType.ROLLOUT, _ => { deckEditorRemoveMissingFocused = false; });
             deckEditorRemoveMissingAction = clone;
         }
         ProfileFormKit.SetText(deckEditorRemoveMissingAction, text);
@@ -2940,6 +2954,7 @@ internal static partial class NativeUIProbe
     private static void HideDeckEditorRemoveMissingAction()
     {
         if (deckEditorRemoveMissingAction == null) return;
+        deckEditorRemoveMissingFocused = false;
         ProfileFormKit.SetText(deckEditorRemoveMissingAction, string.Empty);
         deckEditorRemoveMissingAction.gameObject.SetActive(false);
     }
@@ -2965,6 +2980,8 @@ internal static partial class NativeUIProbe
             var element = clone.GetComponent<PegUIElement>();
             if (element == null) element = clone.gameObject.AddComponent<PegUIElement>();
             element.AddEventListener(UIEventType.RELEASE, _ => ClickDeckEditorUndoRemoveMissing());
+            element.AddEventListener(UIEventType.ROLLOVER, _ => { BlurMissingMark(missingFocusedTile); deckEditorMissingSummaryFocused = false; deckEditorRemoveMissingFocused = false; deckEditorUndoRemoveMissingFocused = true; });
+            element.AddEventListener(UIEventType.ROLLOUT, _ => { deckEditorUndoRemoveMissingFocused = false; });
             deckEditorUndoRemoveMissingAction = clone;
         }
         ProfileFormKit.SetText(deckEditorUndoRemoveMissingAction, text);
@@ -2986,6 +3003,7 @@ internal static partial class NativeUIProbe
     private static void HideDeckEditorUndoRemoveMissingAction()
     {
         if (deckEditorUndoRemoveMissingAction == null) return;
+        deckEditorUndoRemoveMissingFocused = false;
         ProfileFormKit.SetText(deckEditorUndoRemoveMissingAction, string.Empty);
         deckEditorUndoRemoveMissingAction.gameObject.SetActive(false);
     }

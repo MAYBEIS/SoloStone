@@ -1431,6 +1431,18 @@ internal static class NativeUIProjection
         int slots = snapshot.Slots.Count(slot => slot != null && slot.CardId != null);
         return slots > 0 ? "撤销移除（" + slots + "）" : null;
     }
+    // 改动79: the three editor lines under the title (the missing summary, the remove entry and the undo entry) share
+    // the Return key, so one press must name one action. The order is fixed here and the probe just dispatches on it:
+    // the summary wins over the remove entry, which wins over the undo entry, so a stale focus flag on a lower line can
+    // never make a press run two actions (the pointer's own line always carries the highest flag it can).
+    internal enum DeckEditorLineEnter { None, Summary, Remove, Undo }
+    internal static DeckEditorLineEnter DeckEditorLineEnterFor(bool summary, bool remove, bool undo)
+    {
+        if (summary) return DeckEditorLineEnter.Summary;
+        if (remove) return DeckEditorLineEnter.Remove;
+        if (undo) return DeckEditorLineEnter.Undo;
+        return DeckEditorLineEnter.None;
+    }
     // 改动59: a click on a marked editor slot opens the collection at THAT slot's card. Whether a click goes to the
     // collection is still the one 改动50 route (PickerCollectionRouteFor), and whether this slot is marked is still
     // DeckEditorSlotEntry's missing flag, so an unmarked slot (no gap, or a startable deck) names no card and keeps
