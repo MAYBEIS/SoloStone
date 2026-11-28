@@ -393,7 +393,8 @@ internal static partial class NativeUIProbe
         if (popup == null || !ReferenceEquals(popup.GetInfo(), pickerRefusalInfo)) { pickerRefusalInfo = null; return; }
         if (Input.GetKeyDown(KeyCode.Tab)) { PickerRefusalCraftTargetCycle(); return; }
         if (!Input.GetKeyDown(KeyCode.Return) && !Input.GetKeyDown(KeyCode.KeypadEnter)) return;
-        pickerRefusalInfo = null;
+        // 改动83: the answer no longer disarms the keyboard first. A craft that leaves gaps behind keeps the popup open,
+        // and the callback re-arms it on the next payable row; HidePickerRefusal is the only place that clears it.
         try { AlertPress.Invoke(popup, new object[] { AlertPopup.Response.CONFIRM }); }
         catch (Exception error) { log.LogWarning("NATIVE_PICKER_REFUSAL_KEY " + error.Message); }
     }
@@ -1920,9 +1921,13 @@ internal static partial class NativeUIProbe
                     HidePickerRefusal(info);
                     return;
                 }
-                // 改动73/74: the rewritten body already carries the rows that remain and their own entries, so the
-                // dialog shows it as it is. Composing it a second time printed the list twice and buried the tally.
-                RefreshPickerRefusal(info, step.Text);
+                // 改动83: a craft that leaves gaps behind keeps this popup open and the keyboard on it. The target moves
+                // on to the next payable row, so the next Enter does not hit the one just filled, and the body is rebuilt
+                // once from the raw refusal wording with that row marked - never from the body already printed.
+                string nextTarget = NativeUIProjection.PickerRefusalCraftTargetNext(Profile, step.Rows, step.CardId);
+                pickerRefusalCraftTarget = nextTarget;
+                pickerRefusalInfo = info;
+                RefreshPickerRefusal(info, NativeUIProjection.PickerRefusalCraftBody(pickerRefusalMessage, step.Rows, Profile, nextTarget));
             };
             pickerRefusalInfo = info; pickerRefusalCraftTarget = null; pickerRefusalDeckId = deckId;
             pickerRefusalMessage = refusal;

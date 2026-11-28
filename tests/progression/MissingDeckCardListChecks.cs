@@ -1190,8 +1190,10 @@ internal static class MissingDeckCardListChecks
         string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
         string handler = ProbeBody(source, "private static void ShowPickerStartRefusal(",
             "// Gated while a native presentation owns HUB input");
-        Check(handler.Contains("RefreshPickerRefusal(info, step.Text)", StringComparison.Ordinal),
-            "the dialog must show the body the one recompute returned");
+        Check(handler.Contains(
+                "RefreshPickerRefusal(info, NativeUIProjection.PickerRefusalCraftBody(pickerRefusalMessage, step.Rows, Profile, nextTarget))",
+                StringComparison.Ordinal),
+            "the in-place popup must show the rebuilt body that marks the next craft target");
         Check(!handler.Contains("PickerRefusalCraftBody(step.Text", StringComparison.Ordinal),
             "the dialog must not compose a second body over one that already holds the missing list");
         Check(handler.Split(new[] { "AcquireMissingCopyForPopup(" }, StringSplitOptions.None).Length - 1 == 1,
@@ -1549,6 +1551,68 @@ internal static class MissingDeckCardListChecks
                 "the popup must open on the same default target the acquire path uses");
             Check(show.Contains("pickerRefusalCraftTarget = null;", StringComparison.Ordinal),
                 "the Tab cycle must still start from the first row");
+        });
+    }
+
+    // 改动83 A: pressing Enter on a row that still leaves gaps keeps the popup open, and it must stay keyboard-driven: the
+    // next press lands on the next payable row instead of the same lifted one, the body marks that row, and the raw
+    // refusal wording is still printed once. The keys are read from the plugin source, because only the plugin owns the
+    // native input.
+    internal static void PickerRefusalKeyboard_CraftKeepsKeyboardArmedAndMarksNextTarget()
+    {
+        WithProfile("refusal-craft-keeps-armed", profile =>
+        {
+            GiveDust(profile);
+            MissingTwoFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            var rows = profile.MissingDeckCards(draft.Id);
+            var entries = NativeUIProjection.PickerRefusalCraftEntries(profile, rows);
+            Check(entries.Count >= 2, "premise: two payable craft rows: " + entries.Count);
+            const string Message = "This deck is incomplete.";
+            NativeUIProjection.PickerRefusalAcquire first =
+                NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, Message, entries[1].CardId);
+            Check(first != null && first.Acquired && !first.Close,
+                "premise: the crafted row leaves gaps behind and the popup stays open: "
+                    + (first == null ? "null" : first.CardId + " / " + first.Close));
+            List<string> after = profile.MissingDeckCards(draft.Id);
+            var afterEntries = NativeUIProjection.PickerRefusalCraftEntries(profile, after);
+            Check(afterEntries.Count >= 1, "premise: a payable row is left for the next press: " + afterEntries.Count);
+            string expected = NativeUIProjection.PickerRefusalCraftTargetNext(profile, after, first.CardId);
+            Check(expected != null && afterEntries.Any(entry => entry.CardId == expected),
+                "the next press must land on a payable row the popup still lists: " + (expected ?? "null"));
+            string mark = NativeUIProjection.PickerRefusalCraftEntry.PickerRefusalCraftTargetMark;
+            string body = NativeUIProjection.PickerRefusalCraftBody(Message, after, profile, expected);
+            Check(body.Split(mark).Length - 1 == 1, "the rebuilt body must mark exactly one row: " + body);
+            string marked = body.Split('\n').FirstOrDefault(row => row.Contains(expected, StringComparison.Ordinal));
+            Check(marked != null && marked.Contains(mark, StringComparison.Ordinal),
+                "the next target's own row must carry the mark: " + body);
+            Check(body.Split(new[] { Message }, StringSplitOptions.None).Length - 1 == 1,
+                "the rebuilt body must print the refusal wording exactly once: " + body);
+            Check(body.Split('\n').Last() == NativeUIProjection.PickerRefusalCraftBody(Message, after, profile)
+                    .Split('\n').Last(),
+                "the mark must not disturb the closing tally: " + body.Split('\n').Last());
+            string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+            Check(root != null, "the repository root must be readable for the popup keyboard guard");
+            string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+            string show = ProbeBody(source, "private static void ShowPickerStartRefusal(",
+                "// Gated while a native presentation owns HUB input");
+            Check(show.Length > 0, "premise: the picker refusal body is readable");
+            Check(show.Contains(
+                    "string nextTarget = NativeUIProjection.PickerRefusalCraftTargetNext(Profile, step.Rows, step.CardId)",
+                    StringComparison.Ordinal),
+                "the open popup must move the craft target on to the next payable row after a craft");
+            Check(show.Contains("pickerRefusalCraftTarget = nextTarget;", StringComparison.Ordinal),
+                "the popup keyboard must stay armed on that next row");
+            Check(show.Contains("pickerRefusalInfo = info;", StringComparison.Ordinal),
+                "the popup instance must stay the one the keyboard answers");
+            string keyboard = ProbeBody(source, "private static void PickerRefusalKeyboard()",
+                "public static void Update(bool bridgeReady)");
+            int enter = keyboard.IndexOf("KeyCode.Return", StringComparison.Ordinal);
+            int press = keyboard.IndexOf("AlertPress.Invoke", StringComparison.Ordinal);
+            Check(enter >= 0 && press > enter, "premise: the Enter branch presses the popup's own button");
+            Check(enter >= 0 && press > enter
+                    && !keyboard.Substring(enter, press - enter).Contains("pickerRefusalInfo = null", StringComparison.Ordinal),
+                "the Enter answer must not disarm the keyboard before the popup answers");
         });
     }
 
@@ -3099,6 +3163,7 @@ internal static class MissingDeckCardListChecks
         PickerRefusalKeyboard_CycleRebuildsBodyFromRawMessage();
         PickerRefusalCraftTarget_IsVisibleInTheRebuiltBody();
         PickerRefusalCraftTarget_OpeningBodyMarksTheDefaultEnterRow();
+        PickerRefusalKeyboard_CraftKeepsKeyboardArmedAndMarksNextTarget();
         DeckEditorEmptyHint_EmptyDeckShowsTheLine();
         DeckEditorEmptyHint_DeckWithCardsKeepsNoLine();
         DeckEditorEmptyHintClick_OpensCollectionOnEmptyDeck();
