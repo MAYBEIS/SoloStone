@@ -1529,14 +1529,14 @@ internal static class MissingDeckCardListChecks
             string plain = NativeUIProjection.PickerRefusalCraftBody(Message, rows, profile);
             Check(opening.Split('\n').Last() == plain.Split('\n').Last(),
                 "the mark must not disturb the closing tally: " + opening);
+            Check(NativeUIProjection.PickerRefusalCraftTargetNext(profile, rows, null) == entries[0].CardId,
+                "the first Tab must start from the first payable row");
             NativeUIProjection.PickerRefusalAcquire step =
                 NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, Message);
             Check(step != null && step.Acquired, "premise: the default Enter crafts a copy");
             Check(step != null && step.CardId == entries[0].CardId,
                 "the marked row must be the row the default Enter crafts: " + (step == null ? "null" : step.CardId)
                 + " / " + entries[0].CardId);
-            Check(NativeUIProjection.PickerRefusalCraftTargetNext(profile, rows, null) == entries[0].CardId,
-                "the first Tab must move the target from the first row");
             string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
             Check(root != null, "the repository root must be readable for the opening-mark guard");
             string source = File.ReadAllText(Path.Combine(root, "plugin/NativeUIProbe.cs"));
