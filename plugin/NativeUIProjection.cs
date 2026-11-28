@@ -1107,9 +1107,14 @@ internal static class NativeUIProjection
         internal string DefaultFocus { get; }
         internal string KeyboardAction { get; }
     }
-    internal static PickerRefusalDialog PickerRefusalDialogFor(PickerDeckGate gate, IEnumerable<string> missing) =>
+    // 改动85: the acquire button and its Enter action are the same decision the popup's payable rows take: a missing card
+    // the save cannot pay a craft for keeps no entry (改动75), so the popup must not offer a key that would only repeat
+    // the popup body. The gate is PickerRefusalCraftEntries - the one list the body's rows come from - never a count of
+    // missing rows, so a zero-dust save keeps the plain OK popup.
+    internal static PickerRefusalDialog PickerRefusalDialogFor(PickerDeckGate gate, IEnumerable<string> missing,
+        LocalProfile profile) =>
         PickerCollectionRouteFor(gate) == PickerCollectionRoute.CollectionManager
-            && PickerPlayFirstMissingCard(missing) != null
+            && PickerRefusalCraftEntries(profile, missing).Count > 0
             ? new PickerRefusalDialog(PickerRefusalFocusAcquire, PickerRefusalActionAcquire)
             : null;
     // Escape is the other key the popup owns: it closes the dialog and changes nothing, so only a refusal that is

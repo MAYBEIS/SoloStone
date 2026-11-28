@@ -1888,7 +1888,7 @@ internal static partial class NativeUIProbe
     private static void ShowPickerStartRefusal(string refusal, NativeUIProjection.PickerDeckGate gate,
         IEnumerable<string> missing, long deckId)
     {
-        var dialog = NativeUIProjection.PickerRefusalDialogFor(gate, missing);
+        var dialog = NativeUIProjection.PickerRefusalDialogFor(gate, missing, Profile);
         // 改动73: the body names, per row, which missing card has a craft entry the save can pay for; the label is the
         // projection's decision, so a Core card or a craft the dust cannot pay for never shows the way to craft it.
         // 改动82: the popup opens already marked on the row Enter crafts, not only after the first Tab. The mark is the

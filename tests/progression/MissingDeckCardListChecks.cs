@@ -817,10 +817,16 @@ internal static class MissingDeckCardListChecks
     // judgment. A startable deck shows no popup, so it has no dialog and no default focus.
     internal static void PickerRefusalDialog_DefaultFocusIsTheAcquireButton()
     {
-        var rows = MissingWithOwned(UnownedCard, 2, 0);
+        WithProfile("refusal-dialog-gated", profile =>
+        {
+        // 改动85: the dialog's ACQUIRE button is the same decision the popup's payable rows take, so the fixture has to hold
+        // dust the save can pay a craft with; the rows are the deck's own missing list, the one PickerRefusalDialogFor asks.
+        GiveDust(profile);
+        MissingTwoFixture(profile);
+        var rows = profile.MissingDeckCards(profile.CustomDeck.Id);
         var gate = NativeUIProjection.PickerDeckGateFor(true, 2, false);
         Check(gate == NativeUIProjection.PickerDeckGate.MissingCards, "premise: the deck misses copies: " + gate);
-        NativeUIProjection.PickerRefusalDialog dialog = NativeUIProjection.PickerRefusalDialogFor(gate, rows);
+        NativeUIProjection.PickerRefusalDialog dialog = NativeUIProjection.PickerRefusalDialogFor(gate, rows, profile);
         Check(dialog != null, "the missing-copy popup must be a keyboard dialog");
         Check(dialog.DefaultFocus == NativeUIProjection.PickerRefusalFocusAcquire,
             "the popup must open with focus on the acquire button: " + dialog.DefaultFocus);
@@ -830,10 +836,48 @@ internal static class MissingDeckCardListChecks
             "the acquire action must take the 改动50 collection route");
         Check(NativeUIProjection.PickerCollectionRouteCard(gate, rows) == NativeUIProjection.PickerPlayFirstMissingCard(rows),
             "the acquire target must be the first missing card the refusal lists");
-        Check(NativeUIProjection.PickerRefusalDialogFor(NativeUIProjection.PickerDeckGateFor(true, 0, true), rows) == null,
+        Check(NativeUIProjection.PickerRefusalDialogFor(NativeUIProjection.PickerDeckGateFor(true, 0, true), rows, profile) == null,
             "a startable deck must have no popup dialog");
-        Check(NativeUIProjection.PickerRefusalDialogFor(NativeUIProjection.PickerDeckGate.MissingCards, new List<string>()) == null,
+        Check(NativeUIProjection.PickerRefusalDialogFor(NativeUIProjection.PickerDeckGate.MissingCards, new List<string>(), profile) == null,
             "a missing-copy gate with no missing row must name no acquire target");
+        });
+    }
+
+    // 改动85: the popup's ACQUIRE button is the same key name the payable row carries (改动75's "不可合成就不给点击目标"),
+    // read from the one list the body's entries come from. A save that cannot pay for a single missing row keeps no
+    // acquire button and no Enter action, so the player is never handed a key that does nothing (改动84 made that press
+    // a no-op). Once the dust can pay, the dialog comes back on the same gate and the same rows.
+    internal static void PickerRefusalDialog_NoPayableRowHasNoAcquireButton()
+    {
+        WithProfile("refusal-dialog-unpaid", profile =>
+        {
+            MissingTwoFixture(profile);
+            var rows = profile.MissingDeckCards(profile.CustomDeck.Id);
+            Check(rows.Count > 0, "premise: the fixture deck misses copies: " + rows.Count);
+            Check(profile.DustBalance == 0 && !profile.InfiniteDust, "premise: the save cannot pay for a craft");
+            var gate = NativeUIProjection.PickerDeckGateFor(true, 2, false);
+            Check(gate == NativeUIProjection.PickerDeckGate.MissingCards, "premise: the deck misses copies: " + gate);
+            Check(NativeUIProjection.PickerRefusalCraftEntries(profile, rows).Count == 0,
+                "premise: with no dust no missing row is payable");
+            Check(NativeUIProjection.PickerRefusalDialogFor(gate, rows, profile) == null,
+                "a popup with no payable row must carry no acquire button");
+            GiveDust(profile);
+            NativeUIProjection.PickerRefusalDialog dialog = NativeUIProjection.PickerRefusalDialogFor(gate, rows, profile);
+            Check(dialog != null, "once the dust pays, the acquire button must come back");
+            Check(dialog.DefaultFocus == NativeUIProjection.PickerRefusalFocusAcquire,
+                "the acquire button must hold the focus: " + dialog.DefaultFocus);
+            Check(dialog.KeyboardAction == NativeUIProjection.PickerRefusalActionAcquire,
+                "Enter must run the acquire action: " + dialog.KeyboardAction);
+        });
+        string root = RepoRoot.Find("plugin/NativeUIProjection.cs");
+        Check(root != null, "the repository root must be readable for the dialog guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin/NativeUIProjection.cs"));
+        string bodyFor = ProbeBody(source, "internal static PickerRefusalDialog PickerRefusalDialogFor(",
+            "// Escape is the other key the popup owns");
+        Check(bodyFor.Contains("PickerRefusalCraftEntries(profile, missing).Count > 0", StringComparison.Ordinal),
+            "the dialog must be gated by the same payable rows the popup lists");
+        Check(!bodyFor.Contains("PickerPlayFirstMissingCard", StringComparison.Ordinal),
+            "the dialog must not take its button from a count of missing rows alone");
     }
 
     // 改动55 B: Esc closes the popup through the native dialog's own cancel path, and the picker's deck selection stays
@@ -3177,6 +3221,7 @@ internal static class MissingDeckCardListChecks
         CollectionJumpClear_LeftoverSearchIsDroppedBeforeTheJump();
         CollectionJumpClear_NoLeftoverKeepsTheJumpAsItWas();
         PickerRefusalDialog_DefaultFocusIsTheAcquireButton();
+        PickerRefusalDialog_NoPayableRowHasNoAcquireButton();
         PickerRefusalDialog_EscapeClosesWithoutChangingSelection();
         DeckEditorRemoveMissing_ClearsGapsAndKeepsOwnedCards();
         DeckEditorRemoveMissing_ClearsMarksAndSummaryLine();
