@@ -3180,6 +3180,24 @@ internal static partial class NativeUIProbe
         catch (Exception error) { log.LogWarning("NATIVE_COLLECTION_MARK craft text failed: " + error.Message); }
     }
 
+    // 改动93: a refused picker switch stays observable. The profile kept the old format, so the picker snaps back;
+    // this says why in the same popup channel the start refusal uses instead of only logging the swallowed failure.
+    internal static void ShowFormatSwitchRefusal(bool toWild)
+    {
+        try
+        {
+            var info = new AlertPopup.PopupInfo
+            {
+                m_headerText = "无法切换模式",
+                m_text = NativeUIProjection.FormatSwitchRefusalText(toWild),
+                m_responseDisplay = AlertPopup.ResponseDisplay.OK
+            };
+            DialogManager.Get()?.ShowPopup(info);
+            log.LogInfo("NATIVE_FORMAT switch refused toWild=" + toWild);
+        }
+        catch (Exception error) { log.LogWarning("NATIVE_FORMAT refusal text failed: " + error.Message); }
+    }
+
     // 改动68: once a marked tile asked for its crafting entry, this step finds that card's own tile on the card pages
     // and takes the entry its right click already reaches. The tile is not searched for separately: the page pass
     // marks every missing card it shows, so the mark set names the tile - the page tile the click came from, or the

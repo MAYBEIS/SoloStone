@@ -140,8 +140,18 @@ internal static class NativeFormatLock
             }
             if (profile.PrefersWild != wild)
             {
-                profile.SetPreferredFormat(wild);
-                log?.LogInfo("NATIVE_FORMAT format " + (wild ? "Wild" : "Standard") + " remembered");
+                // 改动93: only a refused format write is reported to the player (a Standard switch with Wild-only
+                // cards left in the deck); the play-mode failure above keeps its log-only handling.
+                try
+                {
+                    profile.SetPreferredFormat(wild);
+                    log?.LogInfo("NATIVE_FORMAT format " + (wild ? "Wild" : "Standard") + " remembered");
+                }
+                catch (Exception error)
+                {
+                    log?.LogWarning("NATIVE_FORMAT format not remembered: " + error.Message);
+                    NativeUIProbe.ShowFormatSwitchRefusal(wild);
+                }
             }
         }
         catch (Exception error) { log?.LogWarning("NATIVE_FORMAT mode not remembered: " + error.Message); }

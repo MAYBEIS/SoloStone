@@ -31,6 +31,14 @@ internal static class NativeUIProjection
         .GroupBy(card => card.Id, StringComparer.Ordinal)
         .ToDictionary(group => group.Key, group => group.Sum(card => card.Count), StringComparer.Ordinal);
 
+    // 改动93: a picker switch the profile refuses must still be observable. Switching back to Standard is refused
+    // while the deck (or sideboard) still holds Wild-only cards, so the text names the cards and the way out; the
+    // Wild direction keeps a plain refusal. Pure text so the standalone checks can pin it word for word.
+    internal static string FormatSwitchRefusalText(bool toWild) =>
+        toWild
+            ? "当前牌库含标准模式不支持的卡牌，无法切换为狂野模式；请先移除这些卡或改用标准模式。"
+            : "当前牌库含狂野专属卡，无法切换为标准模式；请先移除这些卡或改用狂野模式。";
+
     // Native collection rows: every owned (card, version) plus one Normal copy of each cosmetic hero.
     internal static IEnumerable<LocalCardCount> CollectionStacks(LocalProfile profile) => profile.OwnedCards
         .Concat(CosmeticHeroes(profile).Select(id => new LocalCardCount { Id = id, Count = 1 }));
