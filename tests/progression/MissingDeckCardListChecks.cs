@@ -1701,6 +1701,64 @@ internal static class MissingDeckCardListChecks
         });
     }
 
+    // 改动87: the acquire answer is a real key only while a payable row is left. Once the player crafts the last row
+    // the dust can pay for, the balance reaches zero, the body still names the shortfall (改动86) and the popup would
+    // keep its ACQUIRE button and its Enter answer, both of which now do nothing (改动84). The answer closes the popup
+    // through the one path that clears pickerRefusalInfo, so no live key stays armed on a popup with no payable row. A
+    // second press can never craft a copy the dust cannot pay for; the popup goes, the rows do not move.
+    internal static void PickerRefusalAcquire_ExhaustedPayableRowsLeaveNoLiveAcquireKey()
+    {
+        WithProfile("refusal-exhausted-rows", profile =>
+        {
+            GiveDust(profile);
+            MissingTwoFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            var rows = profile.MissingDeckCards(draft.Id);
+            var entries = NativeUIProjection.PickerRefusalCraftEntries(profile, rows);
+            Check(entries.Count >= 1, "premise: the fixture has a payable row to spend: " + entries.Count);
+            int price = entries[0].Price;
+            Check(price > 0, "premise: a craft costs dust: " + price);
+            profile.CommitChange(next => { next.DustBalance = price; return true; });
+            rows = profile.MissingDeckCards(draft.Id);
+            entries = NativeUIProjection.PickerRefusalCraftEntries(profile, rows);
+            Check(entries.Count == 1, "premise: exactly one craft the dust still pays for: " + entries.Count);
+            string first = entries[0].CardId;
+            Check(profile.DustBalance == price, "premise: the balance pays for one craft only: " + profile.DustBalance);
+            const string Message = "This deck is incomplete.";
+            NativeUIProjection.PickerRefusalAcquire step =
+                NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, Message, first);
+            Check(step != null && step.Acquired,
+                "premise: the last payable row crafts a copy: " + (step == null ? "null" : step.CardId));
+            Check(step != null && !step.Close && step.Rows.Count > 0,
+                "premise: the deck still misses copies and the popup stays open: "
+                    + (step == null ? "null" : "close=" + step.Close + " rows=" + step.Rows.Count));
+            List<string> after = profile.MissingDeckCards(draft.Id).ToList();
+            Check(NativeUIProjection.PickerRefusalCraftEntries(profile, after).Count == 0,
+                "premise: the craft spent the last payable row");
+            int rowCount = after.Count;
+            NativeUIProjection.PickerRefusalAcquire again =
+                NativeUIProjection.AcquireMissingCopyForPopup(profile, draft.Id, Message, first);
+            Check(again != null && !again.Acquired,
+                "a key with no payable row left must not craft anything: "
+                    + (again == null ? "null" : "acquired=" + again.Acquired));
+            Check(again != null && again.Rows.SequenceEqual(after),
+                "the refused press must leave the rows exactly as the last craft left them");
+            Check(profile.MissingDeckCards(draft.Id).Count == rowCount,
+                "the refused press must not quietly craft a copy");
+
+            string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+            Check(root != null, "the repository root must be readable for the popup answer guard");
+            string source = File.ReadAllText(Path.Combine(root, "plugin/NativeUIProbe.cs"));
+            string show = ProbeBody(source, "private static void ShowPickerStartRefusal(",
+                "private static AlertPopup OpenPickerRefusal(");
+            string unpaid = ProbeBody(show, "if (step == null || !step.Acquired)", "if (step.Close)");
+            Check(unpaid.Contains("HidePickerRefusal(info)", StringComparison.Ordinal),
+                "a press with no payable row left must close the popup through the one hide path");
+            Check(!show.Contains("if (step == null || !step.Acquired) return;", StringComparison.Ordinal),
+                "the answer must not return with the popup and its keys still armed");
+        });
+    }
+
     private static string RowIdOf(string row)
     {
         int space = row.LastIndexOf(' ');
@@ -3285,6 +3343,7 @@ internal static class MissingDeckCardListChecks
         PickerRefusalCraftTarget_IsVisibleInTheRebuiltBody();
         PickerRefusalCraftTarget_OpeningBodyMarksTheDefaultEnterRow();
         PickerRefusalKeyboard_CraftKeepsKeyboardArmedAndMarksNextTarget();
+        PickerRefusalAcquire_ExhaustedPayableRowsLeaveNoLiveAcquireKey();
         DeckEditorEmptyHint_EmptyDeckShowsTheLine();
         DeckEditorEmptyHint_DeckWithCardsKeepsNoLine();
         DeckEditorEmptyHintClick_OpensCollectionOnEmptyDeck();
