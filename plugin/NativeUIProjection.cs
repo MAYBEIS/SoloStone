@@ -1026,7 +1026,7 @@ internal static class NativeUIProjection
         {
             PickerRefusalCraftEntry entry = PickerRefusalCraftEntryFor(profile, row);
             if (entry == null) return entry?.Suffix;
-            return entry.CardId == targetCardId ? PickerRefusalCraftTargetMark + entry.Suffix : entry.Suffix;
+            return entry.CardId == targetCardId ? PickerRefusalCraftEntry.PickerRefusalCraftTargetMark + entry.Suffix : entry.Suffix;
         });
     }
     // The row a click on the popup's one accept answer fills: the clicked card when the per-row entry names one, else

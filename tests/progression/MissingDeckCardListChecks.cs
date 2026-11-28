@@ -1453,7 +1453,7 @@ internal static class MissingDeckCardListChecks
             var entries = NativeUIProjection.PickerRefusalCraftEntries(profile, rows);
             Check(entries.Count >= 2, "premise: two payable craft rows: " + entries.Count);
             const string Message = "This deck is incomplete.";
-            string mark = NativeUIProjection.PickerRefusalCraftTargetMark;
+            string mark = NativeUIProjection.PickerRefusalCraftEntry.PickerRefusalCraftTargetMark;
             Check(!string.IsNullOrEmpty(mark), "premise: the target mark has a glyph");
             string plain = NativeUIProjection.PickerRefusalCraftBody(Message, rows, profile);
             Check(!plain.Contains(mark, StringComparison.Ordinal),
