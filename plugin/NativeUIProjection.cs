@@ -1605,6 +1605,10 @@ internal static class NativeUIProjection
             ? new CollectionEntryRoutePlan(CollectionEntryRoute.Crafting, id, null)
             : new CollectionEntryRoutePlan(CollectionEntryRoute.Fallback, id, CollectionEntryNoCraftText(id, LocalProfile.IsWildAdmittedCard(id)));
     }
+    // 改动93: the popup title takes the same Wild admission as the body, so a Wild-granted card is never titled
+    // "cannot craft" above a body that says no crafting is needed.
+    internal static string CollectionEntryNoCraftHeader(bool wildAdmitted) =>
+        wildAdmitted ? "无需合成" : "无法合成";
     // The one wording of the no-entry fallback: the card the click landed on, and what it could not open. The probe
     // shows this text in the native popup channel, so a card without a crafting entry is explained rather than ignored.
     internal static string CollectionEntryNoCraftText(string cardId, bool wildAdmitted = false) =>

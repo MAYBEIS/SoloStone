@@ -497,8 +497,8 @@ internal static class WildAdversarialChecks
             "the Wild-aware signature must be defined once");
         Check(CountOf(projection, "CollectionEntryNoCraftText(id, LocalProfile.IsWildAdmittedCard(id))") == 1,
             "the projection fallback must pass the Wild admission once");
-        Check(CountOf(probe, "CollectionEntryNoCraftText(card, LocalProfile.IsWildAdmittedCard(card))") == 1,
-            "the probe popup must pass the Wild admission once");
+        Check(CountOf(probe, "CollectionEntryNoCraftText(card, wildAdmitted)") == 1,
+            "the probe popup must pass the Wild admission it computed once");
         Check(SingleArgCalls(projection) == 0 && SingleArgCalls(probe) == 0,
             "no production call may keep the bare one-argument form");
     }
@@ -532,6 +532,44 @@ internal static class WildAdversarialChecks
         return n;
     }
 
+    // 改动93: the fallback popup's title takes the same Wild admission as its body, so a Wild-granted card is
+    // never titled "cannot craft" above a body that says no crafting is needed.
+    internal static void WildAdmittedCard_FallbackPopupHeaderMatchesBody()
+    {
+        Check(NativeUIProjection.CollectionEntryNoCraftHeader(true) == "无需合成",
+            "the Wild header must say no crafting is needed: " + NativeUIProjection.CollectionEntryNoCraftHeader(true));
+        Check(NativeUIProjection.CollectionEntryNoCraftHeader(false) == "无法合成",
+            "the ordinary header must keep its wording: " + NativeUIProjection.CollectionEntryNoCraftHeader(false));
+
+        string body = NativeUIProjection.CollectionEntryNoCraftText(PastCard, true);
+        Check(body.Contains("无需合成", StringComparison.Ordinal), "the Wild body must say no crafting is needed: " + body);
+        Check(body.Contains(NativeUIProjection.CollectionEntryNoCraftHeader(true), StringComparison.Ordinal),
+            "the Wild title and body must agree: " + body);
+
+        // Source guard: the popup computes the Wild admission once and reads the header from the one helper; the
+        // hardcoded "cannot craft" title must be gone from this slice.
+        string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+        Check(root != null, "the repository root must be readable for the header guard");
+        string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
+        string popup = SliceOf(source, "private static void ShowMissingCraftText(", "private static void ShowMissingCraftingEntry(");
+        Check(popup.Length > 0, "the popup body must be findable for the header guard");
+        Check(CountOf(source, "CollectionEntryNoCraftHeader(wildAdmitted)") == 1,
+            "the popup must read the header from the one projection helper");
+        Check(CountOf(popup, "LocalProfile.IsWildAdmittedCard(card)") == 1,
+            "the popup must ask the Wild admission exactly once");
+        Check(popup.Contains("NativeStrings.Get(", StringComparison.Ordinal),
+            "the popup must keep reading a localized string");
+        Check(CountOf(popup, "NativeStrings.Get(\"GLUE_COLLECTION_CRAFTING_UNAVAILABLE\", \"无法合成\")") == 0,
+            "the popup must not keep a hardcoded header that contradicts the Wild body");
+    }
+
+    static string SliceOf(string source, string from, string to)
+    {
+        int start = source.IndexOf(from, StringComparison.Ordinal);
+        int end = start < 0 ? -1 : source.IndexOf(to, start, StringComparison.Ordinal);
+        return start < 0 || end < 0 ? "" : source.Substring(start, end - start);
+    }
+
     internal static void Run()
     {
         SameFormatRefreshIsNoOp();
@@ -552,5 +590,6 @@ internal static class WildAdversarialChecks
         BindOpensSideboardChannel();
         RepeatedSaves();
         WildAdmittedCard_NoCraftEntryExplainsWildGrant();
+        WildAdmittedCard_FallbackPopupHeaderMatchesBody();
     }
 }

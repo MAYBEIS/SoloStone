@@ -3167,10 +3167,11 @@ internal static partial class NativeUIProbe
     {
         try
         {
+            bool wildAdmitted = LocalProfile.IsWildAdmittedCard(card);
             var info = new AlertPopup.PopupInfo
             {
-                m_headerText = NativeStrings.Get("GLUE_COLLECTION_CRAFTING_UNAVAILABLE", "无法合成"),
-                m_text = NativeUIProjection.CollectionEntryNoCraftText(card, LocalProfile.IsWildAdmittedCard(card)),
+                m_headerText = NativeStrings.Get(wildAdmitted ? "" : "GLUE_COLLECTION_CRAFTING_UNAVAILABLE", NativeUIProjection.CollectionEntryNoCraftHeader(wildAdmitted)),
+                m_text = NativeUIProjection.CollectionEntryNoCraftText(card, wildAdmitted),
                 m_responseDisplay = AlertPopup.ResponseDisplay.OK
             };
             DialogManager.Get()?.ShowPopup(info);
