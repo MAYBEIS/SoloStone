@@ -5,7 +5,13 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
-
+#if MATCH_TESTS
+// The progression tests link this file without the game assemblies, so PegasusShared does not exist there; the
+// engine enum carries the same members and is the one type both builds can name.
+using FormatType = SabberStoneCore.Enums.FormatType;
+#else
+using FormatType = PegasusShared.FormatType;
+#endif
 internal enum PackCompletionDisposition { Passthrough, Ignore, Fail, Complete }
 internal enum NativeDeckSaveDisposition { Passthrough, Ignore, Save, Reject }
 
@@ -61,6 +67,12 @@ internal static class NativeUIProjection
     // collection filter on the requested format while the save still prefers the old one. Pure rule: only a request
     // that differs from the remembered format needs that rollback.
     internal static bool FormatSwitchNeedsRollback(bool requestedWild, bool rememberedWild) => requestedWild != rememberedWild;
+
+    // 改动99: with no save loaded (profile == null) the 改动97 rollback returned early, so the picker's already applied
+    // Options.SetFormatType stayed and the medals, deck header and collection filter kept the refused format. Pure rule:
+    // the remembered format when a save is loaded, the format captured when the switch started otherwise.
+    internal static FormatType FormatSwitchRollbackTarget(bool requestedWild, bool rememberedWild, bool hasProfile, FormatType snapshot) =>
+        hasProfile ? (rememberedWild ? FormatType.FT_WILD : FormatType.FT_STANDARD) : snapshot;
 
     // Native collection rows: every owned (card, version) plus one Normal copy of each cosmetic hero.
     internal static IEnumerable<LocalCardCount> CollectionStacks(LocalProfile profile) => profile.OwnedCards
