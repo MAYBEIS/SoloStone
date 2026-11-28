@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Xml.Serialization;
 
 internal static class TierCatchUpChecks
@@ -15,9 +16,9 @@ internal static class TierCatchUpChecks
     {
         string root = Path.Combine(Path.GetTempPath(), "hs-tier-catchup-" + Guid.NewGuid());
         Directory.CreateDirectory(root);
-        try { TruthTable(); LatchResets(root); }
+        try { TruthTable(); LatchResets(Path.Combine(root, "latch")); AckFailureRetries(Path.Combine(root, "ack")); InFlightDedupe(Path.Combine(root, "in-flight")); }
         finally { Directory.Delete(root, true); }
-        Console.WriteLine("PASS milestone catch-up latch resets after a failed enqueue and after acknowledgement");
+        Console.WriteLine("PASS milestone catch-up latch resets after a failed enqueue and after acknowledgement, and stays latched while a presentation is in flight");
     }
 
     // The gate must let a second attempt through only when nothing is in flight or the last one failed.
@@ -79,5 +80,50 @@ internal static class TierCatchUpChecks
         Check(profile.PendingMilestoneCatchUp == null, "the accepted presentation did not acknowledge the receipt");
         catchUp.Update(profile, true, (_, __) => presented++, error => errors.Add(error));
         Check(presented == 1, "an acknowledged receipt was queued again");
+    }
+
+    // The stored receipt's id is what the presentation acknowledges. Replacing it behind a captured receipt makes
+    // AcknowledgeMilestoneCatchUp reject the captured id, which is the throwing path the latch reset guards.
+    private static LocalProfileData StoredData(LocalProfile profile)
+        => (LocalProfileData)typeof(LocalProfile).GetField("data", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(profile);
+
+    // An acknowledgement that throws must release the latch so the next idle frame retries (LocalTierRewardCatchUp.cs:28).
+    private static void AckFailureRetries(string root)
+    {
+        using var profile = new LocalProfile(PendingProfile(root));
+        Check(profile.PendingMilestoneCatchUp != null, "ack fixture has no pending catch-up receipt");
+        var catchUp = new LocalTierRewardCatchUp();
+        var errors = new List<Exception>();
+        int enqueued = 0, retried = 0;
+        catchUp.Update(profile, true, (_, done) => {
+            enqueued++;
+            // Break the id between the captured receipt and the stored one so the acknowledgement throws.
+            if (enqueued == 1) StoredData(profile).MilestoneCatchUp.Id = "catchup:mismatch";
+            done();
+        }, error => errors.Add(error));
+        Check(enqueued == 1 && errors.Count == 1, "the throwing acknowledgement was not attempted once or not logged");
+        Check(profile.PendingMilestoneCatchUp != null, "the receipt must stay pending after a failed acknowledgement");
+        catchUp.Update(profile, true, (_, done) => { enqueued++; retried++; done(); }, error => errors.Add(error));
+        Check(retried == 1, "the retry after a failed acknowledgement never reached the presenter (queued latch stuck)");
+        Check(profile.PendingMilestoneCatchUp == null, "the retry did not acknowledge the receipt");
+    }
+
+    // Only an attempt that is still in flight may block a repeat (LocalTierRewardCatchUp.cs:17-18).
+    private static void InFlightDedupe(string root)
+    {
+        using var profile = new LocalProfile(PendingProfile(root));
+        Check(profile.PendingMilestoneCatchUp != null, "in-flight fixture has no pending catch-up receipt");
+        var catchUp = new LocalTierRewardCatchUp();
+        var errors = new List<Exception>();
+        int enqueued = 0;
+        Action firstDone = null;
+        catchUp.Update(profile, true, (_, done) => { enqueued++; firstDone = done; }, error => errors.Add(error));
+        Check(enqueued == 1 && firstDone != null, "the first idle frame did not enqueue");
+        catchUp.Update(profile, true, (_, __) => enqueued++, error => errors.Add(error));
+        Check(enqueued == 1, "an in-flight presentation was queued a second time");
+        firstDone();
+        Check(profile.PendingMilestoneCatchUp == null, "the completed presentation did not acknowledge the receipt");
+        catchUp.Update(profile, true, (_, __) => enqueued++, error => errors.Add(error));
+        Check(enqueued == 1, "an acknowledged receipt was queued after its presentation finished");
     }
 }
