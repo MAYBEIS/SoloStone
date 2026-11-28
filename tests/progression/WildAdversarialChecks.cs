@@ -462,11 +462,14 @@ internal static class WildAdversarialChecks
     // must say the card comes with a Wild deck at game start and needs no crafting, not that no entry exists.
     internal static void WildAdmittedCard_NoCraftEntryExplainsWildGrant()
     {
-        const string OwnedCard = "EX1_008";
+        // 改动96: EX1_008 is Wild-admitted (scope=Past), so the verbatim-wording fixture must be a plain card that
+        // is neither Wild-admitted nor craftable.
+        const string PlainUncraftable = "EX1_287";
         Check(LocalProfile.IsWildAdmittedCard(PastCard), "premise: AT_004 is Wild-admitted");
         Check(LocalCrafting.GetIneligibility(PastCard) != CraftIneligibility.None,
             "premise: no craft entry: " + LocalCrafting.GetIneligibility(PastCard));
-        Check(!LocalProfile.IsWildAdmittedCard(OwnedCard), "premise: the plain owned card is not Wild-admitted");
+        Check(!LocalProfile.IsWildAdmittedCard(PlainUncraftable) && LocalCrafting.GetIneligibility(PlainUncraftable) != CraftIneligibility.None,
+            "premise: a plain uncraftable, non-Wild card");
 
         var plan = NativeUIProjection.CollectionEntryRouteFor(PastCard, false, 1, false);
         Check(plan != null, "a Wild Past card must still name a route");
@@ -484,9 +487,9 @@ internal static class WildAdversarialChecks
             "a Wild card must not claim there is no crafting entry at all: " + (plan?.Message ?? "null"));
 
         // The ordinary no-entry wording is unchanged, word for word.
-        Check(NativeUIProjection.CollectionEntryNoCraftText(OwnedCard, false)
-            == OwnedCard + " 暂无可用的合成入口，已在收藏页定位到它",
-            "the ordinary no-entry text must stay verbatim: " + NativeUIProjection.CollectionEntryNoCraftText(OwnedCard, false));
+        Check(NativeUIProjection.CollectionEntryNoCraftText(PlainUncraftable, false)
+            == PlainUncraftable + " 暂无可用的合成入口，已在收藏页定位到它",
+            "the ordinary no-entry text must stay verbatim: " + NativeUIProjection.CollectionEntryNoCraftText(PlainUncraftable, false));
 
         // Source guard: both production call sites pass the Wild admission, and no bare one-argument call survives.
         string root = RepoRoot.Find("plugin/NativeUIProjection.cs");

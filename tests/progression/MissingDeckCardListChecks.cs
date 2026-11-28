@@ -3070,19 +3070,23 @@ internal static class MissingDeckCardListChecks
     // keeps the collection jump the click already had. It is never a silent no-op.
     internal static void CollectionMissingEntry_NoCraftingEntrySaysSoReadably()
     {
+        // 改动96: EX1_008 is Wild-admitted (scope=Past), so the plain-wording fixture is a Standard card that has no
+        // crafting entry and no Wild admission.
+        const string PlainUncraftable = "EX1_287";
         // The fixture is really uncraftable, so "no entry" is a premise, not an assumption.
-        Check(LocalCrafting.GetIneligibility(OwnedCard) != CraftIneligibility.None,
-            "premise: the fixture must have no crafting entry: " + LocalCrafting.GetIneligibility(OwnedCard));
+        Check(!LocalProfile.IsWildAdmittedCard(PlainUncraftable)
+            && LocalCrafting.GetIneligibility(PlainUncraftable) != CraftIneligibility.None,
+            "premise: a plain uncraftable, non-Wild card: " + LocalCrafting.GetIneligibility(PlainUncraftable));
 
-        var plan = NativeUIProjection.CollectionEntryRouteFor(OwnedCard, false, 1, false);
+        var plan = NativeUIProjection.CollectionEntryRouteFor(PlainUncraftable, false, 1, false);
         Check(plan != null, "a marked tile must name a route");
         Check(plan?.Action == NativeUIProjection.CollectionEntryRoute.Fallback,
             "a missing card without a crafting entry must fall back: " + plan?.Action);
-        Check(plan?.CardId == OwnedCard, "the fallback must still name the clicked card: " + plan?.CardId);
+        Check(plan?.CardId == PlainUncraftable, "the fallback must still name the clicked card: " + plan?.CardId);
         Check(!string.IsNullOrWhiteSpace(plan?.Message), "the fallback must say why in words, not fail silently");
-        Check(plan != null && plan.Message.Contains(OwnedCard, StringComparison.Ordinal),
+        Check(plan != null && plan.Message.Contains(PlainUncraftable, StringComparison.Ordinal),
             "the fallback text must name the card: " + (plan?.Message ?? "null"));
-        Check(plan?.Message == NativeUIProjection.CollectionEntryNoCraftText(OwnedCard),
+        Check(plan?.Message == NativeUIProjection.CollectionEntryNoCraftText(PlainUncraftable, false),
             "there must be one spelling of the fallback text");
 
         // The probe shows that text to the player and still lands them on the card's collection page.
