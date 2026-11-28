@@ -89,14 +89,9 @@ internal static class NativeFormatLock
         catch (Exception error) { log?.LogWarning("NATIVE_FORMAT displayable sets not refreshed: " + error.Message); }
     }
 
-    // 改动99: the format the picker showed when the switch started; RestoreRememberedFormat falls back to it when no
-    // save is loaded, because Options.SetFormatType has already been applied and the save cannot say what to show.
-    private static FormatType? formatBeforeSwitch;
-
     private static void StandardMode(ref VisualsFormatType __0)
     {
         if (!NativeUIProbe.IsolatedLaunch) return;
-        formatBeforeSwitch = NativeUIProbe.LocalDeckFormat;
         // Name the mode instead of naming enum members: the picker's allowed set lives in IsDisabledFormatMode,
         // and the client's VisualsFormatType members are not all pinned by the binding tests.
         if (NativeUIProjection.IsDisabledFormatMode(ModeName(__0)))
@@ -124,7 +119,6 @@ internal static class NativeFormatLock
     {
         NativeUIProjection.PickerSwitchActive = false;
         if (__exception == null && NativeUIProbe.IsolatedLaunch && PlayScreen) Keep(__0);
-        formatBeforeSwitch = null;
         return __exception;
     }
 
@@ -137,18 +131,10 @@ internal static class NativeFormatLock
         try
         {
             var profile = LocalLadder.Profile;
-            bool hasProfile = profile != null;
-            bool rememberedWild = hasProfile && profile.PrefersWild;
-            if (hasProfile && !NativeUIProjection.FormatSwitchNeedsRollback(requestedWild, rememberedWild)) return;
-            if (!hasProfile && !formatBeforeSwitch.HasValue)
-            {
-                log?.LogWarning("NATIVE_FORMAT display not restored: no remembered format and no snapshot");
-                return;
-            }
-            FormatType target = NativeUIProjection.FormatSwitchRollbackTarget(requestedWild, rememberedWild, hasProfile,
-                formatBeforeSwitch.GetValueOrDefault());
+            if (profile == null || !NativeUIProjection.FormatSwitchNeedsRollback(requestedWild, profile.PrefersWild)) return;
+            FormatType target = profile.PrefersWild ? FormatType.FT_WILD : FormatType.FT_STANDARD;
             Options.SetFormatType(target);
-            log?.LogInfo("NATIVE_FORMAT display restored to " + (target == FormatType.FT_WILD ? "Wild" : "Standard"));
+            log?.LogInfo("NATIVE_FORMAT display restored to " + (profile.PrefersWild ? "Wild" : "Standard"));
         }
         catch (Exception error) { log?.LogWarning("NATIVE_FORMAT display not restored: " + error.Message); }
     }

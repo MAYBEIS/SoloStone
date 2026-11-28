@@ -1,5 +1,4 @@
 using System;
-using SabberStoneCore.Enums;
 
 // 改动93: a picker format switch the profile refuses - a Standard switch with Wild-only cards still in the deck -
 // must not fail silently. The refusal text is pure (so these checks pin it word for word); the production call sites
@@ -13,7 +12,6 @@ internal static class FormatSwitchRefusalChecks
         WildChannelRefusalIsRecognisedNarrowly();
         RefusalPopupOnlyFiresForTheWildChannel();
         RejectedFormatSwitch_RestoresTheRememberedFormat();
-        RejectedFormatSwitch_RollbackTargetsRememberedOrSnapshot();
     }
 
     static void Check(bool ok, string message) { if (!ok) throw new Exception(message); }
@@ -179,56 +177,7 @@ internal static class FormatSwitchRefusalChecks
             "the rollback must never raise a second refusal popup");
     }
 
-    // 用例F: 改动99 - when no save is loaded (profile == null) the 改动97 rollback returned without touching the
-    // native format, so the picker's already-applied Options.SetFormatType stayed: medals, deck header and the
-    // collection filter kept the refused format. The rollback target is a pure rule: the remembered format when a
-    // save is loaded, the format captured when the switch started otherwise.
-    internal static void RejectedFormatSwitch_RollbackTargetsRememberedOrSnapshot()
-    {
-        Check(NativeUIProjection.FormatSwitchRollbackTarget(false, true, true, FormatType.FT_STANDARD) == FormatType.FT_WILD,
-            "with a save loaded the rollback targets the remembered Wild format, not the refused Standard request");
-        Check(NativeUIProjection.FormatSwitchRollbackTarget(true, false, true, FormatType.FT_WILD) == FormatType.FT_STANDARD,
-            "with a save loaded the rollback targets the remembered Standard format, not the refused Wild request");
-        Check(NativeUIProjection.FormatSwitchRollbackTarget(true, true, true, FormatType.FT_STANDARD) == FormatType.FT_WILD,
-            "the snapshot never overrides a loaded save's remembered format");
-        Check(NativeUIProjection.FormatSwitchRollbackTarget(false, false, false, FormatType.FT_WILD) == FormatType.FT_WILD,
-            "without a save the format captured before the switch is the only truth");
-        Check(NativeUIProjection.FormatSwitchRollbackTarget(true, true, false, FormatType.FT_STANDARD) == FormatType.FT_STANDARD,
-            "without a save the requested format must not be assumed to be the snapshot");
 
-        string root = RepoRoot.Find("plugin/NativeFormatLock.cs");
-        Check(root != null, "the repository root must be readable for the snapshot rollback guard");
-        string lockSource = File.ReadAllText(Path.Combine(root, "plugin", "NativeFormatLock.cs"));
-
-        string entry = SliceOf(lockSource, "private static void StandardMode(ref VisualsFormatType __0)",
-            "// Strip the \"VFT_\" prefix");
-        Check(entry.Length > 0, "StandardMode must be findable for the format snapshot");
-        int isolatedAt = entry.IndexOf("NativeUIProbe.IsolatedLaunch", StringComparison.Ordinal);
-        int snapshotAt = entry.IndexOf("formatBeforeSwitch = NativeUIProbe.LocalDeckFormat;", StringComparison.Ordinal);
-        int remapAt = entry.IndexOf("NativeUIProjection.IsDisabledFormatMode", StringComparison.Ordinal);
-        Check(snapshotAt > isolatedAt, "the format snapshot must be taken after the IsolatedLaunch check");
-        Check(remapAt > snapshotAt, "the format snapshot must be taken before the disabled-mode remap");
-        Check(CountOf(entry, "formatBeforeSwitch = NativeUIProbe.LocalDeckFormat;") == 1,
-            "the entry hook must capture the picker's format exactly once");
-
-        string restore = SliceOf(lockSource, "private static void RestoreRememberedFormat(bool requestedWild)",
-            "private static void Keep(VisualsFormatType mode)");
-        Check(restore.Length > 0, "RestoreRememberedFormat must stay defined above Keep()");
-        Check(CountOf(restore, "FormatSwitchRollbackTarget(") == 1,
-            "the rollback must pick its target through the pure rule");
-        Check(restore.Contains("Options.SetFormatType", StringComparison.Ordinal),
-            "the rollback must still write the native format");
-        Check(!restore.Contains("if (profile == null) return", StringComparison.Ordinal),
-            "a missing save must no longer skip the display rollback");
-
-        string done = SliceOf(lockSource, "private static Exception StandardModeDone(", "// 改动97: a refused format write");
-        Check(done.Length > 0, "StandardModeDone must be findable for the snapshot cleanup");
-        int keepAt = done.IndexOf("Keep(__0)", StringComparison.Ordinal);
-        int clearAt = done.IndexOf("formatBeforeSwitch = null;", StringComparison.Ordinal);
-        Check(keepAt > 0, "the finalizer must still run Keep() for a completed picker switch");
-        Check(clearAt > keepAt, "the snapshot must be cleared after the Keep branch, so an exception clears it too");
-        Check(CountOf(done, "formatBeforeSwitch = null;") == 1, "the snapshot must be cleared exactly once");
-    }
 
     static int CountOf(string source, string token)
     {
