@@ -1362,8 +1362,10 @@ internal static class MissingDeckCardListChecks
             "// Gated while a native presentation owns HUB input");
         Check(handler.Split(new[] { "if (step.Close)" }, StringSplitOptions.None).Length - 1 == 1,
             "the dialog must have exactly one close route");
-        Check(handler.Split(new[] { "HidePickerRefusal(info)" }, StringSplitOptions.None).Length - 1 == 1,
-            "the dialog must hide the popup from that one close route only");
+        // 改动87: the answer that finds nothing to craft closes through the same hide path, so the popup never keeps
+        // a live ACQUIRE key over a deck with no payable row. Two hide sites: the close route and that exhausted press.
+        Check(handler.Split(new[] { "HidePickerRefusal(info)" }, StringSplitOptions.None).Length - 1 == 2,
+            "the dialog must hide the popup from the close route and the exhausted acquire answer only");
         Check(handler.Contains("ArmPickerRefusalCloseReturn(deckId, step.CardId)", StringComparison.Ordinal),
             "that close route must arm the 改动72 hand-back for the card it completed");
     }

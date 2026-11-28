@@ -1916,8 +1916,12 @@ internal static partial class NativeUIProbe
                 NativeUIProjection.PickerRefusalAcquire step;
                 try { step = NativeUIProjection.AcquireMissingCopyForPopup(Profile, deckId, refusal, pickerRefusalCraftTarget); }
                 catch (Exception error) { log.LogWarning("NATIVE_PICKER_ACQUIRE " + error.Message); return; }
-                // A craft that cannot be paid keeps the row and the body exactly as they are.
-                if (step == null || !step.Acquired) return;
+                // A craft that cannot be paid keeps the row and the body exactly as they are, but it leaves no
+                // acquire key behind: once the dust no longer pays for a single row (改动85 gates the button on that
+                // same list when the popup opens), this answer must not stay armed as a key that does nothing (改动84).
+                // 改动87: the popup closes through the one path that clears pickerRefusalInfo, so neither Enter nor
+                // the ACQUIRE button can press again on a popup with no payable row.
+                if (step == null || !step.Acquired) { HidePickerRefusal(info); return; }
                 if (step.Close) {
                     // 改动72: the popup that just cleared the deck's last gap hands the keyboard back to the editing
                     // surface, toward the slot it completed, through the same return the 改动64 jumps already arm.
