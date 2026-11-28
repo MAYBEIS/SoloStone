@@ -1428,8 +1428,8 @@ internal static class MissingDeckCardListChecks
                 "public static void Update(bool bridgeReady)");
             Check(!cycle.Contains("pickerRefusalInfo.m_text", StringComparison.Ordinal),
                 "the cycle must never feed the decorated body back as the raw message");
-            Check(cycle.Contains("PickerRefusalCraftBody(pickerRefusalMessage, rows, Profile)", StringComparison.Ordinal),
-                "the cycle must rebuild the body from the original refusal text");
+            Check(cycle.Contains("PickerRefusalCraftBody(pickerRefusalMessage, rows, Profile, pickerRefusalCraftTarget)", StringComparison.Ordinal),
+                "the cycle must rebuild the body from the original refusal text and the current craft target");
             string show = ProbeBody(source, "private static void ShowPickerStartRefusal(",
                 "private static AlertPopup OpenPickerRefusal(");
             Check(show.Contains("pickerRefusalMessage = refusal", StringComparison.Ordinal),
