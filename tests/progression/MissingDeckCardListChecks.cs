@@ -1439,6 +1439,64 @@ internal static class MissingDeckCardListChecks
         });
     }
 
+    // 改动81 A: the popup body marks the row the Enter key would craft. Without the mark the player cannot tell which
+    // payable row the keyboard is on; the mark rides on the row entry the body already prints, so the message, the rows
+    // and the closing tally keep coming from the one builder and the count never moves.
+    internal static void PickerRefusalCraftTarget_IsVisibleInTheRebuiltBody()
+    {
+        WithProfile("refusal-craft-target-mark", profile =>
+        {
+            GiveDust(profile);
+            MissingTwoFixture(profile);
+            LocalCustomDeck draft = profile.CustomDeck;
+            var rows = profile.MissingDeckCards(draft.Id);
+            var entries = NativeUIProjection.PickerRefusalCraftEntries(profile, rows);
+            Check(entries.Count >= 2, "premise: two payable craft rows: " + entries.Count);
+            const string Message = "This deck is incomplete.";
+            string mark = NativeUIProjection.PickerRefusalCraftTargetMark;
+            Check(!string.IsNullOrEmpty(mark), "premise: the target mark has a glyph");
+            string plain = NativeUIProjection.PickerRefusalCraftBody(Message, rows, profile);
+            Check(!plain.Contains(mark, StringComparison.Ordinal),
+                "a body with no craft target must not mark any row: " + plain);
+            string first = NativeUIProjection.PickerRefusalCraftBody(Message, rows, profile, entries[0].CardId);
+            string second = NativeUIProjection.PickerRefusalCraftBody(Message, rows, profile, entries[1].CardId);
+            Check(first.Split(mark).Length - 1 == 1, "the first target must mark exactly one row: " + first);
+            Check(second.Split(mark).Length - 1 == 1, "the second target must mark exactly one row: " + second);
+            Check(!string.Equals(first, second, StringComparison.Ordinal),
+                "two different targets must print two different bodies");
+            string[] firstLines = first.Split('\n');
+            string[] secondLines = second.Split('\n');
+            string markedFirst = firstLines.FirstOrDefault(row => row.Contains(entries[0].CardId, StringComparison.Ordinal));
+            Check(markedFirst != null, "premise: the body lists the first payable row " + entries[0].CardId + ": " + first);
+            Check(markedFirst != null && markedFirst.Contains(mark, StringComparison.Ordinal),
+                "the first target's own row must carry the mark: " + first);
+            string unmarkedOther = firstLines.FirstOrDefault(row => row.Contains(entries[1].CardId, StringComparison.Ordinal));
+            Check(unmarkedOther != null, "premise: the body lists the second payable row " + entries[1].CardId + ": " + first);
+            Check(unmarkedOther != null && !unmarkedOther.Contains(mark, StringComparison.Ordinal),
+                "a payable row that is not the target must carry no mark: " + first);
+            string markedSecond = secondLines.FirstOrDefault(row => row.Contains(entries[1].CardId, StringComparison.Ordinal));
+            Check(markedSecond != null && markedSecond.Contains(mark, StringComparison.Ordinal),
+                "the second target's own row must carry the mark: " + second);
+            foreach (string body in new[] { plain, first, second })
+                Check(body.Split(new[] { Message }, StringSplitOptions.None).Length - 1 == 1,
+                    "the message must be printed exactly once: " + body);
+            static string Tally(string body) => body.Split('\n').Last();
+            Check(Tally(plain).EndsWith(" cards missing.", StringComparison.Ordinal),
+                "premise: the body ends with its tally: " + Tally(plain));
+            Check(Tally(plain) == Tally(first) && Tally(plain) == Tally(second),
+                "the mark must not disturb the closing tally: " + Tally(plain) + " / " + Tally(first));
+            string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
+            Check(root != null, "the repository root must be readable for the craft-target guard");
+            string source = File.ReadAllText(Path.Combine(root, "plugin/NativeUIProbe.cs"));
+            string cycle = ProbeBody(source, "private static void PickerRefusalCraftTargetCycle()",
+                "public static void Update(bool bridgeReady)");
+            Check(cycle.Contains(
+                    "PickerRefusalCraftBody(pickerRefusalMessage, rows, Profile, pickerRefusalCraftTarget)",
+                    StringComparison.Ordinal),
+                "the cycle must rebuild the body with the row it just moved the target to");
+        });
+    }
+
     private static string RowIdOf(string row)
     {
         int space = row.LastIndexOf(' ');
@@ -2984,6 +3042,7 @@ internal static class MissingDeckCardListChecks
         PickerRefusalCraft_UnpaidRowShowsShortfallAndStays();
         PickerRefusalKeyboard_CanCycleTheCraftTargetRow();
         PickerRefusalKeyboard_CycleRebuildsBodyFromRawMessage();
+        PickerRefusalCraftTarget_IsVisibleInTheRebuiltBody();
         DeckEditorEmptyHint_EmptyDeckShowsTheLine();
         DeckEditorEmptyHint_DeckWithCardsKeepsNoLine();
         DeckEditorEmptyHintClick_OpensCollectionOnEmptyDeck();
