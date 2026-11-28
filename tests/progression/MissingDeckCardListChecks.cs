@@ -2736,7 +2736,7 @@ internal static class MissingDeckCardListChecks
             && show.Contains("ClickDeckEditorUndoRemoveMissing()", StringComparison.Ordinal),
             "the undo entry must keep its pointer route");
         string hide = ProbeBody(source, "private static void HideDeckEditorUndoRemoveMissingAction()",
-            "// 改动69: the Undo entry");
+            "private static void ShowDeckEditorTitleCount(");
         Check(hide.Length > 0, "premise: the undo entry's hide must be readable");
         Check(hide.Contains("deckEditorUndoRemoveMissingFocused = false", StringComparison.Ordinal),
             "a hidden undo entry must give the keyboard back");
@@ -2750,7 +2750,8 @@ internal static class MissingDeckCardListChecks
         string root = RepoRoot.Find("plugin/NativeUIProbe.cs");
         Check(root != null, "the repository root must be readable for the line keyboard guard");
         string source = File.ReadAllText(Path.Combine(root, "plugin", "NativeUIProbe.cs"));
-        string marking = ProbeBody(source, "private static void MarkMissingDeckEditorCards()", "private static void BindMissingMarkTile");
+        string marking = ProbeBody(source, "if (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Return)",
+            "private static void HideDeckEditorMissingMarks()");
         Check(marking.Length > 0, "premise: the editor marking pass must be readable");
         Check(marking.Contains("DeckEditorLineEnterFor(", StringComparison.Ordinal),
             "the Return key must ask the one-line decision");
