@@ -111,7 +111,29 @@ namespace SabberStoneCore.Actions
 						break;
 
 					case ChoiceAction.SUMMON:
-						if (!c.BoardZone.IsFull && RemoveFromZone(c, playable))
+						if (!c.BoardZone.IsFull && DiscoverTask.BasicTotemFor(playable.Card) is Card basicTotem)
+						{
+							// The choice card only shows the offer and stays set aside; the basic totem it shows is summoned.
+							IEntity summoner = g.IdEntityDic[DarkGifts.RecipeSource(g, c.Choice.SourceId)];
+							// A separate choice answer needs its source's POWER block so the client inherits its premium.
+							bool continuationBlock = g.History && g.PowerHistory.CurrentBlock == null;
+							if (continuationBlock)
+								g.PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.POWER, summoner.Id, "", 0, 0));
+							try
+							{
+								var totem = (Minion)Entity.FromCard(c, basicTotem, new EntityData
+								{
+									{GameTag.ZONE, (int)Zone.PLAY},
+									{GameTag.DISPLAYED_CREATOR, summoner.Id}
+								});
+								SummonBlock.Invoke(g, totem, -1, summoner);
+							}
+							finally
+							{
+								if (continuationBlock) g.PowerHistory.Add(PowerHistoryBuilder.BlockEnd());
+							}
+						}
+						else if (!c.BoardZone.IsFull && RemoveFromZone(c, playable))
 						{
 							SummonBlock.Invoke(g, (Minion)playable, -1, g.IdEntityDic[DarkGifts.RecipeSource(g, c.Choice.SourceId)]);
 						}
@@ -200,7 +222,7 @@ namespace SabberStoneCore.Actions
 						KazakusPower.Action(in g, in c, c.Choice.EntityStack);
 						break;
 					case ChoiceAction.GLIMMERROOT:
-						if (c.Opponent.DeckCards.Select(p => p.Id).Contains(playable.Card.Id))
+						if (c.Opponent.DeckCards.Any(p => p.IsSameCardAs(playable.Card)))
 						{
 							if (RemoveFromZone(c, playable))
 								AddHandPhase.Invoke(c, playable);
