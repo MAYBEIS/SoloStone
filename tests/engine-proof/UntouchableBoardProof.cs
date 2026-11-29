@@ -110,6 +110,31 @@ internal static class UntouchableBoardProof
             Verify(CostOf(p, "GVG_052") == 3, "an ordinary damaged minion does discount Crush (cost " + CostOf(p, "GVG_052") + ")");
         });
 
+        // CFM_652 Second-Rate Bruiser "Costs (2) less if your opponent has at least three minions": a permanent and a
+        // sleeper on the enemy board do not count toward the three.
+        Parts(failures, "Second-Rate Bruiser", () => {
+            var g = QuestLifecycleProof.Fixture(); var p = g.Player1;
+            Verify(CostOf(p, "CFM_652") == 5, "Second-Rate Bruiser base cost 5");
+            Summon(p.Opponent, "CS2_182"); Summon(p.Opponent, "CS2_182"); Portal(p.Opponent);
+            g.DeathProcessingAndAuraUpdate();
+            Verify(CostOf(p, "CFM_652") == 5, "two ordinary enemy minions and a permanent do not discount it (cost " + CostOf(p, "CFM_652") + ")");
+            Summon(p.Opponent, "CS2_182"); g.DeathProcessingAndAuraUpdate();
+            Verify(CostOf(p, "CFM_652") == 3, "a third ordinary enemy minion discounts it by 2 (cost " + CostOf(p, "CFM_652") + ")");
+        });
+
+        // EX1_586 Sea Giant "Costs (1) less for each other minion on the battlefield": a sleeper and a permanent on either
+        // side do not count.
+        Parts(failures, "Sea Giant", () => {
+            var g = QuestLifecycleProof.Fixture(); var p = g.Player1;
+            Verify(CostOf(p, "EX1_586") == 10, "Sea Giant base cost 10");
+            Asleep(p, "CS2_182"); Portal(p.Opponent); g.DeathProcessingAndAuraUpdate();
+            Verify(CostOf(p, "EX1_586") == 10, "a sleeping minion and an enemy permanent do not discount it (cost " + CostOf(p, "EX1_586") + ")");
+            Summon(p, "CS2_182"); g.DeathProcessingAndAuraUpdate();
+            Verify(CostOf(p, "EX1_586") == 9, "one ordinary minion discounts it by 1 (cost " + CostOf(p, "EX1_586") + ")");
+            Summon(p.Opponent, "CS2_182"); g.DeathProcessingAndAuraUpdate();
+            Verify(CostOf(p, "EX1_586") == 8, "a second ordinary minion discounts it by 2 (cost " + CostOf(p, "EX1_586") + ")");
+        });
+
         // "Costs (1) if you control a Legendary card".
         Parts(failures, "Medivh's Triumph", () => {
             var g = QuestLifecycleProof.Fixture(); var p = g.Player1;

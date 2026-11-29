@@ -5148,7 +5148,7 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("EX1_586", new CardDef(new Power
 			{
-				Aura = new AdaptiveCostEffect(p => p.Controller.BoardZone.Count + p.Controller.Opponent.BoardZone.Count)
+				Aura = new AdaptiveCostEffect(p => p.Controller.BoardZone.CountExceptUntouchables + p.Controller.Opponent.BoardZone.CountExceptUntouchables)
 			}));
 
 			// --------------------------------------- MINION - NEUTRAL
