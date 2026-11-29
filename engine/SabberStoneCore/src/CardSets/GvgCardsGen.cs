@@ -1078,7 +1078,7 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("GVG_024", new CardDef(new Power
 			{
-				Aura = new AdaptiveEffect(GameTag.ATK, EffectOperator.ADD, p => p.Controller.BoardZone.Any(m => m.IsRace(Race.MECHANICAL)) ? 2 : 0)
+				Aura = new AdaptiveEffect(GameTag.ATK, EffectOperator.ADD, p => p.Controller.BoardZone.AnyInteractable(m => m.IsRace(Race.MECHANICAL)) ? 2 : 0)
 			}));
 
 		}
@@ -1665,7 +1665,7 @@ namespace SabberStoneCore.CardSets
 			cards.Add("GVG_013", new CardDef(new Power
 			{
 				Aura = new AdaptiveEffect(GameTag.ATK, EffectOperator.ADD,
-					p => p.Controller.BoardZone.Any(m => m.IsRace(Race.MECHANICAL)) ? 2 : 0)
+					p => p.Controller.BoardZone.AnyInteractable(m => m.IsRace(Race.MECHANICAL)) ? 2 : 0)
 			}));
 
 			// --------------------------------------- MINION - NEUTRAL

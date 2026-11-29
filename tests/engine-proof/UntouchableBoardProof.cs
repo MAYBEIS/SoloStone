@@ -162,6 +162,52 @@ internal static class UntouchableBoardProof
             Verify(p2.Choice != null, "an ordinary Mech does");
         });
 
+        // BOT_552 Star Aligner "If you control 3 minions with 7 Health, deal 7 damage to all enemies": a sleeping
+        // 7-Health minion is not one of the three.
+        Parts(failures, "Star Aligner", () => {
+            var g = QuestLifecycleProof.Fixture(); var p = g.Player1;
+            Summon(p, "CS2_186"); Summon(p, "CS2_186");
+            var sleeper = Asleep(p, "CS2_186");
+            Verify(p.BoardZone.Count == 3 && sleeper.Health == 7, "two ordinary and one sleeping 7-Health minion staged");
+            Cast(g, p, "BOT_552");
+            Verify(g.Player2.Hero.Health == 30, "a sleeping 7-Health minion does not arm Star Aligner (enemy hero " + g.Player2.Hero.Health + ")");
+            var g2 = QuestLifecycleProof.Fixture(); var p2 = g2.Player1;
+            Summon(p2, "CS2_186"); Summon(p2, "CS2_186"); Summon(p2, "CS2_186");
+            Cast(g2, p2, "BOT_552");
+            Verify(g2.Player2.Hero.Health == 23, "three ordinary 7-Health minions deal 7 (enemy hero " + g2.Player2.Hero.Health + ")");
+        });
+
+        // GVG_013 Cogmaster "Has +2 Attack while you have a Mech" and GVG_024 Cogmaster's Wrench likewise: a sleeping Mechanic
+        // is not one of them.
+        Parts(failures, "Cogmaster", () => {
+            var g = QuestLifecycleProof.Fixture(); var p = g.Player1;
+            Asleep(p, "GVG_085"); g.DeathProcessingAndAuraUpdate();
+            var cog = (Minion)Play(g, p, "GVG_013");
+            g.DeathProcessingAndAuraUpdate();
+            Verify(cog.AttackDamage == 1, "a sleeping Mech does not give Cogmaster +2 Attack (attack " + cog.AttackDamage + ")");
+            var g2 = QuestLifecycleProof.Fixture(); var p2 = g2.Player1;
+            Summon(p2, "GVG_085");
+            var cog2 = (Minion)Play(g2, p2, "GVG_013");
+            g2.DeathProcessingAndAuraUpdate();
+            Verify(cog2.AttackDamage == 3, "an ordinary Mech gives the +2 Attack (attack " + cog2.AttackDamage + ")");
+        });
+
+        // A weapon's Attack shows on the hero (the weapon entity itself carries only its printed attack).
+        Parts(failures, "Cogmaster's Wrench", () => {
+            var g = QuestLifecycleProof.Fixture(); var p = g.Player1;
+            Asleep(p, "GVG_085"); g.DeathProcessingAndAuraUpdate();
+            var wrench = (Weapon)Play(g, p, "GVG_024");
+            g.DeathProcessingAndAuraUpdate();
+            Verify(p.Hero.Weapon == wrench, "Cogmaster's Wrench is equipped");
+            Verify(p.Hero.AttackDamage == 1, "a sleeping Mech does not give Cogmaster's Wrench +2 Attack (hero attack " + p.Hero.AttackDamage + ")");
+            var g2 = QuestLifecycleProof.Fixture(); var p2 = g2.Player1;
+            Summon(p2, "GVG_085");
+            var wrench2 = (Weapon)Play(g2, p2, "GVG_024");
+            g2.DeathProcessingAndAuraUpdate();
+            Verify(p2.Hero.Weapon == wrench2, "Cogmaster's Wrench is equipped in the control");
+            Verify(p2.Hero.AttackDamage == 3, "an ordinary Mech gives the +2 Attack (hero attack " + p2.Hero.AttackDamage + ")");
+        });
+
         // Ravitz "Your left-most minion has Rush. Your right-most minion is Immune while attacking": left- and right-most skip
         // Untouchable minions (owner ruling 2026-11-18, no retail source found), as Flash Flood and Diabolus Rex do. A Portal at the
         // left edge and a sleeper at the right edge do not take the ends; with nothing Untouchable the plain ends get them.

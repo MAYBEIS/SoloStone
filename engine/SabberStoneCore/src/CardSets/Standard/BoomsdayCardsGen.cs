@@ -3100,7 +3100,7 @@ namespace SabberStoneCore.CardSets.Standard
 				PowerTask = ComplexTask.Create(
 					new ConditionTask(EntityType.SOURCE,
 						new SelfCondition(p =>
-							p.Controller.BoardZone.Count(m => m.Health == 7) == 3)),
+							p.Controller.BoardZone.CountInteractable(m => m.Health == 7) == 3)),
 					new FlagTask(true, new DamageTask(7, EntityType.ENEMIES)))
 			}));
 
