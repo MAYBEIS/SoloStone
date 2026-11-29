@@ -380,15 +380,8 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("EX1_062", new CardDef(new Power
 			{
-				Aura = new AdaptiveEffect(GameTag.ATK, EffectOperator.ADD, p =>
-				{
-					int count = 0;
-					ReadOnlySpan<Minion> span = p.Controller.BoardZone.GetSpan();
-					for (int i = 0; i < span.Length; i++)
-						if (span[i].IsRace(Race.MURLOC))
-							count++;
-					return count;
-				})
+				Aura = new AdaptiveEffect(GameTag.ATK, EffectOperator.ADD,
+					p => p.Controller.BoardZone.CountInteractable(m => m.IsRace(Race.MURLOC)))
 			}));
 
 			// --------------------------------------- MINION - NEUTRAL
