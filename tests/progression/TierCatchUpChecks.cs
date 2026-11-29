@@ -16,7 +16,7 @@ internal static class TierCatchUpChecks
     {
         string root = Path.Combine(Path.GetTempPath(), "hs-tier-catchup-" + Guid.NewGuid());
         Directory.CreateDirectory(root);
-        try { TruthTable(); LatchResets(Path.Combine(root, "latch")); AckFailureRetries(Path.Combine(root, "ack")); InFlightDedupe(Path.Combine(root, "in-flight")); }
+        try { TruthTable(); LatchResets(Path.Combine(root, "latch")); AckFailureRetries(Path.Combine(root, "ack")); InFlightDedupe(Path.Combine(root, "in-flight")); IndependentCatchUpEntry(); }
         finally { Directory.Delete(root, true); }
         Console.WriteLine("PASS milestone catch-up latch resets after a failed enqueue and after acknowledgement, and stays latched while a presentation is in flight");
     }
@@ -125,5 +125,51 @@ internal static class TierCatchUpChecks
         Check(profile.PendingMilestoneCatchUp == null, "the completed presentation did not acknowledge the receipt");
         catchUp.Update(profile, true, (_, __) => enqueued++, error => errors.Add(error));
         Check(enqueued == 1, "an acknowledged receipt was queued after its presentation finished");
+    }
+
+    // 改动102: startup catch-up must enqueue on its own presenter and its own step. Sharing the settlement step made
+    // one start Abandon the other (NativeTierRewardStep.Present:69 'superseded by a new presentation').
+    private static void IndependentCatchUpEntry()
+    {
+        string root = RepoRoot.Find("plugin/NativeResultsUI.cs");
+        Check(root != null, "the repository root must be readable for the catch-up entry guard");
+        string ui = File.ReadAllText(Path.Combine(root, "plugin/NativeResultsUI.cs"));
+        string native = File.ReadAllText(Path.Combine(root, "plugin/NativeTierRewards.cs"));
+        Check(CountOf(ui, "private static readonly LocalTierRewardsOnly catchUpOnly") == 1,
+            "the catch-up queue must be its own LocalTierRewardsOnly");
+        Check(CountOf(ui, "internal static void PresentMilestoneCatchUp(LocalResultsReceipt receipt, Action done)") == 1,
+            "the catch-up presenter must have its own entry point");
+        Check(CountOf(ui, "catchUpOnly.Update(") == 1, "the catch-up queue must be pumped exactly once per frame");
+        string pump = SliceOf(ui, "catchUpOnly.Update(", "flow.Update();");
+        Check(pump.Contains("CatchUpTierStep", StringComparison.Ordinal),
+            "the catch-up queue must present with its own step, not the settlement one");
+        Check(CountOf(ui, "internal static ILocalTierRewardStep CatchUpTierStep") == 1,
+            "the catch-up step must have its own property");
+        Check(CountOf(ui, "catchUpOnly.BlocksEscape(") == 1 && CountOf(ui, "catchUpOnly.CanStart(") == 1
+            && CountOf(ui, "catchUpOnly.CanNavigate(") == 1,
+            "the catch-up popup must hold escape, start and navigation like the settlement one");
+        Check(CountOf(native, "NativeResultsUI.PresentMilestoneCatchUp,") == 1,
+            "catch-up must enqueue on its own presenter");
+        Check(CountOf(native, "NativeResultsUI.PresentTierRewardsOnly,") == 0,
+            "catch-up must not enqueue on the settlement presenter");
+        Check(CountOf(native, "CatchUpTierStep = catchUpStep = new NativeTierRewardStep") == 1,
+            "catch-up must own a second step instance");
+        Check(CountOf(native, "new NativeTierRewardStep(") == 2,
+            "settlement and catch-up must each construct their own step");
+    }
+
+    private static int CountOf(string source, string needle)
+    {
+        int count = 0;
+        for (int at = source.IndexOf(needle, StringComparison.Ordinal); at >= 0; at = source.IndexOf(needle, at + needle.Length, StringComparison.Ordinal)) count++;
+        return count;
+    }
+
+    private static string SliceOf(string source, string from, string to)
+    {
+        int start = source.IndexOf(from, StringComparison.Ordinal);
+        if (start < 0) return string.Empty;
+        int end = source.IndexOf(to, start + from.Length, StringComparison.Ordinal);
+        return end < 0 ? source.Substring(start) : source.Substring(start, end - start);
     }
 }
