@@ -16,7 +16,7 @@ internal static class TierCatchUpChecks
     {
         string root = Path.Combine(Path.GetTempPath(), "hs-tier-catchup-" + Guid.NewGuid());
         Directory.CreateDirectory(root);
-        try { TruthTable(); LatchResets(Path.Combine(root, "latch")); AckFailureRetries(Path.Combine(root, "ack")); InFlightDedupe(Path.Combine(root, "in-flight")); IndependentCatchUpEntry(); }
+        try { TruthTable(); LatchResets(Path.Combine(root, "latch")); AckFailureRetries(Path.Combine(root, "ack")); InFlightDedupe(Path.Combine(root, "in-flight")); IndependentCatchUpQueues(); IndependentCatchUpEntry(); }
         finally { Directory.Delete(root, true); }
         Console.WriteLine("PASS milestone catch-up latch resets after a failed enqueue and after acknowledgement, and stays latched while a presentation is in flight");
     }
@@ -148,6 +148,11 @@ internal static class TierCatchUpChecks
         Check(CountOf(ui, "catchUpOnly.BlocksEscape(") == 1 && CountOf(ui, "catchUpOnly.CanStart(") == 1
             && CountOf(ui, "catchUpOnly.CanNavigate(") == 1,
             "the catch-up popup must hold escape, start and navigation like the settlement one");
+        // Source-level guard only (NOT a behavior assertion): tests/progression does not compile NativeTierRewards.cs,
+        // so its Update cannot be driven in this process. The catch-up step owns the chest-rebuild / fallback-popup /
+        // load-timeout lifecycle in NativeTierRewardStep.Update; pumping only the settlement step drops all of it.
+        Check(CountOf(native, "catchUpStep?.Update()") == 1,
+            "the catch-up step must be pumped every frame (plugin/NativeTierRewards.cs:33)");
         Check(CountOf(native, "NativeResultsUI.PresentMilestoneCatchUp,") == 1,
             "catch-up must enqueue on its own presenter");
         Check(CountOf(native, "NativeResultsUI.PresentTierRewardsOnly,") == 0,
@@ -156,6 +161,66 @@ internal static class TierCatchUpChecks
             "catch-up must own a second step instance");
         Check(CountOf(native, "new NativeTierRewardStep(") == 2,
             "settlement and catch-up must each construct their own step");
+    }
+
+
+    // 改动102 反假绿: drive two independent LocalTierRewardsOnly queues through the real Enqueue/Update/Finish
+    // chain. A shared queue or a shared step makes one presentation supersede the other, which source-text counts
+    // cannot see. Steps stay pending until the test fires their callback, so both presentations can be Active at once.
+    private sealed class ManualTierStep : ILocalTierRewardStep
+    {
+        internal LocalResultsReceipt Shown;
+        internal Action Done;
+        internal int PresentCount, RetireCount;
+        public void Present(LocalResultsReceipt receipt, Action done) { PresentCount++; Shown = receipt; Done = done; }
+        public bool AwaitingPlayer => true;
+        public void Retire() { RetireCount++; Shown = null; Done = null; }
+        internal void Complete() { var done = Done; Done = null; done?.Invoke(); }
+    }
+
+    private static void IndependentCatchUpQueues()
+    {
+        var errors = new List<Exception>();
+        var settlement = new LocalTierRewardsOnly(log: error => errors.Add(error));
+        var catchUp = new LocalTierRewardsOnly(log: error => errors.Add(error));
+        var settlementStep = new ManualTierStep();
+        var catchUpStep = new ManualTierStep();
+        var settlementReceipt = new LocalResultsReceipt { MatchId = "settlement:102" };
+        var catchUpReceipt = new LocalResultsReceipt { MatchId = "catchup:102" };
+        int settlementDone = 0, catchUpDone = 0;
+        settlement.Enqueue(settlementReceipt, () => settlementDone++);
+        catchUp.Enqueue(catchUpReceipt, () => catchUpDone++);
+
+        settlement.Update(false, false, settlementStep);
+        Check(settlement.Active, "pumping the settlement queue must activate it");
+        Check(!catchUp.Active, "pumping one queue must not activate the other queue");
+        Check(settlementStep.PresentCount == 1 && ReferenceEquals(settlementStep.Shown, settlementReceipt),
+            "the settlement queue must present its own receipt on its own step");
+        Check(catchUpStep.PresentCount == 0, "the catch-up step must stay untouched while only settlement is pumped");
+        Check(!settlement.CanStart(false) && !settlement.CanNavigate(false, true) && settlement.BlocksEscape(false),
+            "an active settlement presentation must hold start, navigation and escape");
+        Check(catchUp.CanStart(false) && catchUp.CanNavigate(false, false) && !catchUp.BlocksEscape(false),
+            "an idle catch-up queue must not block start, navigation or escape");
+
+        catchUp.Update(false, false, catchUpStep);
+        Check(settlement.Active && catchUp.Active, "settlement and catch-up must be able to present at the same time");
+        Check(catchUpStep.PresentCount == 1 && ReferenceEquals(catchUpStep.Shown, catchUpReceipt),
+            "the catch-up queue must present its own receipt on its own step");
+        Check(settlementStep.RetireCount == 0 && settlementStep.Done != null,
+            "activating catch-up must not retire or supersede the active settlement step");
+        Check(settlementDone == 0 && catchUpDone == 0, "enqueue alone must not complete either presentation");
+        Check(!catchUp.CanStart(false) && !catchUp.CanNavigate(false, true) && catchUp.BlocksEscape(false),
+            "an active catch-up presentation must hold start, navigation and escape");
+
+        catchUpStep.Complete();
+        Check(catchUpDone == 1 && settlementDone == 0, "the catch-up Done callback must not fire the settlement one");
+        Check(!catchUp.Active && settlement.Active, "finishing catch-up must not deactivate settlement");
+        Check(settlementStep.Done != null, "finishing catch-up must keep the settlement presentation alive");
+
+        settlementStep.Complete();
+        Check(settlementDone == 1 && catchUpDone == 1, "the settlement Done callback must fire only on its own completion");
+        Check(!settlement.Active && !catchUp.Active, "both queues must be idle after their presentations finish");
+        Check(errors.Count == 0, "independent presentations must not log errors: " + string.Join(" | ", errors.Select(e => e.Message)));
     }
 
     private static int CountOf(string source, string needle)
