@@ -119,10 +119,11 @@ if (args.Contains("--forced-attack-only")) { ForcedAttackBudgetProof.Run(); retu
 if (args.Contains("--poisonous-only")) { PoisonousDamageProof.Run(); return; }
 if (args.Contains("--targeting-only")) { TargetingRulesProof.Run(); return; }
 if (args.Contains("--race-aura-untouchable-only")) { SkycapKraggMurkEyeUntouchableProof.Run(); return; }
+if (args.Contains("--crushing-walls-only")) { CrushingWallsUntouchableEdgesProof.Run(); return; }
 if (args.Contains("--untouchable-only"))
 {
     var untouchableFailures = new List<string>();
-    foreach (var step in new Action[] { UntouchableBoardProof.Run, SkycapKraggMurkEyeUntouchableProof.Run, UntouchableBoardSourceCheck.Run })
+    foreach (var step in new Action[] { UntouchableBoardProof.Run, SkycapKraggMurkEyeUntouchableProof.Run, CrushingWallsUntouchableEdgesProof.Run, UntouchableBoardSourceCheck.Run })
         try { step(); } catch (Exception e) { untouchableFailures.Add(e.Message); }
     if (untouchableFailures.Count != 0) throw new Exception(string.Join("\n", untouchableFailures));
     return;
@@ -624,6 +625,7 @@ PoisonousDamageProof.Run();
 TargetingRulesProof.Run();
 UntouchableBoardProof.Run();
 SkycapKraggMurkEyeUntouchableProof.Run();
+CrushingWallsUntouchableEdgesProof.Run();
 UntouchableBoardSourceCheck.Run();
 HistoryDisplayFairViewProof.Run();
 ReprintIdentityProof.Run();
