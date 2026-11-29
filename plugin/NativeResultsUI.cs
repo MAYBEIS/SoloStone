@@ -30,6 +30,9 @@ internal static class NativeResultsUI
     private static float phaseBegan, rankCloseBegan;
     private static LocalResultsPhase observedPhase;
     private static readonly LocalTierRewardsOnly tierOnly = new LocalTierRewardsOnly(() => Time.realtimeSinceStartup, TierFailed);
+    // 改动102: a startup catch-up queues on its own presenter and its own step, so it can never supersede (Abandon) the
+    // live settlement presentation; sharing one NativeTierRewardStep made whichever started second drop the other.
+    private static readonly LocalTierRewardsOnly catchUpOnly = new LocalTierRewardsOnly(() => Time.realtimeSinceStartup, TierFailed);
     private static readonly Dictionary<string,int> forbidden = new Dictionary<string,int> {
         ["AchievementManager"] = 0, ["RewardTrackManager"] = 0, ["QuestManager"] = 0, ["NetCache"] = 0, ["TelemetryManager"] = 0, ["FixedRewardsMgr"] = 0 };
     private static readonly HashSet<string> forbiddenLogged = new HashSet<string>();
@@ -53,15 +56,20 @@ internal static class NativeResultsUI
     internal static bool PresentsInGameplay => GameplayPresentation && NativeUIProbe.GameplayRewardContextReady
         && flow.Receipt?.MatchId == NativeUIProbe.RewardProfile?.PendingRewardPresentation?.Id;
     internal static bool CanAcknowledge(string match) => flow.Receipt?.MatchId == match && flow.CanAcknowledge;
-    internal static bool BlocksEscape => tierOnly.BlocksEscape(flow.BlocksEscape && flow.Receipt?.MatchId == NativeUIProbe.RewardProfile?.PendingRewardPresentation?.Id
-        && (ClientBridge.OwnsLocalPostMatch || NativeUIProbe.RewardContextReady));
-    internal static bool CanStart => tierOnly.CanStart(NativeUIProbe.RewardProfile?.PendingRewardPresentation != null);
-    internal static bool CanNavigate(bool home) => tierOnly.CanNavigate(NativeUIProbe.RewardProfile?.PendingRewardPresentation != null, home);
+    private static bool PendingMatch => NativeUIProbe.RewardProfile?.PendingRewardPresentation != null;
+    private static bool PendingMatchBlocks => flow.BlocksEscape && flow.Receipt?.MatchId == NativeUIProbe.RewardProfile?.PendingRewardPresentation?.Id
+        && (ClientBridge.OwnsLocalPostMatch || NativeUIProbe.RewardContextReady);
+    // An independent catch-up popup holds escape, start and navigation exactly like the settlement one.
+    internal static bool BlocksEscape => tierOnly.BlocksEscape(PendingMatchBlocks) || catchUpOnly.BlocksEscape(PendingMatchBlocks);
+    internal static bool CanStart => tierOnly.CanStart(PendingMatch) && catchUpOnly.CanStart(PendingMatch);
+    internal static bool CanNavigate(bool home) => tierOnly.CanNavigate(PendingMatch, home) && catchUpOnly.CanNavigate(PendingMatch, home);
     internal static ILocalTierRewardStep TierRewardStep
     {
         get => flow.TierStep;
         set => flow.TierStep = value ?? throw new ArgumentNullException(nameof(value));
     }
+    // 改动102: catch-up owns a second step instance; a live settlement chest keeps its own.
+    internal static ILocalTierRewardStep CatchUpTierStep { get; set; }
     internal static ILocalAchievementStep AchievementStep
     {
         get => flow.AchievementStep;
@@ -76,6 +84,8 @@ internal static class NativeResultsUI
     internal static bool ResultsPresenting => Active;
     internal static bool PetMomentActive => flow.Receipt != null && flow.Phase == LocalResultsPhase.PetMoment;
     internal static void PresentTierRewardsOnly(LocalResultsReceipt receipt, Action done) => tierOnly.Enqueue(receipt, done);
+    // 改动102: the milestone catch-up entry is separate from a settled match's tier step.
+    internal static void PresentMilestoneCatchUp(LocalResultsReceipt receipt, Action done) => catchUpOnly.Enqueue(receipt, done);
     internal static bool BoxesReady => flow.Phase == LocalResultsPhase.Boxes;
     internal static string Diagnostics => "phase=" + flow.Phase + ";match=" + flow.Receipt?.MatchId + ";generation=" + flow.Generation
         + ";rankChange=" + rankChange + ";xp=" + flow.Receipt?.ClassXpBefore + ":" + flow.Receipt?.ClassXpAfter
@@ -394,6 +404,9 @@ internal static class NativeResultsUI
             tierOnly.Update(!hub || NativeUIProbe.RewardProfile?.PendingRewardPresentation != null
                 || Active || NativeRewardUI.Active || ClientBridge.OwnsLocalPostMatch,
                 NativeUIProbe.RewardProfile?.PackRevealPending == true, flow.TierStep, NativeRewardUI.ShowTierFallback);
+            catchUpOnly.Update(!hub || NativeUIProbe.RewardProfile?.PendingRewardPresentation != null
+                || Active || NativeRewardUI.Active || ClientBridge.OwnsLocalPostMatch,
+                NativeUIProbe.RewardProfile?.PackRevealPending == true, CatchUpTierStep, NativeRewardUI.ShowTierFallback);
             flow.Update();
             NativePetMoment.Update();
             PremiumRewards?.Update();

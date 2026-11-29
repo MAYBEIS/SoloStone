@@ -11,12 +11,16 @@ internal static class NativeTierRewards
 {
     private static readonly LocalTierRewardCatchUp catchUp = new LocalTierRewardCatchUp();
     private static NativeTierRewardStep step;
+    private static NativeTierRewardStep catchUpStep;
     private static ManualLogSource log;
 
     internal static void Initialize(ManualLogSource logger)
     {
         log = logger;
         NativeResultsUI.TierRewardStep = step = new NativeTierRewardStep(logger,
+            () => NativeUIProbe.RewardContextReady || NativeUIProbe.GameplayRewardContextReady);
+        // 改动102: catch-up presents through its own step so a startup chest never Abandons a live settlement chest.
+        NativeResultsUI.CatchUpTierStep = catchUpStep = new NativeTierRewardStep(logger,
             () => NativeUIProbe.RewardContextReady || NativeUIProbe.GameplayRewardContextReady);
     }
 
@@ -33,7 +37,7 @@ internal static class NativeTierRewards
                 && !NativeResultsUI.BlocksEscape && !ClientBridge.OwnsLocalPostMatch
                 && NativeUIProbe.RewardProfile?.Pending == null
                 && NativeUIProbe.RewardProfile?.PackRevealPending != true,
-            NativeResultsUI.PresentTierRewardsOnly,
+            NativeResultsUI.PresentMilestoneCatchUp,
             error => log?.LogWarning("NATIVE_TIER_CATCHUP " + error));
     }
 }
