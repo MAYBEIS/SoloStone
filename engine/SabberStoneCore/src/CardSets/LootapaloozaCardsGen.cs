@@ -1924,8 +1924,8 @@ namespace SabberStoneCore.CardSets
 					new ConditionTask(EntityType.SOURCE, new SelfCondition(p =>
 					{
 						BoardZone board = p.Controller.BoardZone;
-						if (board.Count < 5) return false;
-						string[] ids = board.Select(x => x.Card.Id).OrderBy(x => x).ToArray();
+						if (board.CountInteractable() < 5) return false;
+						string[] ids = board.GetAll().Select(x => x.Card.Id).OrderBy(x => x).ToArray();
 						if (!ids.Contains("NEW1_009")) return false;
 						int index = Array.IndexOf(ids, "CS2_050");
 						if (index < 0) return false;
