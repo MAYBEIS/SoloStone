@@ -1976,7 +1976,7 @@ namespace SabberStoneCore.CardSets.Standard
 			cards.Add("TRL_555", new CardDef(new Dictionary<PlayReq, int>() {{PlayReq.REQ_TARGET_TO_PLAY,0},{PlayReq.REQ_MINION_TARGET,0}}, new Power
 			{
 				PowerTask = new DestroyTask(EntityType.TARGET),
-				Aura = new AdaptiveCostEffect(p => p.Controller.BoardZone.Count)
+				Aura = new AdaptiveCostEffect(p => p.Controller.BoardZone.CountExceptUntouchables)
 			}));
 
 		}
@@ -2542,7 +2542,7 @@ namespace SabberStoneCore.CardSets.Standard
 			// --------------------------------------------------------
 			cards.Add("TRL_515", new CardDef(new Power
 			{
-				Aura = new AdaptiveCostEffect(p => p.Controller.Opponent.BoardZone.Count)
+				Aura = new AdaptiveCostEffect(p => p.Controller.Opponent.BoardZone.CountExceptUntouchables)
 			}));
 
 			// --------------------------------------- MINION - NEUTRAL
