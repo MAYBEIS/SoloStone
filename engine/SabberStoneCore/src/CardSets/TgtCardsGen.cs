@@ -1025,8 +1025,8 @@ namespace SabberStoneCore.CardSets
 			{
 				PowerTask = new FuncNumberTask(p =>
 				{
-					ReadOnlySpan<Minion> minions = p.Controller.BoardZone.GetSpan();
-					ReadOnlySpan<Minion> opMinions = p.Controller.Opponent.BoardZone.GetSpan();
+					Minion[] minions = p.Controller.BoardZone.Interactable;
+					Minion[] opMinions = p.Controller.Opponent.BoardZone.Interactable;
 
 					int max = -1;
 					int maxIndex = -1;
