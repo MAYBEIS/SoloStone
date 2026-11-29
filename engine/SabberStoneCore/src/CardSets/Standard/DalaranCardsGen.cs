@@ -2593,7 +2593,7 @@ namespace SabberStoneCore.CardSets.Standard
 			cards.Add("DAL_551", new CardDef(new Power
 			{
 				Aura = new AdaptiveEffect(GameTag.ATK, EffectOperator.ADD,
-					p => p.Controller.BoardZone.Count == 1 ? 2 : 0)
+					p => p.Controller.BoardZone.CountExceptUntouchables == 1 ? 2 : 0)
 			}));
 
 			// --------------------------------------- MINION - NEUTRAL
@@ -2655,7 +2655,7 @@ namespace SabberStoneCore.CardSets.Standard
 			cards.Add("DAL_560", new CardDef(new Power
 			{
 				PowerTask = ComplexTask.Create(
-					new FuncNumberTask(p => 2 * (p.Controller.BoardZone.Count - 1)),
+					new FuncNumberTask(p => 2 * (p.Controller.BoardZone.CountExceptUntouchables - 1)),
 					new AddEnchantmentTask("DAL_560e2", EntityType.SOURCE, true))
 			}));
 

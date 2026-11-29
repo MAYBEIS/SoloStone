@@ -273,6 +273,60 @@ internal static class UntouchableBoardProof
             Verify(!seen.Contains(portal) && !seen.Contains(sleeper), "neither Untouchable minion is listed");
         });
 
+        // 109: TRL_515 Rabble Bouncer "Costs (1) less for each enemy minion": a permanent and a sleeper on the enemy board are
+        // not minions it counts; three ordinary ones are.
+        Parts(failures, "109 Rabble Bouncer", () =>
+        {
+            var g = QuestLifecycleProof.Fixture(); var p = g.Player1;
+            Verify(CostOf(p, "TRL_515") == 7, "Rabble Bouncer base cost 7 (cost " + CostOf(p, "TRL_515") + ")");
+            for (int i = 0; i < 3; i++) Summon(p.Opponent, "CS2_182");
+            Portal(p.Opponent); Sleeper(p.Opponent);
+            g.DeathProcessingAndAuraUpdate();
+            Verify(CostOf(p, "TRL_515") == 4, "3 ordinary enemy minions discount 3 beside a permanent and a sleeper (cost " + CostOf(p, "TRL_515") + ", want 4)");
+            Summon(p.Opponent, "CS2_182"); g.DeathProcessingAndAuraUpdate();
+            Verify(CostOf(p, "TRL_515") == 3, "one more ordinary enemy minion discounts one more (cost " + CostOf(p, "TRL_515") + ", want 3)");
+        });
+
+        // 109: TRL_555 Demonbolt "Costs (1) less for each minion you control": the permanent and the sleeper you control are not
+        // counted; two ordinary minions are.
+        Parts(failures, "109 Demonbolt", () =>
+        {
+            var g = QuestLifecycleProof.Fixture(); var p = g.Player1;
+            Verify(CostOf(p, "TRL_555") == 8, "Demonbolt base cost 8 (cost " + CostOf(p, "TRL_555") + ")");
+            Summon(p, "CS2_182"); Summon(p, "CS2_182"); Portal(p); Sleeper(p);
+            g.DeathProcessingAndAuraUpdate();
+            Verify(CostOf(p, "TRL_555") == 6, "2 ordinary friendly minions discount 2 beside a permanent and a sleeper (cost " + CostOf(p, "TRL_555") + ", want 6)");
+            Summon(p, "CS2_182"); g.DeathProcessingAndAuraUpdate();
+            Verify(CostOf(p, "TRL_555") == 5, "one more ordinary friendly minion discounts one more (cost " + CostOf(p, "TRL_555") + ", want 5)");
+        });
+
+        // 109: DAL_551 Proud Defender "+2 Attack while you have no other minions": a friendly permanent or sleeper is not
+        // another minion for this aura; an ordinary one is.
+        Parts(failures, "109 Proud Defender", () =>
+        {
+            var g = QuestLifecycleProof.Fixture(); var p = g.Player1;
+            var defender = Summon(p, "DAL_551"); g.DeathProcessingAndAuraUpdate();
+            Verify(defender.AttackDamage == 4, "Proud Defender alone has 4 Attack (attack " + defender.AttackDamage + ")");
+            Sleeper(p); Portal(p); g.DeathProcessingAndAuraUpdate();
+            Verify(defender.AttackDamage == 4, "a friendly permanent and sleeper leave the +2 (attack " + defender.AttackDamage + ")");
+            Summon(p, "CS2_182"); g.DeathProcessingAndAuraUpdate();
+            Verify(defender.AttackDamage == 2, "an ordinary friendly minion ends the +2 (attack " + defender.AttackDamage + ")");
+        });
+
+        // 109: DAL_560 Heroic Innkeeper "Gain +2/+2 for each other friendly minion": only the ordinary minion counts, and the
+        // innkeeper still subtracts itself.
+        Parts(failures, "109 Heroic Innkeeper", () =>
+        {
+            var g = QuestLifecycleProof.Fixture(); var p = g.Player1;
+            Summon(p, "CS2_182"); Sleeper(p);
+            var keeper = (Minion)Play(g, p, "DAL_560"); g.DeathProcessingAndAuraUpdate();
+            Verify(keeper.AttackDamage == 6 && keeper.Health == 6, "Heroic Innkeeper counts only the ordinary minion (+2/+2) (" + keeper.AttackDamage + "/" + keeper.Health + ", want 6/6)");
+            var g2 = QuestLifecycleProof.Fixture(); var p2 = g2.Player1;
+            Summon(p2, "CS2_182"); Summon(p2, "CS2_182");
+            var keeper2 = (Minion)Play(g2, p2, "DAL_560"); g2.DeathProcessingAndAuraUpdate();
+            Verify(keeper2.AttackDamage == 8 && keeper2.Health == 8, "two ordinary minions give +4/+4 (" + keeper2.AttackDamage + "/" + keeper2.Health + ", want 8/8)");
+        });
+
         if (failures.Count != 0) throw new Exception(string.Join("\n", failures));
         Console.WriteLine("PASS untouchable board: per-minion, count, threshold and pick effects skip permanents and sleepers");
     }
