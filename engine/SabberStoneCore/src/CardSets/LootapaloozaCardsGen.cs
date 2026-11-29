@@ -481,11 +481,15 @@ namespace SabberStoneCore.CardSets
 						if (board.Count < 3)
 							return board.GetAll().Cast<IPlayable>().ToList();
 
+						// Left/right-most skip Untouchable minions and reach inward, as Ravitz.cs does with these
+						// accessors; a raw board[0]/board[Count-1] read used to drop that side entirely.
 						var list = new List<IPlayable>(2);
-						if (!board[0].Untouchable)
-							list.Add(board[0]);
-						if (!board[board.Count - 1].Untouchable)
-							list.Add(board[board.Count - 1]);
+						var leftmost = board.FirstInteractable;
+						var rightmost = board.LastInteractable;
+						if (leftmost != null)
+							list.Add(leftmost);
+						if (rightmost != null && rightmost != leftmost)
+							list.Add(rightmost);
 
 						return list;
 					}),
