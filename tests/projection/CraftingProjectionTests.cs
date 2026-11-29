@@ -338,6 +338,7 @@ internal static class CraftingProjectionTests
 // Unity-dependent boundaries only. Projection and save-guard decisions above execute production methods.
 internal static partial class NativeUIProbe
 {
+    internal static void RefreshDeckEditorMissing() { }
     private static readonly Dictionary<long, string> unrestoredCraftingRecipes = new();
     private static LocalProfile Profile;
     private static readonly HashSet<string> Heroes = new(LocalDecks.PlayerHeroes, StringComparer.Ordinal);
@@ -530,10 +531,20 @@ internal sealed class CardStack { internal PegasusShared.CardDef CardDef; intern
 internal sealed class Date { internal int Year, Month, Day, Hours, Min, Sec; }
 namespace PegasusShared { internal sealed class CardDef { internal int Asset, Premium; } }
 
-internal interface ICraftingLedger { IReadOnlyDictionary<string, int> OwnedCounts(); int OwnedCount(string id); }
+// The real ICraftingLedger (and LocalCraftingLedger) come from plugin/LocalCraftingLedger.cs, compiled in by the csproj.
 internal static partial class NativeCrafting
 {
-    private sealed class EmptyLedger : ICraftingLedger { public IReadOnlyDictionary<string, int> OwnedCounts() => new Dictionary<string, int>(); public int OwnedCount(string id) => 0; }
+    private sealed class EmptyLedger : ICraftingLedger
+    {
+        public long DustBalance => 0;
+        public bool PackRevealPending => false;
+        public IReadOnlyDictionary<string, int> OwnedCounts() => new Dictionary<string, int>();
+        public int OwnedCount(string id) => 0;
+        public bool CraftsWithToken(string cardId) => false;
+        public CraftPlan CommitBatch(string cardId, CraftDirection direction, int count, int expectedOwnedCount) => null;
+        public CraftPlan PlanMassDisenchant() => null;
+        public CraftPlan CommitMassDisenchant() => null;
+    }
     internal static void Remove(string id) => Synchronize(new EmptyLedger(), new[] { id });
 }
 internal sealed class EntityDef { internal string CardId; }
