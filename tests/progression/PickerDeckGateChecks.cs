@@ -26,7 +26,7 @@ internal static class PickerDeckGateChecks
     {
         WithProfile("complete", profile =>
         {
-            profile.SaveDeck("Gate complete", "HERO_08", LocalDecks.Get("mage").CardIds);
+            profile.SaveDeck("Gate complete", "HERO_08", CompleteDeckFixtures.StandardMage(profile));
             LocalCustomDeck draft = profile.CustomDeck;
             Check(profile.IsDeckComplete(draft.Id), "the fixture must be a complete, legal deck");
             var gate = NativeUIProjection.PickerDeckGateFor(profile, true, draft);
@@ -47,6 +47,7 @@ internal static class PickerDeckGateChecks
         WithProfile("missing", profile =>
         {
             var cards = LocalDecks.Get("mage").CardIds;
+            CompleteDeckFixtures.Own(profile, cards);
             cards[0] = PastCard;      // Wild-admitted, owned at deck start
             cards[1] = UnownedCard;   // Standard and unowned: the one missing copy
             profile.SaveDeck("Gate missing", "HERO_08", cards);
@@ -72,7 +73,9 @@ internal static class PickerDeckGateChecks
             // A saved draft of 29 owned mage cards: every copy is owned (missing == 0) but the deck is not 30 cards,
             // so PlayableDeck rejects it ("Invalid local deck").
             LocalCustomDeck created = profile.CreateDraft("Gate illegal", "HERO_08");
-            var cards = LocalDecks.Get("mage").CardIds.Take(29).ToList();
+            var cards = LocalDecks.Get("mage").CardIds;
+            CompleteDeckFixtures.Own(profile, cards);
+            cards = cards.Take(29).ToList();
             profile.SaveDraft(created.Id, "Gate illegal", "HERO_08", cards, 0);
             LocalCustomDeck draft = profile.GetDraft(created.Id);
             int missing = NativeUIProjection.PickerMissingCards(profile, draft);

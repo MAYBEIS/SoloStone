@@ -85,8 +85,11 @@ internal static class StandardChannelGuardChecks
             string path = Path.Combine(root, "standard.xml");
             using (var profile = new LocalProfile(path))
             {
-                // The default Mage recipe as it ships: no card is swapped for a Past or an unowned one.
-                profile.SaveDeck("Standard guard", "HERO_08", LocalDecks.Get("mage").CardIds);
+                // #87: the shipped Mage recipe is a legacy deck the Standard set gate rejects, so the complete-deck
+                // fixture draws its 30 cards from the installed Standard pool and owns every copy.
+                var deck = StandardMageDeck();
+                CompleteDeckFixtures.Own(profile, deck);
+                profile.SaveDeck("Standard guard", "HERO_08", deck);
                 var saved = profile.CustomDeck;
                 Check(saved != null, "premise: the Standard deck saved");
                 var complete = profile.IsDeckComplete(saved.Id);

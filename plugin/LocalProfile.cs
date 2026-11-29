@@ -1418,7 +1418,11 @@ public sealed partial class LocalProfile : IDisposable
     {
         var deck = GetDraft(id);
         if (deck == null) return false;
-        if ((deck.Format ?? StandardFormat) != StandardFormat || WildCards(id).Count != 0) return false;
+        // #87 keeps the Standard gate for Standard decks. A deck the Wild channel admits is a Wild deck and keeps the
+        // Wild completeness rule instead: the profile plays Wild, or either row holds an admitted card (#51-#99).
+        bool wildDeck = PrefersWild || deck.Cards.Any(IsWildAdmittedCard)
+            || (deck.Sideboards ?? new List<LocalSideboard>()).SelectMany(board => (IEnumerable<string>)board?.Cards ?? Array.Empty<string>()).Any(IsWildAdmittedCard);
+        if (!wildDeck && ((deck.Format ?? StandardFormat) != StandardFormat || WildCards(id).Count != 0)) return false;
         try {
             PlayableDeck(deck.Name, deck.Hero, deck.Cards, deck.Sideboards, PrefersWild);
             // Retail CollectionDeck.CanCardBeAddedAsOwned (254477): a sideboard copy is owned only beyond the main deck's

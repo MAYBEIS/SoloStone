@@ -17,13 +17,51 @@ internal static class MissingDeckCardListChecks
     private const string UnownedCard = "EX1_287";
     private const string OwnedCard = "EX1_008";
 
+    // #87 keys the copy limit and the collection by reprint group, and the V16 migration rewrites Classic rows to their
+    // Core reprints, so the fixture is granted after any format switch the test makes.
+    private static void OwnMage(LocalProfile profile)
+    {
+        var fixture = LocalDecks.Get("mage").CardIds.Distinct().ToArray();
+        profile.CommitChange(next => { foreach (string id in fixture) { if (next.Collection.All(row => row.Id != id) && next.Collection.All(row => row.Id != "CORE_" + id)) next.Collection.Add(new LocalCardCount { Id = id, Count = 2, Acquired = 2 }); } return true; });
+    }
+
+    // #87 ships a Core starter per class: it is the one 30-card Standard deck a fresh profile can actually complete, so
+    // the complete-deck fixtures use it instead of the pre-#87 Classic shop deck.
+    private static List<string> StarterMage(LocalProfile profile)
+    {
+        var cards = LocalDecks.PlayerCoreStarterDecks.Single(deck => deck.Id == "player-core-mage").Build()
+            .Select(card => card.Id).ToList();
+        var missing = cards.Distinct().Where(id => profile.OwnedCount(id) == 0).ToArray();
+        if (missing.Length > 0)
+            profile.CommitChange(next => { foreach (string id in missing) next.Collection.Add(new LocalCardCount { Id = id, Count = 2, Acquired = 2 }); return true; });
+        return cards;
+    }
+
+    // #87 reprints the Classic shop deck into Core: a Standard deck holding the old Classic ids is no longer legal,
+    // so the complete-deck fixtures use the Core reprint and the profile is granted any reprint the starter misses.
+    private static List<string> CoreMage(LocalProfile profile)
+    {
+        var core = LocalDecks.Get("mage").CardIds
+            .Select(id => LocalCoreProgression.Unlocks.FirstOrDefault(row => row.CopyGroup == id)?.Id ?? id).ToList();
+        var missing = core.Distinct().Where(id => !profile.OwnedCards.Any(row => row.Id == id)).ToArray();
+        if (missing.Length > 0)
+            profile.CommitChange(next => { foreach (string id in missing) next.Collection.Add(new LocalCardCount { Id = id, Count = 2, Acquired = 2 }); return true; });
+        return core;
+    }
+
     private static void WithProfile(string name, Action<LocalProfile> body)
     {
         string root = Path.Combine(Path.GetTempPath(), "hs-missingdecks-" + Guid.NewGuid());
         Directory.CreateDirectory(root);
         try
         {
-            using (var profile = new LocalProfile(Path.Combine(root, name + ".xml"))) body(profile);
+            using (var profile = new LocalProfile(Path.Combine(root, name + ".xml")))
+            {
+                // #87's V16 starter is Core-based: the Classic shop deck a profile used to start with is no longer
+                // granted, so the shared fixture stands for a player who owns it; tests still choose their own unowned cards.
+                OwnMage(profile);
+                body(profile);
+            }
         }
         finally { Directory.Delete(root, true); }
     }
@@ -1848,13 +1886,10 @@ internal static class MissingDeckCardListChecks
             // the second, and adds a second copy of the unowned card through the editor.
             string[] unowned = MissingTwoFixture(profile);
             var cards = LocalDecks.Get("mage").CardIds.ToArray();
-            string owned = LocalShop.StandardCollectionCards
-                .Where(card => card != null && card.Implemented && LocalCardCatalog.InActiveMeta(card)
-                    && LocalDecks.IsAllowedInDeck(card, SabberStoneCore.Enums.CardClass.MAGE)
-                    && profile.OwnedCards.Any(row => row.Id == card.Id)
-                    && !cards.Contains(card.Id))
-                .Select(card => card.Id).Distinct(StringComparer.Ordinal).FirstOrDefault();
-            Check(owned != null, "premise: the fixture finds a Standard mage card the profile owns");
+            // #87 keys the copy limit by reprint group, so the owned slot keeps a card already in this deck instead of
+            // pulling in a Core reprint of one, which would make three copies of a single group.
+            string owned = cards[2];
+            Check(profile.OwnedCards.Any(row => row.Id == owned), "premise: the fixture keeps a mage card the profile owns");
             cards[0] = unowned[0];
             cards[1] = unowned[0];
             cards[2] = owned;
@@ -1921,13 +1956,9 @@ internal static class MissingDeckCardListChecks
             // first slot and is added a second time through the editor; the second slot holds a card the profile owns.
             string[] unowned = MissingTwoFixture(profile);
             var cards = LocalDecks.Get("mage").CardIds.ToArray();
-            string owned = LocalShop.StandardCollectionCards
-                .Where(card => card != null && card.Implemented && LocalCardCatalog.InActiveMeta(card)
-                    && LocalDecks.IsAllowedInDeck(card, SabberStoneCore.Enums.CardClass.MAGE)
-                    && profile.OwnedCards.Any(row => row.Id == card.Id)
-                    && !cards.Contains(card.Id))
-                .Select(card => card.Id).Distinct(StringComparer.Ordinal).FirstOrDefault();
-            Check(owned != null, "premise: the fixture finds a Standard mage card the profile owns");
+            // #87 keys the copy limit by reprint group: keep an owned card already in this deck, not a Core reprint of one.
+            string owned = cards[2];
+            Check(profile.OwnedCards.Any(row => row.Id == owned), "premise: the fixture keeps a mage card the profile owns");
             cards[0] = unowned[0];
             cards[1] = unowned[0];
             cards[2] = owned;
@@ -2542,7 +2573,7 @@ internal static class MissingDeckCardListChecks
     {
         WithProfile("tooltip-complete", profile =>
         {
-            profile.SaveDeck("Picker tooltip complete", "HERO_08", LocalDecks.Get("mage").CardIds);
+            profile.SaveDeck("Picker tooltip complete", "HERO_08", StarterMage(profile));
             LocalCustomDeck draft = profile.CustomDeck;
             var rows = profile.MissingDeckCards(draft.Id);
             var gate = NativeUIProjection.PickerDeckGateFor(profile, true, draft);

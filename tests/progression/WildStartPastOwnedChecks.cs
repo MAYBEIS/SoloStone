@@ -5,6 +5,16 @@ internal static class WildStartPastOwnedChecks
     // AT_004 is a manifest Past card: Wild admits it, the Standard ledger has no copies of it.
     private const string PastCard = "AT_004";
 
+    // #87's V16 starter is Core-based: a new save no longer owns the Classic shop deck, so the fixture stands for a
+    // player who bought it. The Past card itself stays unowned on purpose.
+    private static List<string> OwnedMage(LocalProfile profile)
+    {
+        var cards = LocalDecks.Get("mage").CardIds;
+        foreach (string id in cards.Distinct().Where(card => card != PastCard))
+            profile.CommitChange(next => { if (next.Collection.All(row => row.Id != id)) next.Collection.Add(new LocalCardCount { Id = id, Count = 2, Acquired = 2 }); return true; });
+        return cards;
+    }
+
     // A Wild deck must start its match while its Past card still has real ledger copies of zero: Wild owns it.
     internal static void WildStart_PastCardNotOwned_StartsMatch()
     {
@@ -15,7 +25,7 @@ internal static class WildStartPastOwnedChecks
             using (var profile = new LocalProfile(Path.Combine(root, "profile.xml")))
             {
                 profile.SetPreferredFormat(true);
-                var cards = LocalDecks.Get("mage").CardIds;
+                var cards = OwnedMage(profile);
                 cards[0] = PastCard;
                 profile.SaveDeck("Wild past start", "HERO_08", cards);
                 long id = profile.CustomDeck.Id;

@@ -14,6 +14,17 @@ internal static class WildStartChecks
     // sideboard rule in every format: only the Wild admission gate can keep it out of a Standard deck.
     private const string PastSideCard = "GVG_058";
 
+    // #87 moved Classic and Basic cards out of Standard and puts a Core starter in a new profile's collection, so a
+    // new save no longer owns the shop deck. The fixture stands for a player who owns it; the Past card alone stays
+    // unowned, which is exactly what the Wild admission channel must cover.
+    private static List<string> OwnedMageCards(LocalProfile profile)
+    {
+        var cards = LocalDecks.Get("mage").CardIds;
+        foreach (string id in cards.Distinct().Where(card => card != PastCard))
+            profile.CommitChange(next => { if (next.Collection.All(row => row.Id != id)) next.Collection.Add(new LocalCardCount { Id = id, Count = 2, Acquired = 2 }); return true; });
+        return cards;
+    }
+
     // A saved Wild deck must be startable: ownership is satisfied by the Wild admission channel, not the ledger.
     internal static void WildStart_PastCardDeckIsComplete()
     {
@@ -24,7 +35,7 @@ internal static class WildStartChecks
             string path = Path.Combine(root, "wild.xml");
             using (var profile = new LocalProfile(path))
             {
-                var cards = LocalDecks.Get("mage").CardIds;
+                var cards = OwnedMageCards(profile);
                 cards[0] = PastCard;
                 profile.SaveDeck("Wild start", "HERO_08", cards);
                 Check(profile.IsDeckComplete(profile.CustomDeck.Id), "Wild deck with a Past card must be complete");
@@ -111,7 +122,7 @@ internal static class WildStartChecks
             long id;
             using (var profile = new LocalProfile(path))
             {
-                var cards = LocalDecks.Get("mage").CardIds;
+                var cards = OwnedMageCards(profile);
                 cards[0] = PastCard;
                 cards[1] = "EX1_008";
                 profile.SaveDeck("Wild reload", "HERO_08", cards);
@@ -149,7 +160,7 @@ internal static class WildStartChecks
             using (var profile = new LocalProfile(path))
             {
                 profile.SetPreferredFormat(true);
-                var cards = LocalDecks.Get("mage").CardIds;
+                var cards = OwnedMageCards(profile);
                 cards[0] = PastCard;
                 profile.SaveDeck("Wild together", "HERO_08", cards);
                 long id = profile.CustomDeck.Id;
@@ -223,7 +234,7 @@ internal static class WildStartChecks
             string path = Path.Combine(root, "wild.xml");
             using (var profile = new LocalProfile(path))
             {
-                var cards = LocalDecks.Get("mage").CardIds;
+                var cards = OwnedMageCards(profile);
                 cards[0] = PastCard;
                 profile.SaveDeck("Wild validation", "HERO_08", cards);
                 var deck = profile.CustomDeck;
@@ -252,7 +263,7 @@ internal static class WildStartChecks
         {
             using (var profile = new LocalProfile(Path.Combine(root, "profile.xml")))
             {
-                var cards = LocalDecks.Get("mage").CardIds;
+                var cards = OwnedMageCards(profile);
                 cards[0] = PastCard;
                 profile.SaveDeck("Wild picker", "HERO_08", cards);
                 var deck = profile.CustomDeck;
@@ -285,6 +296,7 @@ internal static class WildStartChecks
                 profile.SetPreferredFormat(true);
                 var cards = LocalDecks.Get("mage").CardIds;
                 cards[0] = PastCard;
+                { var fixture = cards.Distinct().Where(c => c != PastCard).ToArray(); profile.CommitChange(next => { foreach (string id in fixture) { if (next.Collection.All(row => row.Id != id)) next.Collection.Add(new LocalCardCount { Id = id, Count = 2, Acquired = 2 }); } return true; }); }
                 profile.SaveDeck("Wild match", "HERO_08", cards);
                 long id = profile.CustomDeck.Id;
                 Check(profile.OwnedCount(PastCard) == 0, "premise: the Past card has no ledger copies");

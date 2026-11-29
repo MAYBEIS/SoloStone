@@ -20,7 +20,22 @@ internal static class WildStartE2EChecks
     private const string IncompleteRefusal = "The saved deck is incomplete. Acquire missing cards before playing.";
 
     private static string[] WildCards() { var cards = LocalDecks.Get("mage").CardIds; cards[0] = PastCard; return cards.ToArray(); }
+
+    // #87 moved Classic and Basic cards out of Standard and put a Core starter in a new profile's collection:
+    // the shop deck is no longer granted, so the fixture stands for a player who owns that shop deck (Past card excluded).
+    private static void OwnFixture(LocalProfile profile)
+    {
+        var fixture = WildCards().Distinct().Where(c => c != PastCard).ToArray();
+        profile.CommitChange(next => { foreach (string id in fixture) { if (next.Collection.All(row => row.Id != id)) next.Collection.Add(new LocalCardCount { Id = id, Count = 2, Acquired = 2 }); } return true; });
+    }
     private static string[] StandardCards() { var cards = LocalDecks.Get("mage").CardIds; cards[0] = UnownedStandardCard; return cards.ToArray(); }
+
+    // Only the advertised unowned card stays unowned, so the refusal names it and nothing else.
+    private static void OwnStandardFixture(LocalProfile profile)
+    {
+        var fixture = StandardCards().Distinct().Where(c => c != UnownedStandardCard).ToArray();
+        profile.CommitChange(next => { foreach (string id in fixture) { if (next.Collection.All(row => row.Id != id)) next.Collection.Add(new LocalCardCount { Id = id, Count = 2, Acquired = 2 }); } return true; });
+    }
     private static LocalProfileData Read(string path) { using var stream = File.OpenRead(path); return (LocalProfileData)Serializer.Deserialize(stream); }
 
     // The start check's last step is private; a refusal here is exactly what makes IsDeckComplete answer false.
@@ -61,6 +76,7 @@ internal static class WildStartE2EChecks
             string path = Path.Combine(root, "wild.xml");
             using (var profile = new LocalProfile(path))
             {
+                OwnFixture(profile);
                 profile.SaveDeck("Wild e2e", "HERO_08", WildCards());
                 var saved = profile.CustomDeck;
                 Check(saved != null, "premise: the Wild deck saved");
@@ -89,6 +105,7 @@ internal static class WildStartE2EChecks
             string path = Path.Combine(root, "standard.xml");
             using (var profile = new LocalProfile(path))
             {
+                OwnStandardFixture(profile);
                 profile.SaveDeck("Standard e2e", "HERO_08", StandardCards());
                 var saved = profile.CustomDeck;
                 Check(saved != null, "premise: the Standard deck saved");
@@ -114,6 +131,7 @@ internal static class WildStartE2EChecks
             LocalCustomDeck guard;
             using (var profile = new LocalProfile(path))
             {
+                OwnFixture(profile);
                 profile.SaveDeck("Wild guard", "HERO_08", WildCards());
                 guard = profile.GetDraft(profile.CustomDeck.Id);
                 Check(guard != null, "premise: the Wild deck reloads");
@@ -145,6 +163,7 @@ internal static class WildStartE2EChecks
             string path = Path.Combine(root, "wild-slots.xml");
             using (var profile = new LocalProfile(path))
             {
+                OwnFixture(profile);
                 profile.SaveDeck("Wild slots", "HERO_08", WildCards());
                 var saved = profile.CustomDeck;
                 Check(saved != null, "premise: the Wild deck saved");
@@ -194,6 +213,7 @@ internal static class WildStartE2EChecks
             string path = Path.Combine(root, "missing-detail.xml");
             using (var profile = new LocalProfile(path))
             {
+                OwnStandardFixture(profile);
                 profile.SaveDeck("Missing detail", "HERO_08", StandardCards());
                 var saved = profile.CustomDeck;
                 Check(saved != null, "premise: the deck with the unowned card saved");
@@ -206,11 +226,44 @@ internal static class WildStartE2EChecks
         finally { Directory.Delete(root, true); }
     }
 
+    // #87 keeps its teeth on Standard decks: a collectible card outside the Standard set that the Wild channel does
+    // not admit still makes the deck incomplete, so Wild admission cannot unlock every non-Standard save.
+    internal static void WildStartE2E_StandardDeckOutsideWildChannelStaysIncomplete()
+    {
+        string outside = Cards.All.Where(card => card.Id != null && card.Implemented && card.Collectible
+            && LocalProfile.KnownLedgerCard(card.Id)
+            && !LocalCardCatalog.IsStandardId(card.Id) && !LocalProfile.IsWildAdmittedCard(card.Id)).Select(card => card.Id).FirstOrDefault();
+        Check(outside != null, "premise: the meta holds a collectible card outside the Standard set and the Wild channel");
+        Check(!LocalCardCatalog.IsStandardId(outside), "premise: the card is outside the Standard set");
+        Check(!LocalProfile.IsWildAdmittedCard(outside), "premise: the card is outside the Wild channel");
+        string root = Path.Combine(Path.GetTempPath(), "hs-wildstart-e2e-" + Guid.NewGuid());
+        Directory.CreateDirectory(root);
+        try
+        {
+            string path = Path.Combine(root, "outside-channel.xml");
+            using (var profile = new LocalProfile(path))
+            {
+                Check(!profile.PrefersWild, "premise: the profile plays Standard");
+                var cards = LocalDecks.Get("mage").CardIds;
+                cards[0] = outside;
+                var owned = cards.Distinct().Where(card => card != outside).ToArray();
+                profile.CommitChange(next => { foreach (string id in owned) { if (next.Collection.All(row => row.Id != id)) next.Collection.Add(new LocalCardCount { Id = id, Count = 2, Acquired = 2 }); } return true; });
+                profile.SaveDeck("Standard outside channel", "HERO_08", cards);
+                var saved = profile.CustomDeck;
+                Check(saved != null, "premise: the Standard deck saved");
+                Check(profile.WildCards(saved.Id).Count != 0, "premise: the deck holds a non-Standard card");
+                Check(!profile.IsDeckComplete(saved.Id), "a Standard deck outside the Wild channel must stay incomplete");
+            }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     internal static void Run()
     {
         WildStartE2E_PastCardDeckStarts();
         WildStartE2E_RefusalListsMissingCards();
         WildStartE2E_StandardDeckStillRefused();
+        WildStartE2E_StandardDeckOutsideWildChannelStaysIncomplete();
         WildStartE2E_WildGateOwnsPastCardsOnly();
         WildStartE2E_MissingSlotCountUsesWildChannel();
         WildStartE2E_MissingSlotCountStandardGapStays();

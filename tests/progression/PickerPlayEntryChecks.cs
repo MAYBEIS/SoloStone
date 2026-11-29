@@ -27,7 +27,7 @@ internal static class PickerPlayEntryChecks
     {
         WithProfile("complete", profile =>
         {
-            profile.SaveDeck("Picker play", "HERO_08", LocalDecks.Get("mage").CardIds);
+            profile.SaveDeck("Picker play", "HERO_08", CompleteDeckFixtures.StandardMage(profile));
             LocalCustomDeck draft = profile.CustomDeck;
             int missing = NativeUIProjection.PickerMissingCards(profile, draft);
             Check(missing == 0, "a complete deck must miss no card: " + missing);
@@ -45,6 +45,7 @@ internal static class PickerPlayEntryChecks
         WithProfile("incomplete", profile =>
         {
             var cards = LocalDecks.Get("mage").CardIds;
+            CompleteDeckFixtures.Own(profile, cards);
             cards[0] = PastCard;      // Wild-admitted, owned at deck start
             cards[1] = UnownedCard;   // Standard and unowned: the one missing copy
             profile.SaveDeck("Picker wild", "HERO_08", cards);
@@ -64,6 +65,7 @@ internal static class PickerPlayEntryChecks
         WithProfile("restored", profile =>
         {
             var cards = LocalDecks.Get("mage").CardIds;
+            CompleteDeckFixtures.Own(profile, cards);
             cards[0] = PastCard;
             cards[1] = UnownedCard;
             profile.SaveDeck("Picker wild", "HERO_08", cards);
@@ -91,6 +93,7 @@ internal static class PickerPlayEntryChecks
         WithProfile("editor", profile =>
         {
             var cards = LocalDecks.Get("mage").CardIds;
+            CompleteDeckFixtures.Own(profile, cards);
             cards[0] = PastCard;      // Wild-admitted, owned at deck start
             cards[1] = UnownedCard;   // Standard and unowned: the one missing copy
             profile.SaveDeck("Picker wild", "HERO_08", cards);
@@ -111,7 +114,7 @@ internal static class PickerPlayEntryChecks
     {
         WithProfile("start", profile =>
         {
-            profile.SaveDeck("Picker play", "HERO_08", LocalDecks.Get("mage").CardIds);
+            profile.SaveDeck("Picker play", "HERO_08", CompleteDeckFixtures.StandardMage(profile));
             LocalCustomDeck draft = profile.CustomDeck;
             int missing = NativeUIProjection.PickerMissingCards(profile, draft);
             Check(missing == 0, "a complete deck must miss no card: " + missing);

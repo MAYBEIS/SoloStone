@@ -276,6 +276,16 @@ internal static class WildAdversarialChecks
         finally { Directory.Delete(root, true); }
     }
 
+    // #87's V16 starter is Core-based, so a new save no longer owns the Classic shop deck: the fixture stands for a
+    // player who owns it (the Past card stays unowned and is covered by the Wild channel).
+    private static List<string> OwnedMage(LocalProfile profile)
+    {
+        var cards = LocalDecks.Get("mage").CardIds;
+        foreach (string id in cards.Distinct().Where(card => card != PastCard))
+            profile.CommitChange(next => { if (next.Collection.All(row => row.Id != id)) next.Collection.Add(new LocalCardCount { Id = id, Count = 2, Acquired = 2 }); return true; });
+        return cards;
+    }
+
     // A Wild save reopened, flipped back to the Standard picker and saved again must keep its Past card, and
     // the saved format must follow the picker without rejecting the deck.
     private static void RoundTrip()
@@ -287,7 +297,7 @@ internal static class WildAdversarialChecks
             using (var profile = new LocalProfile(path))
             {
                 profile.SetPreferredFormat(true);
-                var cards = LocalDecks.Get("mage").CardIds;
+                var cards = OwnedMage(profile);
                 cards[0] = PastCard;
                 profile.SaveDeck("Wild rt", "HERO_08", cards);
                 Check(profile.PrefersWild, "premise: saved under Wild");
@@ -442,7 +452,7 @@ internal static class WildAdversarialChecks
             using (var profile = new LocalProfile(path))
             {
                 profile.SetPreferredFormat(true);
-                var cards = LocalDecks.Get("mage").CardIds;
+                var cards = OwnedMage(profile);
                 cards[0] = PastCard;
                 profile.SaveDeck("rep", "HERO_08", cards);
                 for (int i = 0; i < 3; i++)
