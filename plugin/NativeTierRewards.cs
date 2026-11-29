@@ -31,6 +31,7 @@ internal static class NativeTierRewards
     internal static void Update()
     {
         step?.Update();
+        catchUpStep?.Update();
         catchUp.Update(NativeUIProbe.RewardProfile,
             NativeUIProbe.RewardContextReady && NativeResultsUI.CanStart && !NativeRewardUI.Active
                 && !NativeAchievementToast.Active && !NativeWelcomeUI.ScrollActive
