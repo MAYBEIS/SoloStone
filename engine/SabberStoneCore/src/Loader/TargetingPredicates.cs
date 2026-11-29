@@ -230,7 +230,7 @@ namespace SabberStoneCore.Loader
 		private static unsafe bool CheckEntourages(Controller c, int* ent, int count)
 		{
 			int* indices = stackalloc int[count];
-			ReadOnlySpan<Minion> span = c.BoardZone.GetSpan();
+			Minion[] span = c.BoardZone.GetAll();
 			for (int i = 0, j = span.Length, k = 0; i < span.Length; i++)
 			{
 				int index = -1;

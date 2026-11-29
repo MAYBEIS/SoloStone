@@ -354,6 +354,16 @@ internal static class UntouchableBoardProof
             }
             Verify(seen.Count == totems.Length && totems.All(seen.Contains),
                 "16 seeds summon all four totems beside a Dormant one (got " + string.Join(",", seen) + ")");
+
+            // 115: the card's play requirement (REQ_ENTIRE_ENTOURAGE_NOT_IN_PLAY) reads the same "minions an effect may
+            // see" rule: with three ordinary basic totems and a Dormant fourth, the fourth is still missing, so it is playable.
+            var gPlay = QuestLifecycleProof.Fixture(); var pPlay = gPlay.Player1;
+            Summon(pPlay, totems[0]); Summon(pPlay, totems[1]); Summon(pPlay, totems[2]);
+            Asleep(pPlay, totems[3]);
+            Verify(pPlay.BoardZone.Count == 4,
+                "three basic totems and a Dormant fourth occupy four board slots (board " + pPlay.BoardZone.Count + ")");
+            Verify(Cards.FromId("CS2_049").IsPlayableByCardReq(pPlay),
+                "Totemic Call is playable while the missing fourth basic totem is only Dormant");
         });
 
         if (failures.Count != 0) throw new Exception(string.Join("\n", failures));
