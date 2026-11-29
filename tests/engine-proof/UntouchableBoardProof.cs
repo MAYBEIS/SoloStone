@@ -1,6 +1,7 @@
 using SabberStoneCore.Enums;
 using SabberStoneCore.Model;
 using SabberStoneCore.Model.Entities;
+using SabberStoneCore.Tasks;
 using static Core2026Proof;
 
 // "Skip Untouchable minions" as one engine rule: a card that counts, scales on, picks or affects board minions does not see
@@ -325,6 +326,34 @@ internal static class UntouchableBoardProof
             Summon(p2, "CS2_182"); Summon(p2, "CS2_182");
             var keeper2 = (Minion)Play(g2, p2, "DAL_560"); g2.DeathProcessingAndAuraUpdate();
             Verify(keeper2.AttackDamage == 8 && keeper2.Health == 8, "two ordinary minions give +4/+4 (" + keeper2.AttackDamage + "/" + keeper2.Health + ", want 8/8)");
+        });
+
+        // 114: CS2_049 Totemic Call "Summon a random basic Totem": a Dormant (Untouchable) totem takes a board slot but is
+        // not one of the totems already there, so it stays in the random pool of four.
+        Parts(failures, "114 Totemic Call", () =>
+        {
+            string[] totems = LegacyGenerationV1.Ids("Entourage/CS2_049");
+            int seed = 0;
+            while (new Util.DeepCloneableRandom(seed).Next(totems.Length) != 0) seed++;
+            var g = QuestLifecycleProof.Fixture(); var p = g.Player1;
+            Asleep(p, totems[0]);
+            var source = Entity.FromCard(p, Cards.FromId("CS2_049"));
+            g.SetRandomSeed(seed);
+            SpecificTask.TotemicCall.Process(g, p, source, null, new TaskStack());
+            Verify(p.BoardZone.Last().Card.Id == totems[0],
+                "a Dormant " + totems[0] + " stays in the pool (summoned " + p.BoardZone.Last().Card.Id + ")");
+            var seen = new HashSet<string>();
+            for (int i = 0; i < 16; i++)
+            {
+                var gi = QuestLifecycleProof.Fixture(); var pi = gi.Player1;
+                Asleep(pi, totems[0]);
+                var src = Entity.FromCard(pi, Cards.FromId("CS2_049"));
+                gi.SetRandomSeed(i);
+                SpecificTask.TotemicCall.Process(gi, pi, src, null, new TaskStack());
+                seen.Add(pi.BoardZone.Last().Card.Id);
+            }
+            Verify(seen.Count == totems.Length && totems.All(seen.Contains),
+                "16 seeds summon all four totems beside a Dormant one (got " + string.Join(",", seen) + ")");
         });
 
         if (failures.Count != 0) throw new Exception(string.Join("\n", failures));
