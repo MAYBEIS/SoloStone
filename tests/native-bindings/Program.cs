@@ -697,7 +697,7 @@ try
     MethodSignature(pluginMetadata, "NativeMatch", "ValidateHistoryEntityIdentity",
         new[] { "PowerHistoryEntity" }, "Void", signatures);
     MethodSignature(pluginMetadata, "NativeUIProbe", "Navigate",
-        new[] { "Mode" }, "Void", signatures);
+        new[] { "Mode" }, "Boolean", signatures);
     MethodSignature(pluginMetadata, "NativeUIProbe", "get_RewardRetryContextReady",
         Array.Empty<string>(), "Boolean", signatures);
     MethodSignature(pluginMetadata, "NativeUIProjection", "TryGetAuditDefinitionTag",

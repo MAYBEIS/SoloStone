@@ -11,12 +11,16 @@ internal static class NativeTierRewards
 {
     private static readonly LocalTierRewardCatchUp catchUp = new LocalTierRewardCatchUp();
     private static NativeTierRewardStep step;
+    private static NativeTierRewardStep catchUpStep;
     private static ManualLogSource log;
 
     internal static void Initialize(ManualLogSource logger)
     {
         log = logger;
         NativeResultsUI.TierRewardStep = step = new NativeTierRewardStep(logger,
+            () => NativeUIProbe.RewardContextReady || NativeUIProbe.GameplayRewardContextReady);
+        // 改动102: catch-up presents through its own step so a startup chest never Abandons a live settlement chest.
+        NativeResultsUI.CatchUpTierStep = catchUpStep = new NativeTierRewardStep(logger,
             () => NativeUIProbe.RewardContextReady || NativeUIProbe.GameplayRewardContextReady);
     }
 
@@ -27,13 +31,14 @@ internal static class NativeTierRewards
     internal static void Update()
     {
         step?.Update();
+        catchUpStep?.Update();
         catchUp.Update(NativeUIProbe.RewardProfile,
             NativeUIProbe.RewardContextReady && NativeResultsUI.CanStart && !NativeRewardUI.Active
                 && !NativeAchievementToast.Active && !NativeWelcomeUI.ScrollActive
                 && !NativeResultsUI.BlocksEscape && !ClientBridge.OwnsLocalPostMatch
                 && NativeUIProbe.RewardProfile?.Pending == null
                 && NativeUIProbe.RewardProfile?.PackRevealPending != true,
-            NativeResultsUI.PresentTierRewardsOnly,
+            NativeResultsUI.PresentMilestoneCatchUp,
             error => log?.LogWarning("NATIVE_TIER_CATCHUP " + error));
     }
 }
@@ -80,7 +85,7 @@ internal sealed class NativeTierRewardStep : ILocalTierRewardStep
                     ?? NpcWorldRuntime.World?.Find(id)?.DisplayName);   // challengers are world NPC ids
             // #51 EnsureReceipt publishes the settled medal through NativeUIProbe.PublishResultsMedal.
             // Same current medal as EndGameScreen.cs:1614-1616; MedalInfoTranslator.cs:187.
-            medal = RankMgr.Get().GetLocalPlayerMedalInfo().GetCurrentMedal(FormatType.FT_STANDARD);   // NativeUIProbe.LocalDeckFormat
+            medal = RankMgr.Get().GetLocalPlayerMedalInfo().GetCurrentMedal(NativeUIProbe.LocalDeckFormat);
             if (medal == null || !medal.IsValid()) throw new InvalidOperationException("After-match medal unavailable.");
             PresentNext();
         }

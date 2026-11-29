@@ -27,6 +27,7 @@ internal static class LocalLadder
     {
         if (profile != null) throw new InvalidOperationException("A save is already bound.");
         profile = selectedProfile;
+        LocalProfile.Bound = selectedProfile;
         collectionUi = new LocalCollectionUI(profile);
         ArenaMatchHook.MatchStarter = StartArenaMatch;
         DraftRules.FallbackLog = message => Debug.LogWarning(message);
@@ -36,6 +37,7 @@ internal static class LocalLadder
     {
         if (!ReferenceEquals(profile, selectedProfile) || screen != "Loading") return;
         profile = null;
+        LocalProfile.Bound = null;
         collectionUi = null;
     }
 
@@ -64,7 +66,7 @@ internal static class LocalLadder
     }
     public static void NativeFinished() { nativeFinished = true; }
     public static void MarkConcede() { conceded = true; }
-    public static void Shutdown() { profile?.Dispose(); }
+    public static void Shutdown() { profile?.Dispose(); LocalProfile.Bound = null; }
 
     internal static void RetryRewardSave() { if (screen == "Result" && result == null) error = null; }
     internal static void RewardPresentationComplete()

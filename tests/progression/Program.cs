@@ -67,6 +67,16 @@ if (args.Length == 0)
     Directory.CreateDirectory(premiumRoot);
     try { DeckPremiumChecks.Run(premiumRoot); } finally { Directory.Delete(premiumRoot, true); }
     CraftingChecks.Run();
+    WildOwnershipChecks.Run();
+    WildStartChecks.Run();
+    WildAdversarialChecks.Run();
+    WildStartPastOwnedChecks.Run();
+    FormatSwitchRefusalChecks.Run();
+    WildStartE2EChecks.Run();
+    MissingDeckCardListChecks.Run();
+    PickerPlayEntryChecks.Run();
+    PickerDeckGateChecks.Run();
+    StandardChannelGuardChecks.Run();
     TurnTimerOptionChecks.Run();
     FpsCounterOptionChecks.Run();
     DeckInferenceOptionChecks.Run();
@@ -74,6 +84,7 @@ if (args.Length == 0)
     OpponentPetsOptionChecks.Run();
     MasteryChecks.Run();
     CurrentV14ProgressionChecks.Run();
+    TierCatchUpChecks.Run();
     // The gate runs only this no-argument path; keep the save-catalog/cheat checks in it.
     var gateCatalogRoot = Path.Combine(Path.GetTempPath(), "hs-profile-catalog-" + Guid.NewGuid());
     Directory.CreateDirectory(gateCatalogRoot);

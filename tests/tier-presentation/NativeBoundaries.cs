@@ -201,8 +201,11 @@ internal class LocalTierRewardCatchUp
     public static bool LastIdle;
     public void Update(LocalProfile p, bool idle, Action<LocalResultsReceipt, Action> present, Action<Exception> error) { LastIdle = idle; }
 }
-internal static class NativeUIProbe { public static LocalProfile RewardProfile; public static bool RewardContextReady, GameplayRewardContextReady; }
-internal static class NativeResultsUI { public static ILocalTierRewardStep TierRewardStep; public static bool CanStart, BlocksEscape; public static void PresentTierRewardsOnly(LocalResultsReceipt r, Action done) { } }
+internal static class NativeUIProbe { public static LocalProfile RewardProfile; public static bool RewardContextReady, GameplayRewardContextReady;
+    // The tier screen reads the current format for the after-match medal (NativeTierRewards.cs:83). This suite links the
+    // native screens without the client, so the stand-in stays on Standard; the plugin derives it from Options.GetFormatType().
+    public static PegasusShared.FormatType LocalDeckFormat => PegasusShared.FormatType.FT_STANDARD; }
+internal static class NativeResultsUI { public static ILocalTierRewardStep TierRewardStep, CatchUpTierStep; public static bool CanStart, BlocksEscape; public static void PresentTierRewardsOnly(LocalResultsReceipt r, Action done) { } public static void PresentMilestoneCatchUp(LocalResultsReceipt r, Action done) { } }
 internal static class NativeRewardUI { public static bool Active; }
 internal static class NativeAchievementToast { public static bool Active; }
 internal static class ClientBridge { public static bool OwnsLocalPostMatch; }

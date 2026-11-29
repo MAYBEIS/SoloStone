@@ -593,17 +593,21 @@ public sealed class LocalShop
         .Concat(Cards.All.Where(card => IsActiveExtraCard(card.Id) && IsStandardCard(card)))
 #endif
         ;
-    internal static void ValidateDeck(string name, string hero, IEnumerable<string> ids, IEnumerable<LocalSideboard> sideboards, bool complete, bool stored = false, bool standardOnly = true) {
+    internal static void ValidateDeck(string name, string hero, IEnumerable<string> ids, IEnumerable<LocalSideboard> sideboards, bool complete, bool stored = false, bool standardOnly = true, bool wild = false) {
         var cards = ids?.ToArray() ?? throw new InvalidOperationException("Missing deck cards.");
         if (string.IsNullOrWhiteSpace(name) || name.Length > 32 || name.Any(char.IsControl) || !LocalCoreProgression.Heroes.Contains(hero)
             || cards.Length > (complete ? LocalDecks.DeckSize(cards) : LocalDecks.DraftLimit(cards)) || (complete && cards.Length != LocalDecks.DeckSize(cards))
-            || cards.Any(id => !LocalProfile.KnownLedgerCard(id))
+            || cards.Any(id => !LocalProfile.KnownLedgerCard(id) && !(wild && LocalProfile.IsWildAdmittedCard(id)))
             // A stored deck may hold copies allowed under an older rarity; play and saving enforce today's limit.
             || cards.GroupBy(id => id).Any(group => group.Count() > (stored ? LocalEconomy.MaximumPlayset : LocalEconomy.PlayableCap(Cards.FromId(group.Key))))
             || (!stored && !LocalCardCatalog.WithinCopyLimits(cards))
             || cards.Any(id => (standardOnly && !IsStandardCard(Cards.FromId(id))) || !LocalDecks.IsAllowedInDeck(Cards.FromId(id), LocalDecks.HeroClass(hero))))
             throw new InvalidOperationException((standardOnly ? "Invalid Standard recipe deck: " : "Invalid local deck: ") + name);
         LocalDecks.ValidateRunes(cards.Select(Cards.FromId), LocalDecks.HeroClass(hero));
+        if (!wild)
+            foreach (string id in (sideboards ?? Enumerable.Empty<LocalSideboard>()).Where(row => row != null && row.Cards != null).SelectMany(row => row.Cards))
+                if (LocalProfile.IsWildAdmittedCard(id))
+                    throw new InvalidOperationException("Sideboard card is outside the Wild channel: " + name);
         new LocalDeck(name, hero, cards).WithSideboards(sideboards, complete);
     }
     private void Validate() {
@@ -1028,21 +1032,37 @@ public sealed partial class LocalProfile
         FairPackRules.PackTypes.ToDictionary(type => type, type =>
             new HashSet<string>(FairPackRules.Eligible(type, FairPackRules.RuleVersion).Select(card => card.Id), StringComparer.Ordinal), StringComparer.Ordinal));
     internal static string CardPackType(string id) => id != null && cardPackTypes.Value.TryGetValue(id, out string type) ? type : null;
+    // The save the shell has bound, published by LocalLadder when it binds one (and cleared when that bind is rolled
+    // back). Deck rebuild paths that only receive card ids (the native editor, the shop projection, the rematch and
+    // the match start) read the save's format from here, so a Wild save's decks keep it everywhere. A null binding
+    // means nothing is bound yet (proofs, early startup), which stays Standard.
+    internal static LocalProfile Bound;
     private static bool NeedsExpandedDeckCatalog(IEnumerable<string> ids) {
         return ids.Any(id => KnownLedgerCard(id) && !LocalDecks.IsCustomCard(id));
     }
-    internal static LocalDeck LedgerDeck(string name, string hero, IEnumerable<string> ids, IEnumerable<LocalSideboard> sideboards, bool complete) {
+    internal static LocalDeck LedgerDeck(string name, string hero, IEnumerable<string> ids, IEnumerable<LocalSideboard> sideboards, bool complete, bool wild = false) {
         var cards = ids?.ToArray() ?? throw new ArgumentNullException(nameof(ids));
-        if (!NeedsExpandedDeckCatalog(cards)) return (complete ? LocalDecks.Custom(name, hero, cards) : LocalDecks.Draft(name, hero, cards)).WithSideboards(sideboards, complete);
-        LocalShop.ValidateDeck(name, hero, cards, sideboards, complete, standardOnly: false);
+        // A deck holding a Wild-only card, or stored by a Wild profile, is a Wild deck: it takes the ledger path,
+        // which admits those cards. Main-deck inference alone misses a Past card kept in a sideboard row, and the
+        // rebuild paths (the editor, the projection, the rematch, the match start) receive card ids alone, so the
+        // format of the bound save speaks for them.
+        bool wildDeck = wild || (Bound?.PrefersWild ?? false) || cards.Any(IsWildAdmittedCard);
+        if (!wildDeck) {
+            // The fast path below never reaches ValidateDeck, so its sideboard channel gate is enforced here too.
+            foreach (string id in (sideboards ?? Enumerable.Empty<LocalSideboard>()).Where(row => row != null && row.Cards != null).SelectMany(row => row.Cards))
+                if (IsWildAdmittedCard(id))
+                    throw new InvalidOperationException("Sideboard card is outside the Wild channel: " + name);
+            if (!NeedsExpandedDeckCatalog(cards)) return (complete ? LocalDecks.Custom(name, hero, cards) : LocalDecks.Draft(name, hero, cards)).WithSideboards(sideboards, complete);
+        }
+        LocalShop.ValidateDeck(name, hero, cards, sideboards, complete, standardOnly: false, wild: wildDeck);
         return new LocalDeck(name, hero, cards).WithSideboards(sideboards, complete);
     }
     // The one card universe of a complete personal deck: deck completeness, the start checks and the match itself
     // all use it, so a deck the builder accepts can start (LocalDecks.Custom alone misses pack cards such as CATA_485).
-    internal static LocalDeck PlayableDeck(string name, string hero, IEnumerable<string> ids, IEnumerable<LocalSideboard> sideboards) {
+    internal static LocalDeck PlayableDeck(string name, string hero, IEnumerable<string> ids, IEnumerable<LocalSideboard> sideboards, bool wild = false) {
         // The expanded ledger path accepts every stored hero; a match needs an implemented one, as Custom requires.
         if (!LocalDecks.PlayerHeroes.Contains(hero)) throw new InvalidOperationException("Unsupported local hero.");
-        return LedgerDeck(name, hero, ids, sideboards, true);
+        return LedgerDeck(name, hero, ids, sideboards, true, wild);
     }
     private static readonly Lazy<EngineCard[]> ledgerCards = new Lazy<EngineCard[]>(() => LocalCardCatalog.Current
         .Concat(LocalShop.StandardCollectionCards)
@@ -1062,6 +1082,19 @@ public sealed partial class LocalProfile
     // cheat put hidden and Legacy Core copies in CoreGrants, and a Legend deck snapshot can name it), and must keep loading.
     internal static bool KnownLedgerCard(string id) => id != null && (LedgerCardIndex.ContainsKey(id) || LocalCoreProgression.IsAvailable(id)
         || id.StartsWith("CORE_", StringComparison.OrdinalIgnoreCase) && IsCollectibleCard(id));
+    // Wild admission is a channel parallel to KnownLedgerCard: the manifest's Past cards are owned in a Wild deck even
+    // though no collection, pack or craft path grants them. Standard decks never consult it, so their rules are unchanged.
+#if ENGINE_SOURCE
+    private static readonly Lazy<HashSet<string>> wildAdmittedIds = new Lazy<HashSet<string>>(() =>
+        new HashSet<string>(OfflinePoolPolicy.Load().WildOnlyCardIds, StringComparer.Ordinal));
+    internal static bool IsWildAdmittedCard(string id) => id != null && wildAdmittedIds.Value.Contains(id);
+    // The whole admitted set, for callers that need membership over many ids (the native collection pool).
+    internal static IReadOnlyCollection<string> IsWildAdmittedCardIds() => wildAdmittedIds.Value;
+#else
+    // Without the engine source there is no pool manifest, so no card is Wild-admitted and every deck stays Standard.
+    internal static bool IsWildAdmittedCard(string id) => false;
+    internal static IReadOnlyCollection<string> IsWildAdmittedCardIds() => Array.Empty<string>();
+#endif
     // Premium receipts must keep loading after a meta change: any collectible definition is a valid sold card.
     private static bool IsCollectibleCard(string id) {
         try { return Cards.FromId(id)?.Collectible == true; } catch (KeyNotFoundException) { return false; }
@@ -1247,7 +1280,9 @@ public sealed partial class LocalProfile
                     throw new InvalidOperationException("Legacy Legend deck cannot contain a snapshot.");
             } else {
                 if (!LocalShop.ValidId(d.MatchId)) throw new InvalidOperationException("Invalid Legend match ID.");
-                LedgerDeck(d.DeckName, d.Hero, d.Cards, d.Sideboards, true);
+                // Cold start loads this save before LocalLadder publishes LocalProfile.Bound, so the snapshot's own
+                // format is the only source that can admit a Past card kept in its sideboard row.
+                LedgerDeck(d.DeckName, d.Hero, d.Cards, d.Sideboards, true, WildRules.IsWild(p.DeckFormat));
             }
         }
         if (p.MilestoneCatchUp != null) {

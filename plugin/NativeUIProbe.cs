@@ -55,6 +55,9 @@ internal static partial class NativeUIProbe
     private static string transactionFacts = "none", liveGrantProof = "none";
     private static string[] receipt;
     private static bool active, ready, attempted, replayArmed, replayRunning, massBoosterFed, doneAcknowledged, sceneWaiting, auditingOriginal, auditingEffective;
+    // The format the published displayable-set list was gated for; a runtime format switch re-gates it.
+    private static bool displayableSetsReady;
+    private static FormatType displayableSetsFor;
 #if STANDARD_PROOF
     private static bool proofAuditPassed;
 #endif
@@ -65,6 +68,11 @@ internal static partial class NativeUIProbe
     private static PackOpening armedPack;
     private static PackOpeningDirector revealDirector;
     private static object boundButton;
+    private static PlayButton pickerPlay;
+    private static string pickerPlayBase;
+    private static bool? pickerPlayLocked;
+    private static string pickerEditorCard;
+    private static float pickerEditorDeadline;
     private static Box boundHubBox;
     private static SceneMgr.Mode target;
     private static long lastSelectedId;
@@ -367,9 +375,50 @@ internal static partial class NativeUIProbe
     {
         if (failure.Length != 0) return;
         failure = error.ToString(); ready = false; sceneWaiting = false;
+        // 改动46: a failed probe must not leave a pending editor card behind for the next collection visit.
+        pickerEditorCard = null; pickerEditorDeadline = 0;
         log.LogError("NATIVE_UI_BLOCKED " + failure); State("Blocked");
         ScreenCapture.CaptureScreenshot(Path.Combine(Reports, "native-ui-blocked.png"));
     }
+    // 改动55: while the picker's missing-copy popup is up, Enter is the acquire answer whatever the mouse last touched,
+    // so the projected default focus is the behavior and not just a label. The native dialog keeps its once-only answer
+    // and its own Escape; this only presses CONFIRM, so the callback stays the single place that runs the route.
+    private static AlertPopup.PopupInfo pickerRefusalInfo;
+    // 改动80: the payable row the popup's ACQUIRE answer crafts; Tab moves it on to the next one. It starts empty,
+    // so Enter alone still crafts the first payable row exactly as it did before.
+    private static string pickerRefusalCraftTarget;
+    private static long pickerRefusalDeckId;
+    // 改动80-fix: the raw refusal text the popup opened with, so a Tab rewrite decorates it again instead of decorating
+    // the body already printed (which printed the missing list once more on every Tab).
+    private static string pickerRefusalMessage;
+    private static readonly MethodInfo AlertPress = AccessTools.Method(typeof(AlertPopup), "ButtonPress");
+    private static void PickerRefusalKeyboard()
+    {
+        if (pickerRefusalInfo == null) return;
+        var popup = Field(DialogManager.Get(), "m_currentDialog") as AlertPopup;
+        if (popup == null || !ReferenceEquals(popup.GetInfo(), pickerRefusalInfo)) { pickerRefusalInfo = null; return; }
+        if (Input.GetKeyDown(KeyCode.Tab)) { PickerRefusalCraftTargetCycle(); return; }
+        if (!Input.GetKeyDown(KeyCode.Return) && !Input.GetKeyDown(KeyCode.KeypadEnter)) return;
+        // 改动83: the answer no longer disarms the keyboard first. A craft that leaves gaps behind keeps the popup open,
+        // and the callback re-arms it on the next payable row; HidePickerRefusal is the only place that clears it.
+        try { AlertPress.Invoke(popup, new object[] { AlertPopup.Response.CONFIRM }); }
+        catch (Exception error) { log.LogWarning("NATIVE_PICKER_REFUSAL_KEY " + error.Message); }
+    }
+
+    // 改动80: Tab moves the craft target to the next payable row and rewrites the popup body in place, through the
+    // same refresh the acquire answer uses - the popup is never closed and reopened.
+    private static void PickerRefusalCraftTargetCycle()
+    {
+        if (pickerRefusalInfo == null) return;
+        try {
+            var rows = Profile.MissingDeckCards(pickerRefusalDeckId);
+            pickerRefusalCraftTarget = NativeUIProjection.PickerRefusalCraftTargetNext(Profile, rows,
+                pickerRefusalCraftTarget);
+            RefreshPickerRefusal(pickerRefusalInfo,
+                NativeUIProjection.PickerRefusalCraftBody(pickerRefusalMessage, rows, Profile, pickerRefusalCraftTarget));
+        } catch (Exception error) { log.LogWarning("NATIVE_PICKER_REFUSAL_CYCLE " + error.Message); }
+    }
+
     public static void Update(bool bridgeReady)
     {
         try
@@ -400,12 +449,17 @@ internal static partial class NativeUIProbe
             }
             if (sceneWaiting && Time.realtimeSinceStartup - sceneBegan > 60)
                 throw new TimeoutException("Native scene did not finish: " + target);
+            ShowEditorCard();
+            ShowMissingCraftingEntry();
             NativeResultsUI.Update();
             NativeAchievementToast.Update();
             NativeAchievements.Update();
             NativeTierRewards.Update();
             NativeWelcomeUI.Update(Profile, WelcomeContextReady, WelcomeScrollHubReady);
             NativeCollectionStatus.Update();
+            MarkMissingCollectionCards();
+            MarkMissingDeckEditorCards();
+            PickerRefusalKeyboard();
             NativeFormatLock.Update();
             NativeHelpUI.Update(AtHome());
             RoutePendingRewardHome();
@@ -479,6 +533,10 @@ internal static partial class NativeUIProbe
     private static void Bootstrap()
     {
         State("Projecting"); baselineHash = Hash();
+        // Restore the format the picker last remembered. LocalDeckFormat reads Options.GetFormatType(), so it cannot
+        // seed this value: the profile is the only source at startup.
+        // This must run before PublishMedal and the deck header projection below, which both read LocalDeckFormat.
+        Options.SetFormatType(Profile.PrefersWild ? FormatType.FT_WILD : FormatType.FT_STANDARD);
         // Native Options reads these dimensions; Unity restores the display separately.
         // Test lanes skip it: the options file is shared with the owner's full-screen lane 0 and a windowed lane must not leave its size there.
         if (Array.IndexOf(Environment.GetCommandLineArgs(), "-hs-native-ui-lane") < 0)
@@ -525,8 +583,9 @@ internal static partial class NativeUIProbe
             // Retail inferred 2 (medium confidence, docs/design/pet-xp.md). NativeMatch answers packets 68/67 and enforces the cap.
             MaxPetTreatsAllowedPerGame = NativeMatch.MaxPetTreatsPerGame
         };
-        // Standard ranked and Standard Casual are playable (GameUtils.IsFormatPlayable); Wild stays visible but disabled.
-        features.Games.Forge = true; features.Games.Tournament = true; features.Games.Casual = true; features.Games.RankedStandard = true; features.Games.RankedWild = false;
+        // Standard, Wild and Casual are playable (GameUtils.IsFormatPlayable); Classic and Twist stay visible but disabled.
+        // Forge stays on for the native Draft (Arena) screens (#143).
+        features.Games.Forge = true; features.Games.Tournament = true; features.Games.Casual = true; features.Games.RankedStandard = true; features.Games.RankedWild = true;
         features.Collection.Manager = true; features.Collection.Crafting = CraftingLedgerRegistry.Current != null;
         // Upgrades consume Normal copies through the same atomic crafting ledger.
         features.EnableUpgradeToGolden = CraftingLedgerRegistry.Current != null;
@@ -570,7 +629,6 @@ internal static partial class NativeUIProbe
         SaveLocal(new GameSaveDataManager.SubkeySaveRequest(GameSaveKeyId.PLAYER_FLAGS, GameSaveKeySubkeyId.PLAYER_FLAGS_UNLOCKED_WILD, 1L));
         SaveLocal(new GameSaveDataManager.SubkeySaveRequest(GameSaveKeyId.PLAYER_FLAGS, GameSaveKeySubkeyId.PLAYER_FLAGS_HAS_SEEN_MASS_PACK_OPENING_TOOLTIP, Profile.SeenMassPackTooltip ? 1L : 0L));
         SaveLocal(new GameSaveDataManager.SubkeySaveRequest(GameSaveKeyId.PLAYER_FLAGS, GameSaveKeySubkeyId.PLAYER_FLAGS_HAS_COMPLETED_APPRENTICE, 1L));
-        Options.SetFormatType(LocalDeckFormat);
         NativeUIProjection.CasualPlayMode = Profile.PrefersCasual;
         Options.SetInRankedPlayMode(!NativeUIProjection.CasualPlayMode);
         if (CollectionManager.Get() != null) throw new InvalidOperationException("CollectionManager was initialized before probe");
@@ -628,7 +686,8 @@ internal static partial class NativeUIProbe
     private static bool CorePlayable(string __0, ref bool __result)
     {
         if (!NativeUIProjection.ForcesCorePlayability(active, __0)
-            && !NativeUIProjection.ForcesTestPlayability(active, __0)
+            && !NativeUIProjection.ForcesTestPlayability(active, __0, LocalDeckFormat == FormatType.FT_WILD,
+                () => CollectionManager.Get()?.GetEditedDeck()?.GetCardsWithCardID())
             && !NativeUIProjection.ForcesHeroPlayability(active, __0)) return true;
         __result = true; return false;
     }
@@ -986,26 +1045,54 @@ internal static partial class NativeUIProbe
         return "record only; Battlegrounds metadata is outside the isolated legacy match and pack policy";
     }
 
-    private static void AddSupportedDisplayableSets(CollectionManager manager, Dictionary<string, int> owned)
+    private static string[] SupportedDisplayableIds() => NativeUIProjection.Supported.Concat(Profile.OwnedCards.Where(card => card.Count > 0
+            && NativeUIProjection.IsNativeCollectible(card.Id, Profile)).Select(card => card.Id))
+        .Concat(LocalProfile.IsWildAdmittedCardIds()).Distinct().OrderBy(id => id).ToArray();
+
+    // The set list follows the same format gate as card collectibility (:984): a Wild-only set is listed under Wild
+    // only, so the Standard picker never shows a set whose every card is non-collectible there.
+    private static void ApplyDisplayableSets(List<TAG_CARD_SET> displayable, string[] supportedIds)
     {
-        var displayable = manager.GetDisplayableCardSets();
-        var supportedIds = NativeUIProjection.Supported.Concat(Profile.OwnedCards.Where(card => card.Count > 0
-            && NativeUIProjection.IsNativeCollectible(card.Id, Profile)).Select(card => card.Id)).Distinct().OrderBy(id => id).ToArray();
-        var supportedSets = supportedIds.Select(id => DefLoader.Get().GetEntityDef(id).GetCardSet());
-        var union = NativeUIProjection.DisplayableSetIds(displayable.Concat(supportedSets).Select(set => (int)set), Profile.OwnedCards)
+        var supportedSets = supportedIds.Select(id => DefLoader.Get().GetEntityDef(id)).Where(def => def != null)
+            .Select(def => def.GetCardSet()).Select(set => (int)set);
+        var union = NativeUIProjection.RefreshedDisplayableSets(LocalDeckFormat == FormatType.FT_WILD,
+                displayable.Select(set => (int)set), supportedSets, Profile, supportedIds)
             .Select(set => (TAG_CARD_SET)set).ToList();
         displayable.Clear();
         displayable.AddRange(union);
+    }
+
+    // The list published at bootstrap is a snapshot: the picker and the collection's set filter switch Standard/Wild
+    // at runtime (NativeFormatLock), and the list must follow the format now in force. A no-op when it already does.
+    internal static void RefreshDisplayableSets()
+    {
+        if (!displayableSetsReady || displayableSetsFor == LocalDeckFormat || CollectionManager.Get() == null) return;
+        ApplyDisplayableSets(CollectionManager.Get().GetDisplayableCardSets(), SupportedDisplayableIds());
+        displayableSetsFor = LocalDeckFormat;
+        log.LogInfo("NATIVE_UI displayable sets refreshed for " + LocalDeckFormat);
+    }
+
+    private static void AddSupportedDisplayableSets(CollectionManager manager, Dictionary<string, int> owned)
+    {
+        var displayable = manager.GetDisplayableCardSets();
+        var supportedIds = SupportedDisplayableIds();
+        ApplyDisplayableSets(displayable, supportedIds);
+        displayableSetsReady = true;
+        displayableSetsFor = LocalDeckFormat;
         var wild = new HashSet<TAG_CARD_SET>(GameUtils.GetAllWildPlayableSets());
         // #87: the client must agree with the engine's Standard rule (NativeFormatWild hooks). An owned Standard card has to sit
         // in a native Standard set and read Standard; an owned Wild (Basic/Classic) card in a native Wild set and read Wild.
         // Any disagreement would let a Wild card into a Standard deck (or lock a Standard one out), so stop at boot instead.
+        // Local decks are Standard or Wild (LocalDeckFormat): without server set-rotation timings no set is rotated offline.
+        // The Wild pool's Past cards are listed here but never owned (the pool grants them at deck start), so the owned-card
+        // guard below cannot fire for them.
         var standard = new HashSet<TAG_CARD_SET>(GameUtils.GetStandardSets());
         var audit = new List<string> { "id\tsetInt\tsetName\tnativeFormat\trotated\tlegacy\tdisplayable\tallWildMembership\tstandardMembership\tengineStandard\tnativeWildCard" };
         var missingOwned = new List<string>();
         foreach (string id in supportedIds)
         {
             EntityDef def = DefLoader.Get().GetEntityDef(id);
+            if (def == null) continue;
             TAG_CARD_SET set = def.GetCardSet();
             bool inDisplayable = displayable.Contains(set), inWild = wild.Contains(set), inStandard = standard.Contains(set);
             bool engineStandard = LocalCardCatalog.IsStandardId(id), nativeWildCard = GameUtils.IsWildCard(def);
@@ -1192,8 +1279,16 @@ internal static partial class NativeUIProbe
         !NativeUIProjection.TryProjectPackOpenability(active, __instance.GetBoosterId(), ref __result, ref __0);
     private static bool Pool(ref List<string> __result)
     { if (!active) return true; __result = NativeUIProjection.NativeCollectiblePool(LocalCrafting.CraftableCardIds, Profile.OwnedCards); return false; }
+    // GameUtils.IsCardCollectible takes no deck: bind its Wild branch to the picker's format and, with the same
+    // rule as the editor's ownership gate, to the deck being edited (resolved lazily; nothing to scan in Wild).
     private static bool Collectible(string __0, ref bool __result)
-    { if (!active) return true; __result = NativeUIProjection.IsNativeCollectible(__0, Profile); return false; }
+    {
+        if (!active) return true;
+        __result = NativeUIProjection.IsNativeCollectibleInEditedDeck(__0, Profile,
+            LocalDeckFormat == FormatType.FT_WILD,
+            () => CollectionManager.Get()?.GetEditedDeck()?.GetCardsWithCardID());
+        return false;
+    }
     private static void LoanerOwnership(CollectionDeck __instance, ref bool __1)
     {
         if (active && !__1 && NativeUIProjection.IsExactLoaner(__instance.ID, __instance.HeroCardID, __instance.GetCardsWithCardID()))
@@ -1201,10 +1296,19 @@ internal static partial class NativeUIProbe
     }
     private static bool LoanerRuleset(CollectionDeck __instance, ref bool __result)
     {
-        if (!active || !__instance.NetworkContentsLoaded()
-            || !NativeUIProjection.IsExactLoaner(__instance.ID, __instance.HeroCardID, __instance.GetCardsWithCardID())) return true;
-        DeckRuleset ruleset = __instance.GetRuleset();
-        __result = ruleset != null && ruleset.IsDeckValid(__instance, DeckRule.RuleType.PLAYER_OWNS_EACH_COPY);
+        if (!active || !__instance.NetworkContentsLoaded()) return true;
+        string[] ids = __instance.GetCardsWithCardID().ToArray();
+        if (NativeUIProjection.IsExactLoaner(__instance.ID, __instance.HeroCardID, ids))
+        {
+            DeckRuleset ruleset = __instance.GetRuleset();
+            __result = ruleset != null && ruleset.IsDeckValid(__instance, DeckRule.RuleType.PLAYER_OWNS_EACH_COPY);
+            return false;
+        }
+        // A personal Wild deck is owned through the Wild channel, not the ledger: Past cards have a real
+        // ownership count of 0, so PLAYER_OWNS_EACH_COPY would lock the deck in the picker.
+        LocalCustomDeck custom = Profile?.GetDraft(__instance.ID);
+        if (custom == null || !custom.Cards.Any(LocalProfile.IsWildAdmittedCard)) return true;
+        __result = NativeUIProjection.DeckOwned(ids, NativeUIProjection.StartOwned(Profile, ids));
         return false;
     }
     private static bool SkipActive() => !active;
@@ -1314,6 +1418,8 @@ internal static partial class NativeUIProbe
                     RefreshCraftingOwnership(edited, changes.Select(change => change.cardID));
                     CollectionDeckTray.Get()?.GetCardsContent()?.UpdateCardList();
                     CollectionDeckTray.Get()?.GetDecksContent()?.RefreshMissingCardIndicators();
+                    // 改动62: the edition face follows the acquisition in this same frame.
+                    RefreshDeckEditorMissing();
                 }
             }
             finally { ReprojectCraftingDecks(changes.Select(change => change.cardID)); }
@@ -1401,7 +1507,8 @@ internal static partial class NativeUIProbe
             if (SideboardSignature(custom.Sideboards) != SideboardSignature(ReadSideboards(native)))
                 throw new InvalidOperationException("Native sideboard differs from saved selections.");
             NativeUIProjection.ValidateDraftProjection(native.ID, custom.Name, custom.Hero, custom.Cards.ToArray(),
-                native.Name, NativeBaseHero(native), ids, NativeUIProjection.TotalOwned(Profile));
+                // Wild-admitted cards are owned by the Wild channel at deck start, not by the ledger (LocalProfile.WildDeckOwnedCount).
+                native.Name, NativeBaseHero(native), ids, NativeUIProjection.StartOwned(Profile, custom.Cards));
         }
         if (native.Name != (custom?.Name ?? "Loaner: " + local.Name) || NativeBaseHero(native) != local.Hero
             || !ids.OrderBy(id => id).SequenceEqual(local.CardIds.OrderBy(id => id)))
@@ -1421,12 +1528,153 @@ internal static partial class NativeUIProbe
             tray.OverridePlayButtonCallback(OnPlay); boundButton = button; log.LogInfo("NATIVE_PICKER Play bound to durable start");
         }
         var native = tray?.GetSelectedCollectionDeck();
+        // 改动45: the Play entry reads the saved draft before the native validation, so its label, grey state and
+        // editor route never depend on a validation that may throw for an unrelated reason (start keeps its own gates).
+        ProjectPickerPlay(tray, native);
         if (native != null)
         {
             ValidateNative(native);
             selected = native.ID + "|" + native.Name + "|" + native.HeroCardID + "|" + string.Join(",", native.GetCardsWithCardID().OrderBy(id => id));
         }
     }
+
+    private static readonly Color PickerPlayGrey = new Color(0.55f, 0.55f, 0.55f);
+    private static Color? pickerPlayColor;
+    // 改动44/45: Play itself states a saved deck's missing cards before the click: the label gains "（缺 N 张）" and is
+    // greyed, so the entry reads as unavailable. Clicking it does not start the match (StartPicked keeps that as the
+    // second gate) but opens the collection at the first missing card. The entry cannot be hard-disabled: a disabled
+    // UIBButton never fires its callback, so the click could never reach the editor.
+    private static void ProjectPickerPlay(DeckPickerTrayDisplay tray, CollectionDeck native)
+    {
+        var play = tray == null ? null : Field(tray, "m_playButton") as PlayButton;
+        if (play == null) { pickerPlay = null; pickerPlayBase = null; pickerPlayLocked = null; pickerPlayColor = null; return; }
+        var text = PickerPlayText(play);
+        if (!ReferenceEquals(play, pickerPlay))
+        {
+            pickerPlay = play; pickerPlayLocked = null;
+            pickerPlayBase = null; pickerPlayColor = null;
+        }
+        // The caption is laid out a frame after the picker appears: never cache the empty read, retry until a real
+        // native label arrives. A later re-layout or format switch that changes the caption refreshes the base too.
+        string current = text == null ? null : ProfileFormKit.TextOf(text);
+        string nativeNow = NativeUIProjection.PickerPlayBaseLabel(current);
+        if (!string.IsNullOrEmpty(nativeNow) && nativeNow != pickerPlayBase) pickerPlayBase = nativeNow;
+        if (text == null || string.IsNullOrEmpty(pickerPlayBase)) return;
+        if (pickerPlayColor == null) pickerPlayColor = ProfileFormKit.GetColor(text);
+        // 改动48: one gate drives both the caption suffix and the grey state, so an illegal deck that misses no copy is
+        // refused on the entry exactly like a deck missing copies, each with its own reason.
+        LocalCustomDeck draft = native == null ? null : Profile.GetDraft(native.ID);
+        int missing = NativeUIProjection.PickerMissingCards(Profile, draft);
+        var gate = NativeUIProjection.PickerDeckGateFor(Profile, native != null, draft);
+        // 改动63: the greyed entry says on hover which copies it misses. The text is the projection's own tally, so the
+        // hover text and the start refusal cannot disagree; a starterable deck clears it again.
+        ApplyPickerPlayTooltip(play, NativeUIProjection.PickerPlayTooltip(Profile, draft));
+        string wanted = NativeUIProjection.PickerPlayLabel(pickerPlayBase, gate, missing);
+        if (ProfileFormKit.TextOf(text) != wanted) ProfileFormKit.SetText(text, wanted);
+        // 改动46: with no selected deck the missing count is unknown, not zero. Never touch the native enabled state
+        // then: a first projection used to force-enable a Play button the client had disabled, and a click would have
+        // had no deck to route. Resetting the applied state re-applies the look once a deck is really selected.
+        if (native == null) { pickerPlayLocked = null; return; }
+        // 改动50: the same gate decides whether the entry starts the match or jumps to where the copies are acquired.
+        // The missing-copy entry stays clickable (greyed, not disabled) so the route can run; only its look is locked.
+        bool collectionEntry = NativeUIProjection.PickerCollectionRouteFor(gate) != NativeUIProjection.PickerCollectionRoute.None;
+        bool locked = !NativeUIProjection.PickerPlayEnabled(gate);
+        if (locked == pickerPlayLocked) return;
+        // Re-apply the look on every state change, so a format switch or a native re-layout cannot leave a stale label
+        // behind; the click stays live in both states (OnPlay routes it).
+        play.Disable(false);
+        ProfileFormKit.SetColor(text, locked ? PickerPlayGrey : (pickerPlayColor ?? Color.white));
+        pickerPlayLocked = locked;
+        log.LogInfo(locked
+            ? "NATIVE_PICKER_PLAY locked gate=" + gate + (gate == NativeUIProjection.PickerDeckGate.MissingCards ? " missing=" + missing : "")
+                + (collectionEntry ? " entry=collection" : "")
+            : "NATIVE_PICKER_PLAY unlocked");
+    }
+
+    // The Play button's own caption (UIBButton.m_ButtonText), taken from whichever class in its chain declares the field, so
+    // the projection does not depend on the client's inheritance from UIBButton.
+    private static Component PickerPlayText(PlayButton play)
+    {
+        for (var type = play.GetType(); type != null; type = type.BaseType)
+        {
+            var field = type.GetField("m_ButtonText", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            if (field != null) return field.GetValue(play) as Component;
+        }
+        return null;
+    }
+
+    // 改动63: the greyed Play entry explains its missing copies on hover. The wording comes from the projection, so this
+    // file keeps no tooltip text of its own; each Play button is bound once, and a deck that misses nothing clears the
+    // stored text and hides an open tooltip. A scene without a tooltip prefab only costs the hover text, not the click.
+    private static PlayButton pickerPlayTooltipBound;
+    private static TooltipZone pickerPlayTooltipZone;
+    private static string pickerPlayTooltip;
+    private static void ApplyPickerPlayTooltip(PlayButton play, string tooltip)
+    {
+        pickerPlayTooltip = tooltip;
+        if (!ReferenceEquals(play, pickerPlayTooltipBound))
+        {
+            pickerPlayTooltipBound = play;
+            pickerPlayTooltipZone = null;
+            if (play != null)
+            {
+                try
+                {
+                    play.SetEnabled(UIEventType.ROLLOVER, true);
+                    play.SetEnabled(UIEventType.ROLLOUT, true);
+                    play.AddEventListener(UIEventType.ROLLOVER, _ => ShowPickerPlayTooltip());
+                    play.AddEventListener(UIEventType.ROLLOUT, _ => HidePickerPlayTooltip());
+                }
+                catch (Exception error) { log.LogWarning("NATIVE_PICKER_PLAY tooltip bind failed: " + error.Message); }
+            }
+        }
+        if (string.IsNullOrEmpty(tooltip)) HidePickerPlayTooltip();
+    }
+    private static void ShowPickerPlayTooltip()
+    {
+        if (string.IsNullOrEmpty(pickerPlayTooltip)) return;
+        try
+        {
+            var zone = PickerPlayTooltipZone();
+            if (zone != null) zone.ShowBoxTooltip(NativeUIProjection.PickerPlayTooltipHeadline, pickerPlayTooltip);
+        }
+        catch (Exception error) { log.LogWarning("NATIVE_PICKER_PLAY tooltip show failed: " + error.Message); }
+    }
+    private static void HidePickerPlayTooltip()
+    {
+        try { pickerPlayTooltipZone?.HideTooltip(); }
+        catch (Exception error) { log.LogWarning("NATIVE_PICKER_PLAY tooltip hide failed: " + error.Message); }
+    }
+    // The Play button carries no tooltip zone of its own, so one is added from a prefab the scene already owns (the same
+    // template the profile selector reuses for its rows); the zone targets the button and shows below it.
+    private static TooltipZone PickerPlayTooltipZone()
+    {
+        if (pickerPlayTooltipZone != null) return pickerPlayTooltipZone;
+        var play = pickerPlayTooltipBound;
+        if (play == null) return null;
+        var zone = play.GetComponent<TooltipZone>();
+        if (zone == null || zone.tooltipPrefab == null)
+        {
+            var template = Box.Get()?.GetComponentsInChildren<TooltipZone>(true).FirstOrDefault(value => value.tooltipPrefab != null)
+                ?? UnityEngine.Object.FindObjectsByType<TooltipZone>(UnityEngine.FindObjectsSortMode.None)
+                    .FirstOrDefault(value => value.tooltipPrefab != null);
+            if (template == null)
+            {
+                log.LogWarning("NATIVE_PICKER_PLAY tooltip unavailable: no tooltip prefab in the scene");
+                return null;
+            }
+            if (zone == null) zone = play.gameObject.AddComponent<TooltipZone>();
+            zone.tooltipPrefab = template.tooltipPrefab;
+            zone.m_tooltipDirection = template.m_tooltipDirection;
+            zone.m_tooltipDirectionMobile = template.m_tooltipDirectionMobile;
+        }
+        zone.targetObject = play.gameObject;
+        zone.tooltipDisplayLocation = play.transform;
+        zone.touchTooltipLocation = play.transform;
+        pickerPlayTooltipZone = zone;
+        return zone;
+    }
+
     // The ledger key a match on this native deck settles under (what StartPicked passes to LocalLadder.StartSelected); null when unmapped.
     internal static string DeckKeyOf(CollectionDeck native)
     {
@@ -1436,7 +1684,176 @@ internal static partial class NativeUIProbe
         return custom || local != null ? LocalDeckRecord.KeyFor(custom, native.ID, local?.Id) : null;
     }
     internal static int DeckCount => decks.Count;
-    private static void OnPlay(UIEvent e) => StartPicked(false);
+    private static void OnPlay(UIEvent e) => PickerPlay();
+    // 改动45: Play on a deck that misses copies opens the collection at the first missing card; a complete deck keeps
+    // the durable start. StartPicked still refuses an incomplete deck, so the start path stays guarded on its own.
+    private static void PickerPlay()
+    {
+        try
+        {
+            var tray = UnityEngine.Object.FindFirstObjectByType<DeckPickerTrayDisplay>();
+            var native = tray?.GetSelectedCollectionDeck();
+            var draft = native == null ? null : Profile.GetDraft(native.ID);
+            // 改动46/48: the click reads the same gate as the entry. No selected deck means there is nothing to start and
+            // nothing to fix; before, the click fell through to StartPicked and ValidateNative(null) blocked the probe.
+            var gate = NativeUIProjection.PickerDeckGateFor(Profile, native != null, draft);
+            var step = NativeUIProjection.PickerPlayStepFor(gate);
+            if (step == NativeUIProjection.PickerPlayStep.None)
+            {
+                log.LogInfo("NATIVE_PICKER_PLAY ignored: no selected deck");
+                return;
+            }
+            if (step == NativeUIProjection.PickerPlayStep.Start)
+            {
+                StartPicked(false);
+                return;
+            }
+            // 改动50: the "acquire the missing copies" entry is one pure route decision. A deck that misses copies
+            // lands on the collection at the first missing card, the same card the refusal lists first; an illegal
+            // deck (nothing to acquire) opens the collection on the deck's own list so the user can finish it.
+            string card = null;
+            if (NativeUIProjection.PickerCollectionRouteFor(gate) == NativeUIProjection.PickerCollectionRoute.CollectionManager) {
+                IReadOnlyList<string> rows = null;
+                try { rows = Profile.MissingDeckCards(draft.Id); }
+                catch (ArgumentException) { }
+                catch (InvalidOperationException) { }
+                card = NativeUIProjection.PickerCollectionRouteCard(gate, rows);
+            }
+            // 改动52: the page this click opens marks its tiles with this deck's missing copies.
+            missingMarkDeckId = native == null ? 0 : native.ID;
+            log.LogInfo("NATIVE_PICKER_PLAY editor gate=" + gate);
+            OpenMissingCardEditor(card);
+        }
+        catch (Exception error) { Fail(error); }
+    }
+    // Entering the collection from the picker: the same transition the home Collection button runs, then the loaded
+    // collection flips to the pending card (ShowEditorCard). No new UI is built.
+    private static void OpenMissingCardEditor(string cardId)
+    {
+        var manager = CollectionManager.Get();
+        if (manager == null) { log.LogWarning("NATIVE_PICKER_PLAY editor unavailable: no collection manager"); return; }
+        // 改动47: the box transition starts before the scene change, the same order the home Collection button uses
+        // (OnLocalHubButton). 改动46 still holds: a refused navigation leaves no pending card behind for the next
+        // manual visit, so the clear is explicit here - an earlier click may still have armed one.
+        manager.NotifyOfBoxTransitionStart();
+        if (!Navigate(SceneMgr.Mode.COLLECTIONMANAGER))
+        {
+            pickerEditorCard = null; pickerEditorDeadline = 0;
+            log.LogWarning("NATIVE_PICKER_PLAY editor navigation refused");
+            return;
+        }
+        pickerEditorCard = cardId; pickerEditorDeadline = 0;
+        log.LogInfo("NATIVE_PICKER_PLAY editor card=" + (cardId ?? "none"));
+    }
+    // 改动45/46: once the collection is up, open the first missing card's page. The collection page manager has no row
+    // selection, so this is the deepest reach the existing structure offers: the collection stops on that card. The
+    // pending card is cleared only after the collection really jumped there: a view that is not the card pages, or a
+    // page manager that is not ready, keeps it for the next frame instead of dropping the promise.
+    // 改动66: the collection page keeps the search text and the card-set filter of an earlier visit. Both are real
+    // filters on the page manager, so a jump to a card they hide finds no page (JumpToPageWithCard answers false). The
+    // plan is one pure decision (NativeUIProjection.CollectionJumpClearFor): a blank box and a filter that shows every
+    // set clear nothing, so a jump without leftovers is not touched. Only the page's own clear entries are used - no
+    // field is written by hand - and every read is optional, so a client without one of them leaves that filter alone
+    // instead of guessing at its state.
+    private static void ClearCollectionResidualBeforeJump(CollectionManagerDisplay display, CollectionPageManager pages)
+    {
+        try
+        {
+            var clear = NativeUIProjection.CollectionJumpClearFor(SearchTextOf(display),
+                NativeUIProjection.CollectionSetFilterRestricted(LocalDeckFormat == FormatType.FT_WILD,
+                    BoolOf(pages, "CardSetFilterIncludesWild"), BoolOf(pages, "CardSetFilterIsClassic")));
+            if (clear == NativeUIProjection.CollectionJumpClear.None) return;
+            var cleared = new List<string>();
+            if ((clear & NativeUIProjection.CollectionJumpClear.Search) != 0 && ClearCollectionSearch(display, pages))
+                cleared.Add("search");
+            if ((clear & NativeUIProjection.CollectionJumpClear.CardSets) != 0 && ClearCollectionSetFilter(pages))
+                cleared.Add("card sets");
+            if (cleared.Count == 0)
+                log.LogWarning("NATIVE_PICKER_PLAY editor filters kept: no clear entry for " + clear);
+            else
+                log.LogInfo("NATIVE_PICKER_PLAY editor cleared " + string.Join(",", cleared));
+        }
+        catch (Exception error) { log.LogWarning("NATIVE_PICKER_PLAY editor filters kept: " + error.Message); }
+    }
+    private static object CollectionSearchBox(CollectionManagerDisplay display) =>
+        display == null ? null : Field(display, "m_search");
+    private static string SearchTextOf(CollectionManagerDisplay display)
+    {
+        object box = CollectionSearchBox(display);
+        return ProbeMethod(box, "GetText", 0)?.Invoke(box, null) as string;
+    }
+    private static bool? BoolOf(object target, string name) =>
+        ProbeMethod(target, name, 0)?.Invoke(target, null) as bool?;
+    // A client method by name and arity, so a filter the bindings do not name is still reachable without new IL lines.
+    private static MethodInfo ProbeMethod(object target, string name, int parameters) =>
+        target == null ? null : target.GetType().GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            .FirstOrDefault(method => method.Name == name && method.GetParameters().Length == parameters);
+    // CollectibleDisplay.ResetFilters runs the search box's own clear path: the text, the filter, and the listener that
+    // tells the page manager - so the list the jump needs is the list the page shows.
+    private static bool ClearCollectionSearch(CollectionManagerDisplay display, CollectionPageManager pages)
+    {
+        MethodInfo reset = ProbeMethod(display, "ResetFilters", 1);
+        if (reset != null) { reset.Invoke(display, new object[] { true }); return true; }
+        MethodInfo remove = ProbeMethod(pages, "RemoveSearchTextFilter", 1);
+        if (remove != null) { remove.Invoke(pages, new object[] { true }); return true; }
+        object box = CollectionSearchBox(display);
+        MethodInfo clear = ProbeMethod(box, "ClearFilter", 1);
+        if (clear == null) return false;
+        clear.Invoke(box, new object[] { true });
+        return true;
+    }
+    // An empty set filter means every set (CollectionPageManager.FilterByCardSets), which is exactly the page a card
+    // the filter hid comes back on.
+    private static bool ClearCollectionSetFilter(CollectionPageManager pages)
+    {
+        MethodInfo filter = ProbeMethod(pages, "FilterByCardSets", 2);
+        if (filter != null) { filter.Invoke(pages, new object[] { null, false }); return true; }
+        filter = ProbeMethod(pages, "FilterByCardSets", 1);
+        if (filter == null) return false;
+        filter.Invoke(pages, new object[] { null });
+        return true;
+    }
+
+    private const float PickerEditorRetrySeconds = 10f;
+    private static void ShowEditorCard()
+    {
+        if (pickerEditorCard == null || sceneWaiting || !SceneMgr.IsInitialized()) return;
+        SceneMgr.Mode? mode = SceneMgr.Get()?.GetMode();
+        if (mode != SceneMgr.Mode.COLLECTIONMANAGER)
+        {
+            // Only the picker may keep the intent: any other scene is a leftover (the match started, the player left).
+            if (mode != SceneMgr.Mode.TOURNAMENT) { pickerEditorCard = null; pickerEditorDeadline = 0; }
+            return;
+        }
+        var display = CollectionManager.Get()?.GetCollectibleDisplay() as CollectionManagerDisplay;
+        var pages = display?.GetPageManager() as CollectionPageManager;
+        if (display == null || pages == null || !display.IsReady()) return;
+        // The retry budget starts when the collection is first ready, not at the click, so scene loading does not eat it.
+        if (pickerEditorDeadline == 0) pickerEditorDeadline = Time.realtimeSinceStartup + PickerEditorRetrySeconds;
+        // 改动47: keep-or-clear is one pure decision (NativeUIProjection.PickerEditorKeepsPending), so a runnable suite
+        // pins that only a real jump clears the pending card and that the budget and a fault clear it too.
+        string card = pickerEditorCard;
+        bool cardPages = false, jumped = false, faulted = false;
+        bool overBudget = Time.realtimeSinceStartup > pickerEditorDeadline;
+        if (overBudget)
+            log.LogWarning("NATIVE_PICKER_PLAY editor no page for " + card + " in view " + display.GetViewMode());
+        else
+            try
+            {
+                if (display.GetViewMode() == CollectionUtils.ViewMode.CARDS)
+                {
+                    cardPages = true;
+                    // 改动66: a card the collection's own search text or set filter hides has no page, so the jump
+                    // would stay on a blank list. A collection that kept no filter is not touched at all.
+                    ClearCollectionResidualBeforeJump(display, pages);
+                    jumped = pages.JumpToPageWithCard(card, TAG_PREMIUM.NORMAL, null, null);
+                    if (jumped) log.LogInfo("NATIVE_PICKER_PLAY editor page=" + card);
+                }
+            }
+            catch (Exception error) { faulted = true; log.LogWarning("NATIVE_PICKER_PLAY editor page failed: " + error.Message); }
+        if (NativeUIProjection.PickerEditorKeepsPending(cardPages, jumped, overBudget, faulted)) return;
+        pickerEditorCard = null; pickerEditorDeadline = 0;
+    }
     internal static bool PickerCanStart => ready && !sceneWaiting && failure.Length == 0 && NativeResultsUI.CanStart
         && LocalLadder.Screen != "Starting" && LocalLadder.Screen != "Playing"
         && !NativeDeckPickerGuide.Open;
@@ -1452,34 +1869,30 @@ internal static partial class NativeUIProbe
             var local = ValidateNative(native);
             selected = native.ID + "|" + native.Name + "|" + native.HeroCardID + "|" + string.Join(",", native.GetCardsWithCardID().OrderBy(id => id));
             LocalCustomDeck custom = Profile.GetDraft(native.ID);
-            var wild = custom == null ? Array.Empty<string>() : Profile.WildCards(custom.Id);
-            string format = custom?.Format ?? LocalProfile.StandardFormat;
-            if (format != LocalProfile.StandardFormat) {
-                log.LogInfo("NATIVE_PICKER_FORMAT_REFUSED deck=" + custom.Id + " format=" + format);
-                DialogManager.Get()?.ShowPopup(new AlertPopup.PopupInfo {
-                    m_headerText = NativeStandardText.FormatDeckHeader, m_text = NativeStandardText.FormatDeckBody(format),
-                    m_responseDisplay = AlertPopup.ResponseDisplay.OK
-                });
-                return;
+            // 改动49: the second gate is the picker's one start decision: the same gate, the same refusal text and the
+            // same disabled state the entry shows, so StartPicked keeps no completeness judgment of its own.
+            if (custom != null) {
+                var gate = NativeUIProjection.PickerDeckGateFor(Profile, true, custom);
+                IReadOnlyList<string> missing = null;
+                if (gate == NativeUIProjection.PickerDeckGate.MissingCards) {
+                    try { missing = Profile.MissingDeckCards(custom.Id); }
+                    catch (ArgumentException) { }
+                    catch (InvalidOperationException) { }
+                }
+                // 改动56: the refusal names the reason: a missing copy says how many and which, a format-refused card
+                // says the format refuses it. The deck's cards and the save's format are read, never judged, here.
+                string refusal = NativeUIProjection.PickerStartRefusal(gate, custom.Name, missing, custom.Cards, Profile.PrefersWild);
+                if (refusal != null) {
+                    // 改动71: the popup's acquire answer needs the open deck, so the refusal passes its id along.
+                    ShowPickerStartRefusal(refusal, gate, missing, custom.Id);
+                    return;
+                }
             }
-            if (wild.Count != 0) {
-                log.LogInfo("NATIVE_PICKER_WILD_REFUSED deck=" + custom.Id + " cards=" + string.Join(",", wild));
-                DialogManager.Get()?.ShowPopup(new AlertPopup.PopupInfo {
-                    m_headerText = NativeStandardText.WildDeckHeader, m_text = NativeStandardText.WildDeckBody(wild),
-                    m_responseDisplay = AlertPopup.ResponseDisplay.OK
-                });
-                return;
-            }
-            if (custom != null && !Profile.IsDeckComplete(custom.Id)) {
-                DialogManager.Get()?.ShowPopup(new AlertPopup.PopupInfo {
-                    m_headerText = NativeStrings.Get("GLUE_INCOMPLETE_DECK_HEADER", "Incomplete deck"), m_text = "Acquire missing cards and complete this deck before playing.",
-                    m_responseDisplay = AlertPopup.ResponseDisplay.OK
-                });
-                return;
             }
             if (custom != null)
                 NativeUIProjection.ValidateCustomSelection(native.ID, custom.Hero, custom.Cards.ToArray(),
-                    NativeBaseHero(native), native.GetCardsWithCardID().ToArray(), NativeUIProjection.TotalOwned(Profile));
+                    // Wild-admitted cards are owned by the Wild channel at deck start, not by the ledger (LocalProfile.WildDeckOwnedCount).
+                    NativeBaseHero(native), native.GetCardsWithCardID().ToArray(), NativeUIProjection.StartOwned(Profile, custom.Cards));
             lastSelectedId = native.ID;
             bool casual = NativeUIProjection.CasualPlayMode;
             log.LogInfo((rematch ? "NATIVE_PICKER_REMATCH " : "NATIVE_PICKER_START ") + selected + (casual ? " mode=Casual" : ""));
@@ -1487,6 +1900,120 @@ internal static partial class NativeUIProbe
                 nativeMatchmaking: true, rematch: rematch, casual: casual);
         }
         catch (Exception error) { Fail(error); }
+    }
+
+    // 改动55: the missing-copy refusal is the picker's keyboard dialog. The projection names the default focus (the
+    // acquire entry) and the Enter action; the native AlertPopup then owns both keys: Enter presses the focused acquire
+    // button and Esc answers CANCEL because m_keyboardEscIsCancel is set. 改动71: that acquire answer fills one copy of
+    // the card the popup names and rewrites this same popup's body from the deck's missing rows, so a completed card
+    // leaves the list without closing or reopening it; the popup closes only when nothing is missing any more. A gate
+    // with no acquire target keeps the plain OK popup, so an illegal deck gains no fake fix.
+    private static void ShowPickerStartRefusal(string refusal, NativeUIProjection.PickerDeckGate gate,
+        IEnumerable<string> missing, long deckId)
+    {
+        var dialog = NativeUIProjection.PickerRefusalDialogFor(gate, missing, Profile);
+        // 改动73: the body names, per row, which missing card has a craft entry the save can pay for; the label is the
+        // projection's decision, so a Core card or a craft the dust cannot pay for never shows the way to craft it.
+        // 改动82: the popup opens already marked on the row Enter crafts, not only after the first Tab. The mark is the
+        // same default target AcquireMissingCopyForPopup takes when the cycle has not moved, so the body and Enter never disagree.
+        // 改动86: the body follows the gate, not the dialog. A missing-card refusal always prints the decorated body, so a
+        // deck whose dust pays no recipe still names the shortfall even though 改动85 gives it no ACQUIRE button.
+        // 改动90: the body opens on the refusal's stable headline (no count, no card) so the head stays true after a craft
+        // rewrites the rows below it; the refusal's own list and tally still come from MissingCardRefusal.
+        string popupMessage = NativeUIProjection.PickerRefusalStableMessage(gate, refusal, missing);
+        string body = gate == NativeUIProjection.PickerDeckGate.MissingCards
+            ? NativeUIProjection.PickerRefusalCraftBody(popupMessage, missing, Profile,
+                NativeUIProjection.PickerRefusalCraftTarget(Profile, missing))
+            : refusal;
+        var info = new AlertPopup.PopupInfo {
+            m_headerText = NativeStrings.Get("GLUE_INCOMPLETE_DECK_HEADER", "Incomplete deck"),
+            m_text = body,
+            m_responseDisplay = dialog == null ? AlertPopup.ResponseDisplay.OK : AlertPopup.ResponseDisplay.CONFIRM_CANCEL
+        };
+        if (dialog == null) {
+            info.m_keyboardEscIsCancel = NativeUIProjection.PickerRefusalEscapeFor(gate) == NativeUIProjection.PickerRefusalEscape.Close;
+        } else {
+            info.m_confirmText = NativeStrings.Get("GLUE_COLLECTION_DECK_ACQUIRE", "ACQUIRE");
+            info.m_cancelText = NativeStrings.Get("GLOBAL_BUTTON_CLOSE", "CLOSE");
+            info.m_keyboardEscIsCancel = true;
+            info.m_responseCallback = (response, data) => {
+                if (response != AlertPopup.Response.CONFIRM) return;
+                if (dialog.KeyboardAction != NativeUIProjection.PickerRefusalActionAcquire) return;
+                NativeUIProjection.PickerRefusalAcquire step;
+                try { step = NativeUIProjection.AcquireMissingCopyForPopup(Profile, deckId, popupMessage, pickerRefusalCraftTarget); }
+                catch (Exception error) { log.LogWarning("NATIVE_PICKER_ACQUIRE " + error.Message); return; }
+                // A craft that cannot be paid keeps the row and the body exactly as they are, but it leaves no
+                // acquire key behind: once the dust no longer pays for a single row (改动85 gates the button on that
+                // same list when the popup opens), this answer must not stay armed as a key that does nothing (改动84).
+                // 改动87: the popup closes through the one path that clears pickerRefusalInfo, so neither Enter nor
+                // the ACQUIRE button can press again on a popup with no payable row.
+                if (step == null || !step.Acquired) { HidePickerRefusal(info); return; }
+                if (step.Close) {
+                    // 改动72: the popup that just cleared the deck's last gap hands the keyboard back to the editing
+                    // surface, toward the slot it completed, through the same return the 改动64 jumps already arm.
+                    ArmPickerRefusalCloseReturn(deckId, step.CardId);
+                    HidePickerRefusal(info);
+                    return;
+                }
+                // 改动88: a craft can leave rows behind that the dust no longer pays for. The popup's ACQUIRE button was
+                // set once at open, so a live one would still promise a craft and only close the popup when pressed,
+                // against the 改动85/86 rule that a popup with no payable row offers no ACQUIRE. The answer re-asks the
+                // projection what dialog the rows it left still give; no dialog closes the popup at once, through the same
+                // return the 改动72 completion arms, so the keyboard lands back on the slot it just filled.
+                var nextDialog = NativeUIProjection.PickerRefusalDialogFor(gate, step.Rows, Profile);
+                if (nextDialog == null) { ArmPickerRefusalCloseReturn(deckId, step.CardId); HidePickerRefusal(info); return; }
+                // 改动83: a craft that leaves gaps behind keeps this popup open and the keyboard on it. The target moves
+                // on to the next payable row, so the next Enter does not hit the one just filled, and the body is rebuilt
+                // once from the stable popup wording with that row marked - never from the body already printed.
+                string nextTarget = NativeUIProjection.PickerRefusalCraftTargetAfterCraft(Profile, step.BeforeRows, step.Rows, step.CardId);
+                pickerRefusalCraftTarget = nextTarget;
+                pickerRefusalInfo = info;
+                RefreshPickerRefusal(info, NativeUIProjection.PickerRefusalCraftBody(pickerRefusalMessage, step.Rows, Profile, nextTarget));
+            };
+            pickerRefusalInfo = info; pickerRefusalCraftTarget = null; pickerRefusalDeckId = deckId;
+            pickerRefusalMessage = popupMessage;
+        }
+        DialogManager.Get()?.ShowPopup(info);
+    }
+
+    // 改动71: the live popup for this refusal, found through the dialog manager and matched by info instance, so a
+    // rewritten body lands on the instance the player is looking at and never on a copy queued for a later ShowPopup.
+    private static AlertPopup OpenPickerRefusal(AlertPopup.PopupInfo info)
+    {
+        try {
+            var popup = Field(DialogManager.Get(), "m_currentDialog") as AlertPopup;
+            return popup != null && ReferenceEquals(popup.GetInfo(), info) ? popup : null;
+        } catch (Exception error) { log.LogWarning("NATIVE_PICKER_ACQUIRE_LOOKUP " + error.Message); return null; }
+    }
+    private static void RefreshPickerRefusal(AlertPopup.PopupInfo info, string text)
+    {
+        info.m_text = text;
+        var popup = OpenPickerRefusal(info);
+        if (popup == null) return;
+        try {
+            var body = AccessTools.Field(typeof(AlertPopup), "m_text")?.GetValue(popup) as Component;
+            ProfileFormKit.SetText(body, text);
+            ProfileFormKit.UpdateNow(body);
+        } catch (Exception error) { log.LogWarning("NATIVE_PICKER_ACQUIRE_TEXT " + error.Message); }
+    }
+    // 改动72: the popup's last acquire closed it and the keyboard belongs back on the editing surface. The return is
+    // armed on the 改动64 state the collection jumps already use, so the editor's next pass focuses through that one
+    // mechanism and its target is the projection's PickerRefusalCloseFocusCardId decision. A closing popup always names
+    // the card it completed, so a missing deck id or card arms nothing.
+    private static void ArmPickerRefusalCloseReturn(long deckId, string completedCardId)
+    {
+        if (deckId <= 0 || string.IsNullOrWhiteSpace(completedCardId)) return;
+        missingMarkReturnCard = completedCardId;
+        missingMarkReturnDeckId = deckId;
+        missingMarkReturnPending = true;
+        missingMarkReturnAway = true;
+        missingMarkReturnFromPopup = true;
+    }
+    private static void HidePickerRefusal(AlertPopup.PopupInfo info)
+    {
+        pickerRefusalInfo = null;
+        var popup = OpenPickerRefusal(info);
+        try { popup?.Hide(); } catch (Exception error) { log.LogWarning("NATIVE_PICKER_ACQUIRE_HIDE " + error.Message); }
     }
 
     // Gated while a native presentation owns HUB input; stale receipt phases still do not block it.
@@ -1595,19 +2122,21 @@ internal static partial class NativeUIProbe
         if (report) log.LogInfo("NATIVE_MENU home enabled=TRADITIONAL,ARENA,OPEN_PACKS,COLLECTION; unsupported modes disabled with backlog tooltips; journal hidden");
     }
 
-    public static void Navigate(SceneMgr.Mode mode)
+    // 改动46: reports whether the transition really started, so a caller that arms state for the destination scene (the
+    // picker's pending editor card) can tell a refused navigation from a queued one.
+    public static bool Navigate(SceneMgr.Mode mode)
     {
         try
         {
-            if (!ready || sceneWaiting || replayRunning || LocalLadder.Screen == "Playing" || LocalLadder.Screen == "Starting") return;
+            if (!ready || sceneWaiting || replayRunning || LocalLadder.Screen == "Playing" || LocalLadder.Screen == "Starting") return false;
             mode = NativeArena.NavigationTarget(mode);
-            if (!NativeResultsUI.CanNavigate(mode == SceneMgr.Mode.HUB)) return;
+            if (!NativeResultsUI.CanNavigate(mode == SceneMgr.Mode.HUB)) return false;
             if (mode != SceneMgr.Mode.HUB && mode != SceneMgr.Mode.PACKOPENING && mode != SceneMgr.Mode.COLLECTIONMANAGER && mode != SceneMgr.Mode.TOURNAMENT && mode != SceneMgr.Mode.DRAFT)
                 throw new ArgumentException("Unsupported native UI target");
             // Arena refused (its notice is up): from HUB stay put; from anywhere else (the post-game route) go home, never strand.
             if (mode == SceneMgr.Mode.DRAFT && !NativeArena.PrepareScene())
             {
-                if (SceneMgr.Get().GetMode() == SceneMgr.Mode.HUB) return;
+                if (SceneMgr.Get().GetMode() == SceneMgr.Mode.HUB) return false;
                 mode = SceneMgr.Mode.HUB;
             }
             if (mode == SceneMgr.Mode.PACKOPENING)
@@ -1630,8 +2159,9 @@ internal static partial class NativeUIProbe
             if (SplashScreen.Get() != null)
                 Processor.QueueJob("NativeUI.HideSplash", SplashScreen.Get().Hide(transition), Array.Empty<IJobDependency>());
             else Processor.QueueJob(transition);
+            return true;
         }
-        catch (Exception error) { Fail(error); }
+        catch (Exception error) { Fail(error); return false; }
     }
     // Leaves a scene that never finished loading through the client's own navigation: retail itself calls SetNextMode(HUB)
     // mid-load when Arena turns out disabled (DraftDisplay.OnNetCacheReady, DraftManager.OnError). Null, or why it cannot.
@@ -2158,6 +2688,900 @@ internal static partial class NativeUIProbe
         return string.Join(",", pending.Distinct());
     }
 #endif
+    // 改动51: the collection page marks the cards the open deck still misses, so the entry that lands here names the
+    // same cards the page shows. Each tile keeps one cloned UberText of its own label; the Wild rule comes from the same
+    // projection the suite pins, so a Wild-admitted Past card is never marked.
+    // 改动52: the mark says how many copies the open deck still misses. That number is the deck's own missing list -
+    // the same "cardId ×N" rows the start refusal prints - so the tile, the Play caption and the popup state one number.
+    private static readonly Dictionary<Actor, Component> missingMarks = new Dictionary<Actor, Component>();
+    private static readonly Dictionary<Actor, int> missingMarkCopies = new Dictionary<Actor, int>();
+    // 改动53: a marked tile answers hover, long-press and click. The hint clones the mark's own label - that slot, font
+    // and material already fit the page - and stands in for the plain mark while the pointer is on the tile.
+    private static readonly Dictionary<Actor, Component> missingHints = new Dictionary<Actor, Component>();
+    private static readonly HashSet<Actor> missingHintTiles = new HashSet<Actor>();
+    // 改动54: the keyboard view of a marked tile. Both values come from the tile's CollectionEntry (Focusable,
+    // KeyboardAction), so the focus target and the action Enter runs exist exactly where the mark exists.
+    private static readonly Dictionary<Actor, string> missingKeyActions = new Dictionary<Actor, string>();
+    private static Actor missingFocusedTile;
+    // The deck the missing-copy entry tried to start, kept for the page it lands on: that page opens without an edited
+    // deck, so this is what tells its tiles which deck's copies to count.
+    private static long missingMarkDeckId;
+    internal static void MarkMissingCollectionCards()
+    {
+        CollectionManager manager = CollectionManager.Get();
+        var groups = Field(manager?.GetCollectibleDisplay(), "m_cardActors") as List<CollectionCardActors>;
+        if (groups == null) return;
+        foreach (var dead in missingMarks.Where(pair => pair.Key == null || pair.Value == null).Select(pair => pair.Key).ToArray())
+        {
+            missingMarks.Remove(dead);
+            missingMarkCopies.Remove(dead);
+            missingHints.Remove(dead);
+            missingHintTiles.Remove(dead);
+            missingKeyActions.Remove(dead);
+            if (ReferenceEquals(missingFocusedTile, dead)) missingFocusedTile = null;
+        }
+        var actors = groups.Where(group => group != null)
+            .SelectMany(group => Field(group, "m_cardActors") as List<Actor> ?? new List<Actor>())
+            .Where(actor => actor != null).ToArray();
+        IReadOnlyDictionary<string, NativeUIProjection.CollectionEntry> entries = MissingEntriesOnPage(manager, actors);
+        foreach (Actor actor in actors)
+        {
+            NativeUIProjection.CollectionEntry entry = null;
+            if (entries != null)
+            {
+                string id = actor.GetEntityDef()?.GetCardId();
+                if (!string.IsNullOrEmpty(id)) entries.TryGetValue(id, out entry);
+            }
+            int missing = entry == null ? 0 : entry.MissingCopies;
+            missingMarks.TryGetValue(actor, out Component mark);
+            if (missing <= 0)
+            {
+                HideMissingHint(actor);
+                if (mark != null) mark.gameObject.SetActive(false);
+                missingMarkCopies.Remove(actor);
+                missingKeyActions.Remove(actor);
+                if (ReferenceEquals(missingFocusedTile, actor)) missingFocusedTile = null;
+                continue;
+            }
+            if (mark == null)
+            {
+                mark = MissingMark(actor, missing);
+                if (mark == null) continue;
+                missingMarks[actor] = mark;
+            }
+            // The page stays open while the deck changes, so the count under a tile follows its deck.
+            else if (!missingMarkCopies.TryGetValue(actor, out int shown) || shown != missing)
+            {
+                ProfileFormKit.SetText(mark, NativeUIProjection.CollectionMissingMarkText(missing));
+                ProfileFormKit.UpdateNow(mark);
+                if (missingHints.TryGetValue(actor, out Component hint) && hint != null && hint.gameObject.activeSelf)
+                {
+                    ProfileFormKit.SetText(hint, NativeUIProjection.CollectionMissingMarkHint(missing));
+                    ProfileFormKit.UpdateNow(hint);
+                }
+            }
+            missingMarkCopies[actor] = missing;
+            // 改动54: the tile's own entry decides whether it takes keyboard focus and which action Enter runs; a
+            // satisfied tile names no action and leaves the focus map, so Enter can never jump from a card without a gap.
+            string keyAction = entry.Focusable ? entry.KeyboardAction : null;
+            if (keyAction == null) missingKeyActions.Remove(actor); else missingKeyActions[actor] = keyAction;
+            BindMissingMarkTile(actor);
+            // While the hint is up it stands in for the mark: the frame loop must not switch the mark back on over it.
+            bool hintShown = missingHints.TryGetValue(actor, out Component shownHint) && shownHint != null && shownHint.gameObject.activeSelf;
+            mark.gameObject.SetActive(!hintShown);
+        }
+        // 改动54: Enter on the focused marked tile runs that tile's projected action through the 改动53 click path. The
+        // same PickerCollectionRouteFor / PickerCollectionRouteCard decision arms the existing pickerEditorCard and the
+        // existing ShowEditorCard does the jump, so no second first-card selection lives here.
+        if (missingKeyActions.Count > 0
+            && (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Return)
+                || UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.KeypadEnter)))
+            ActivateMissingMarkKeyboard();
+    }
+    // 改动58: while a deck is open in the editor, each of its own slots states how many copies that slot still misses,
+    // and a click on a marked slot takes the collection's acquire entry. The count comes from the edited deck's own
+    // missing list through DeckEditorSlotEntry (the same projection the page reads), and the mark, the hover hint and
+    // the click are the 改动52/53 ones (MissingMark, BindMissingMarkTile, ClickMissingMark), so the editor keeps no
+    // second missing-card count and no second route of its own.
+    private static readonly HashSet<Actor> deckEditorMarkTiles = new HashSet<Actor>();
+    // 改动64: the editor slot a jump to the collection was taken from, so the keyboard comes back to it. A summary-line
+    // jump names no slot (null) and the return lands on the first missing slot. Pending is armed by the click and spent
+    // by the first editor pass that runs after the collection page has replaced the editor.
+    private static string missingMarkReturnCard;
+    private static long missingMarkReturnDeckId;
+    private static bool missingMarkReturnPending;
+    private static bool missingMarkReturnAway;
+    // 改动72: a return armed by the missing-copy popup's closing acquire, not by a jump out of the editor. It lands on
+    // the slot the popup just completed even though that slot no longer misses copies, while a 改动64 jump keeps its
+    // own missing-only rule.
+    private static bool missingMarkReturnFromPopup;
+    // 改动62: the same pass the frame loop runs, callable the moment ownership changes. An acquisition rebuilds the
+    // editor's tile list (UpdateCardList), so the marks and the summary line are recomputed right here from the
+    // post-acquisition ownership instead of waiting for the next frame: a slot that is now full drops its mark and a
+    // complete deck hides its whole summary line in the same frame.
+    internal static void RefreshDeckEditorMissing() => MarkMissingDeckEditorCards();
+    private static void MarkMissingDeckEditorCards()
+    {
+        CollectionManager manager = CollectionManager.Get();
+        DeckTrayCardListContent content = CollectionDeckTray.Get()?.GetCardsContent();
+        // 改动64: the jump replaces the editor page with the collection, and the return pass starts once edit mode is
+        // back, so the focus lands on the rebuilt tiles and not on the ones the jump left behind.
+        if (missingMarkReturnPending && (manager == null || !manager.IsInEditMode())) missingMarkReturnAway = true;
+        LocalCustomDeck draft = null;
+        if (manager != null && content != null && Profile != null && manager.IsInEditMode())
+        {
+            CollectionDeck edited = manager.GetEditedDeck();
+            if (edited != null && edited.ID > 0) draft = Profile.GetDraft(edited.ID);
+        }
+        if (draft == null)
+        {
+            HideDeckEditorMissingMarks();
+            HideDeckEditorMissingSummary();
+            HideDeckEditorRemoveMissingAction();
+            HideDeckEditorUndoRemoveMissingAction();
+            return;
+        }
+        // 改动77: the title label the editor already has carries the open deck's name and its N/30 fill, recomputed
+        // from the profile on every pass. No open deck names no line, so the native title keeps its own text.
+        ShowDeckEditorTitleCount(CollectionDeckTray.Get(), draft,
+            NativeUIProjection.DeckEditorTitleLineFor(Profile, draft.Id));
+        NativeUIProjection.DeckEditorMissingState state;
+        try { state = NativeUIProjection.DeckEditorMissingStateFor(Profile, draft.Id); }
+        catch (InvalidOperationException)
+        {
+            HideDeckEditorMissingMarks(); HideDeckEditorMissingSummary(); HideDeckEditorRemoveMissingAction();
+            HideDeckEditorUndoRemoveMissingAction();
+            return;
+        }
+        if (state == null)
+        {
+            HideDeckEditorMissingMarks(); HideDeckEditorMissingSummary(); HideDeckEditorRemoveMissingAction();
+            HideDeckEditorUndoRemoveMissingAction();
+            return;
+        }
+        // 改动60/62: the line under the editor's title tallies the same snapshot the slots read, through the one
+        // projection, and disappears when the deck misses nothing. 改动62 takes that snapshot from the profile as
+        // it is now, never from the ownership the editor saw when it opened.
+        // 改动76: the same line under the title explains a deck that holds no card at all; the gap summary keeps
+        // priority over it, so the line only ever states the state the open deck is actually in.
+        ShowDeckEditorMissingSummary(CollectionDeckTray.Get(), draft.Name,
+            state.Summary ?? NativeUIProjection.DeckEditorEmptyHint(draft.CardEntries));
+        ShowDeckEditorRemoveMissingAction(CollectionDeckTray.Get(), draft.Name,
+            NativeUIProjection.DeckEditorRemoveMissingLabel(state.Rows));
+        // 改动69: the Undo entry is offered only for the deck this snapshot belongs to; switching decks drops it, so
+        // one deck's removal is never put back into another.
+        if (deckEditorRemovedSnapshot != null && deckEditorRemovedSnapshot.DeckId != draft.Id) deckEditorRemovedSnapshot = null;
+        ShowDeckEditorUndoRemoveMissingAction(CollectionDeckTray.Get(), draft.Name,
+            NativeUIProjection.DeckEditorUndoRemoveMissingLabel(draft.Id, deckEditorRemovedSnapshot));
+        var seen = new List<Actor>();
+        foreach (CollectionDeckTileActor tile in content.GetComponentsInChildren<CollectionDeckTileActor>(true))
+        {
+            if (tile == null) continue;
+            seen.Add(tile);
+            NativeUIProjection.CollectionEntry entry = state.Slot(tile.GetSlot()?.CardID);
+            int missing = entry == null ? 0 : entry.MissingCopies;
+            missingMarks.TryGetValue(tile, out Component mark);
+            if (missing <= 0)
+            {
+                HideMissingHint(tile);
+                if (mark != null) mark.gameObject.SetActive(false);
+                missingMarkCopies.Remove(tile);
+                missingKeyActions.Remove(tile);
+                if (ReferenceEquals(missingFocusedTile, tile)) missingFocusedTile = null;
+                continue;
+            }
+            if (mark == null)
+            {
+                mark = MissingMark(tile, missing);
+                if (mark == null) continue;
+                missingMarks[tile] = mark;
+            }
+            // The editor stays open while the deck changes, so the count under a slot follows its deck.
+            else if (!missingMarkCopies.TryGetValue(tile, out int shown) || shown != missing)
+            {
+                ProfileFormKit.SetText(mark, NativeUIProjection.CollectionMissingMarkText(missing));
+                ProfileFormKit.UpdateNow(mark);
+            }
+            missingMarkCopies[tile] = missing;
+            // 改动59: the slot is a keyboard target exactly where its mark is, and Enter runs the same click the
+            // pointer runs, so a marked slot can be acquired without a mouse.
+            string keyAction = entry.Focusable ? entry.KeyboardAction : null;
+            if (keyAction == null) missingKeyActions.Remove(tile); else missingKeyActions[tile] = keyAction;
+            deckEditorMarkTiles.Add(tile);
+            BindMissingMarkTile(tile);
+            bool hintShown = missingHints.TryGetValue(tile, out Component shownHint) && shownHint != null && shownHint.gameObject.activeSelf;
+            mark.gameObject.SetActive(!hintShown);
+        }
+        // A slot that left the editor - a deck switch, a removal, or the editor closing - drops its mark and its hint.
+        foreach (Actor gone in deckEditorMarkTiles.Where(actor => actor == null || !seen.Contains(actor)).ToArray())
+            HideDeckEditorMissingMark(gone);
+        // 改动64: back in the editor, the keyboard returns to the slot the jump was taken from - the remembered slot
+        // while it still misses copies, else the state's first missing slot (a summary-line jump, or a slot that was
+        // completed in the collection). The target is the one projection decision FocusReturnCardId takes from this
+        // pass's state, and the ring is the slot's own 改动54 focus.
+        if (missingMarkReturnPending && missingMarkReturnAway)
+        {
+            string returnCard = missingMarkReturnFromPopup
+                ? NativeUIProjection.PickerRefusalCloseFocusCardId(state, missingMarkReturnCard)
+                : NativeUIProjection.FocusReturnCardId(state, missingMarkReturnCard);
+            if (returnCard == null || draft.Id != missingMarkReturnDeckId) ClearMissingMarkReturn();
+            else
+            {
+                CollectionDeckTileActor returnTile = content.GetComponentsInChildren<CollectionDeckTileActor>(true)
+                    .FirstOrDefault(tile => tile != null
+                        && string.Equals(tile.GetSlot()?.CardID, returnCard, StringComparison.Ordinal));
+                if (returnTile != null)
+                {
+                    // 改动72: a missing-slot return keeps the 改动64 call shape; the popup's return names a slot that no
+                    // longer misses copies, so it asks for the completed-slot ring the same fields carry.
+                    bool fromPopup = missingMarkReturnFromPopup;
+                    ClearMissingMarkReturn();
+                    if (fromPopup) FocusMissingMark(returnTile, true);
+                    else FocusMissingMark(returnTile);
+                }
+            }
+        }
+        // 改动61: Enter on the focused summary line runs the same click as the pointer; a line that is hidden or not
+        // focused answers nothing, so a completed deck can never route.
+        // 改动79: the same key answers the remove and undo entries, through one decision, so a press runs one action.
+        if (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Return)
+            || UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.KeypadEnter))
+        {
+            switch (NativeUIProjection.DeckEditorLineEnterFor(deckEditorMissingSummaryFocused, deckEditorRemoveMissingFocused, deckEditorUndoRemoveMissingFocused))
+            {
+                case NativeUIProjection.DeckEditorLineEnter.Summary: ClickDeckEditorMissingSummary(); break;
+                case NativeUIProjection.DeckEditorLineEnter.Remove: ClickDeckEditorRemoveMissing(); break;
+                case NativeUIProjection.DeckEditorLineEnter.Undo: ClickDeckEditorUndoRemoveMissing(); break;
+            }
+        }
+    }
+    private static void HideDeckEditorMissingMarks()
+    {
+        foreach (Actor actor in deckEditorMarkTiles.ToArray()) HideDeckEditorMissingMark(actor);
+    }
+    private static void HideDeckEditorMissingMark(Actor actor)
+    {
+        deckEditorMarkTiles.Remove(actor);
+        if (actor == null) return;
+        HideMissingHint(actor);
+        if (missingMarks.TryGetValue(actor, out Component mark) && mark != null) mark.gameObject.SetActive(false);
+        missingMarkCopies.Remove(actor);
+        missingKeyActions.Remove(actor);
+        if (ReferenceEquals(missingFocusedTile, actor)) missingFocusedTile = null;
+    }
+    // 改动60: the line under the editor's title states the open deck's whole gap - the copies and the card kinds of
+    // the same "cardId xN" rows the slots read - so the header and the per-slot marks show one number. It clones the
+    // editor's own title label, and a deck that misses nothing keeps no line: the label is cleared and hidden.
+    private static Component deckEditorMissingSummary;
+    // 改动61: the summary line takes the pointer and keyboard focus like a marked slot, so Enter runs its click.
+    private static bool deckEditorMissingSummaryFocused;
+    private static bool deckEditorMissingSummaryHitTarget;
+    // 改动79: the remove and undo entries under the summary line take the keyboard the same way the line does, so one
+    // Return answers the entry the pointer rests on. The focus flags are cleared where a line loses the pointer or is
+    // hidden, never in the Return branch, and the one-line decision below keeps one press to one action.
+    private static bool deckEditorRemoveMissingFocused;
+    private static bool deckEditorUndoRemoveMissingFocused;
+    private static void ShowDeckEditorMissingSummary(CollectionDeckTray tray, string deckName, string text)
+    {
+        if (text == null) { HideDeckEditorMissingSummary(); return; }
+        if (deckEditorMissingSummary == null)
+        {
+            Component title = DeckEditorTitleLabel(tray, deckName);
+            if (title == null) return;
+            var clone = UnityEngine.Object.Instantiate(title, title.transform.parent, false);
+            clone.name = "SoloStoneDeckMissingSummary";
+            clone.transform.localPosition = title.transform.localPosition + new Vector3(0f, -0.34f, -0.01f);
+            clone.transform.localRotation = title.transform.localRotation;
+            clone.transform.localScale = title.transform.localScale;
+            // 改动61: the line is a click target too. It clones the title's label, so the hit target is the label's own
+            // rendered box, and its roll-over takes focus from any open slot so Enter answers the line, not the slot.
+            if (clone.GetComponent<Collider>() == null) clone.gameObject.AddComponent<BoxCollider>();
+            var element = clone.GetComponent<PegUIElement>();
+            if (element == null) element = clone.gameObject.AddComponent<PegUIElement>();
+            element.AddEventListener(UIEventType.ROLLOVER, _ => { BlurMissingMark(missingFocusedTile); deckEditorMissingSummaryFocused = true; });
+            element.AddEventListener(UIEventType.ROLLOUT, _ => { deckEditorMissingSummaryFocused = false; });
+            element.AddEventListener(UIEventType.RELEASE, _ => ClickDeckEditorMissingSummary());
+            deckEditorMissingSummary = clone;
+        }
+        ProfileFormKit.SetText(deckEditorMissingSummary, text);
+        ProfileFormKit.SetColor(deckEditorMissingSummary, new Color(1f, 0.35f, 0.3f));
+        ProfileFormKit.UpdateNow(deckEditorMissingSummary);
+        if (!deckEditorMissingSummaryHitTarget)
+        {
+            Bounds? bounds = ProfileFormKit.RenderedBounds(deckEditorMissingSummary);
+            var box = deckEditorMissingSummary.GetComponent<BoxCollider>();
+            if (box != null && bounds.HasValue)
+            {
+                box.center = deckEditorMissingSummary.transform.InverseTransformPoint(bounds.Value.center);
+                box.size = deckEditorMissingSummary.transform.InverseTransformVector(bounds.Value.size);
+                deckEditorMissingSummaryHitTarget = true;
+            }
+        }
+        deckEditorMissingSummary.gameObject.SetActive(true);
+    }
+    private static void HideDeckEditorMissingSummary()
+    {
+        deckEditorMissingSummaryFocused = false;
+        if (deckEditorMissingSummary == null) return;
+        ProfileFormKit.SetText(deckEditorMissingSummary, string.Empty);
+        deckEditorMissingSummary.gameObject.SetActive(false);
+    }
+
+    // 改动67: the "remove missing cards (N)" action under the summary line. It clones the same title label, takes the
+    // pointer the same way and hides on the same rule - a deck that misses nothing names no caption, so the button is
+    // gone. Its caption and its count are the projection's, so the action, the marks and the line state one tally.
+    private static Component deckEditorRemoveMissingAction;
+    private static bool deckEditorRemoveMissingHitTarget;
+    private static void ShowDeckEditorRemoveMissingAction(CollectionDeckTray tray, string deckName, string text)
+    {
+        if (text == null) { HideDeckEditorRemoveMissingAction(); return; }
+        if (deckEditorRemoveMissingAction == null)
+        {
+            Component title = DeckEditorTitleLabel(tray, deckName);
+            if (title == null) return;
+            var clone = UnityEngine.Object.Instantiate(title, title.transform.parent, false);
+            clone.name = "SoloStoneDeckRemoveMissing";
+            clone.transform.localPosition = title.transform.localPosition + new Vector3(0f, -0.62f, -0.01f);
+            clone.transform.localRotation = title.transform.localRotation;
+            clone.transform.localScale = title.transform.localScale;
+            if (clone.GetComponent<Collider>() == null) clone.gameObject.AddComponent<BoxCollider>();
+            var element = clone.GetComponent<PegUIElement>();
+            if (element == null) element = clone.gameObject.AddComponent<PegUIElement>();
+            element.AddEventListener(UIEventType.RELEASE, _ => ClickDeckEditorRemoveMissing());
+            element.AddEventListener(UIEventType.ROLLOVER, _ => { BlurMissingMark(missingFocusedTile); deckEditorMissingSummaryFocused = false; deckEditorUndoRemoveMissingFocused = false; deckEditorRemoveMissingFocused = true; });
+            element.AddEventListener(UIEventType.ROLLOUT, _ => { deckEditorRemoveMissingFocused = false; });
+            deckEditorRemoveMissingAction = clone;
+        }
+        ProfileFormKit.SetText(deckEditorRemoveMissingAction, text);
+        ProfileFormKit.SetColor(deckEditorRemoveMissingAction, new Color(0.55f, 0.85f, 1f));
+        ProfileFormKit.UpdateNow(deckEditorRemoveMissingAction);
+        if (!deckEditorRemoveMissingHitTarget)
+        {
+            Bounds? bounds = ProfileFormKit.RenderedBounds(deckEditorRemoveMissingAction);
+            var box = deckEditorRemoveMissingAction.GetComponent<BoxCollider>();
+            if (box != null && bounds.HasValue)
+            {
+                box.center = deckEditorRemoveMissingAction.transform.InverseTransformPoint(bounds.Value.center);
+                box.size = deckEditorRemoveMissingAction.transform.InverseTransformVector(bounds.Value.size);
+                deckEditorRemoveMissingHitTarget = true;
+            }
+        }
+        deckEditorRemoveMissingAction.gameObject.SetActive(true);
+    }
+    private static void HideDeckEditorRemoveMissingAction()
+    {
+        if (deckEditorRemoveMissingAction == null) return;
+        deckEditorRemoveMissingFocused = false;
+        ProfileFormKit.SetText(deckEditorRemoveMissingAction, string.Empty);
+        deckEditorRemoveMissingAction.gameObject.SetActive(false);
+    }
+    // 改动69: the Undo entry under the remove action. It exists only while the removal it reverses is still this
+    // editor's own, so the caption counts exactly the slots that removal took, and a deck switch (or a second removal)
+    // replaces the snapshot instead of stacking entries.
+    private static Component deckEditorUndoRemoveMissingAction;
+    private static bool deckEditorUndoRemoveMissingHitTarget;
+    private static NativeUIProjection.DeckEditorRemoveSnapshot deckEditorRemovedSnapshot;
+    private static void ShowDeckEditorUndoRemoveMissingAction(CollectionDeckTray tray, string deckName, string text)
+    {
+        if (text == null) { HideDeckEditorUndoRemoveMissingAction(); return; }
+        if (deckEditorUndoRemoveMissingAction == null)
+        {
+            Component title = DeckEditorTitleLabel(tray, deckName);
+            if (title == null) return;
+            var clone = UnityEngine.Object.Instantiate(title, title.transform.parent, false);
+            clone.name = "SoloStoneDeckUndoRemoveMissing";
+            clone.transform.localPosition = title.transform.localPosition + new Vector3(0f, -0.90f, -0.01f);
+            clone.transform.localRotation = title.transform.localRotation;
+            clone.transform.localScale = title.transform.localScale;
+            if (clone.GetComponent<Collider>() == null) clone.gameObject.AddComponent<BoxCollider>();
+            var element = clone.GetComponent<PegUIElement>();
+            if (element == null) element = clone.gameObject.AddComponent<PegUIElement>();
+            element.AddEventListener(UIEventType.RELEASE, _ => ClickDeckEditorUndoRemoveMissing());
+            element.AddEventListener(UIEventType.ROLLOVER, _ => { BlurMissingMark(missingFocusedTile); deckEditorMissingSummaryFocused = false; deckEditorRemoveMissingFocused = false; deckEditorUndoRemoveMissingFocused = true; });
+            element.AddEventListener(UIEventType.ROLLOUT, _ => { deckEditorUndoRemoveMissingFocused = false; });
+            deckEditorUndoRemoveMissingAction = clone;
+        }
+        ProfileFormKit.SetText(deckEditorUndoRemoveMissingAction, text);
+        ProfileFormKit.SetColor(deckEditorUndoRemoveMissingAction, new Color(0.55f, 0.85f, 1f));
+        ProfileFormKit.UpdateNow(deckEditorUndoRemoveMissingAction);
+        if (!deckEditorUndoRemoveMissingHitTarget)
+        {
+            Bounds? bounds = ProfileFormKit.RenderedBounds(deckEditorUndoRemoveMissingAction);
+            var box = deckEditorUndoRemoveMissingAction.GetComponent<BoxCollider>();
+            if (box != null && bounds.HasValue)
+            {
+                box.center = deckEditorUndoRemoveMissingAction.transform.InverseTransformPoint(bounds.Value.center);
+                box.size = deckEditorUndoRemoveMissingAction.transform.InverseTransformVector(bounds.Value.size);
+                deckEditorUndoRemoveMissingHitTarget = true;
+            }
+        }
+        deckEditorUndoRemoveMissingAction.gameObject.SetActive(true);
+    }
+    private static void HideDeckEditorUndoRemoveMissingAction()
+    {
+        if (deckEditorUndoRemoveMissingAction == null) return;
+        deckEditorUndoRemoveMissingFocused = false;
+        ProfileFormKit.SetText(deckEditorUndoRemoveMissingAction, string.Empty);
+        deckEditorUndoRemoveMissingAction.gameObject.SetActive(false);
+    }
+    // 改动77: the deck editor's title line is written into the native title label itself, so the editing surface names
+    // the deck it edits and how full it is without a second caption. It is re-read on every editor pass, so a deck
+    // that gained or lost a card shows its new N at once; the label is cached and re-found only when the editor swaps
+    // the label or the open deck. A line that is already shown is left alone, so the per-frame pass writes nothing.
+    private static Component deckEditorTitleCountLabel;
+    private static void ShowDeckEditorTitleCount(CollectionDeckTray tray, LocalCustomDeck draft, string line)
+    {
+        if (draft == null || line == null) return;
+        string want = draft.Name?.Trim();
+        if (string.IsNullOrEmpty(want)) return;
+        if (deckEditorTitleCountLabel == null || !deckEditorTitleCountLabel.gameObject.activeInHierarchy
+            || !string.Equals(DeckEditorTitleName(ProfileFormKit.TextOf(deckEditorTitleCountLabel)?.Trim()), want,
+                StringComparison.Ordinal))
+            deckEditorTitleCountLabel = DeckEditorTitleLabel(tray, draft.Name);
+        Component title = deckEditorTitleCountLabel;
+        if (title == null) return;
+        if (string.Equals(ProfileFormKit.TextOf(title)?.Trim(), line, StringComparison.Ordinal)) return;
+        ProfileFormKit.SetText(title, line);
+        ProfileFormKit.UpdateNow(title);
+    }
+    // The title is the editor's own label that carries the open deck's name, so the line lands under the real title;
+    // without that label the line stays off rather than hanging in the wrong place.
+    private static Component DeckEditorTitleLabel(CollectionDeckTray tray, string deckName)
+    {
+        if (tray == null || string.IsNullOrEmpty(deckName)) return null;
+        string want = deckName.Trim();
+        return tray.GetComponentsInChildren(ProfileFormKit.TextType, true)
+            .FirstOrDefault(text => text != null && text.gameObject.activeInHierarchy
+                && string.Equals(DeckEditorTitleName(ProfileFormKit.TextOf(text)?.Trim()), want, StringComparison.Ordinal));
+    }
+    // 改动77: the title now reads "<name>  N/30". Only that exact numeric suffix is removed before the name comparison,
+    // so a label this pass already wrote is still found under the deck's plain name, while any other text is compared
+    // as it is - the lookup never loosens to a prefix or substring match and cannot hit a neighbouring label.
+    private static string DeckEditorTitleName(string shown)
+    {
+        if (string.IsNullOrEmpty(shown)) return shown;
+        int cut = shown.LastIndexOf(NativeUIProjection.DeckEditorTitleSeparator, StringComparison.Ordinal);
+        if (cut <= 0) return shown;
+        string tail = shown.Substring(cut + NativeUIProjection.DeckEditorTitleSeparator.Length);
+        int slash = tail.IndexOf('/');
+        if (slash <= 0 || slash != tail.LastIndexOf('/') || slash == tail.Length - 1) return shown;
+        for (int i = 0; i < tail.Length; i++)
+            if (i != slash && (tail[i] < '0' || tail[i] > '9')) return shown;
+        return shown.Substring(0, cut);
+    }
+    // 改动53: the tile's own element already gets clicks and hover from the page, so the probe listens there instead of
+    // hooking a widget method; binding once per tile keeps the per-frame loop from stacking listeners on a recycled actor.
+    private static void BindMissingMarkTile(Actor actor)
+    {
+        if (actor == null || !missingHintTiles.Add(actor)) return;
+        var element = actor.GetComponent<PegUIElement>();
+        if (element == null) { missingHintTiles.Remove(actor); return; }
+        // 改动54: roll-over both shows the hint and focuses the tile for Enter; the focus ring reuses the same cloned
+        // label channel, so keyboard focus needs no new art, material or PegasusShared type.
+        element.AddEventListener(UIEventType.ROLLOVER, _ => { FocusMissingMark(actor); ShowMissingHint(actor); });
+        element.AddEventListener(UIEventType.ROLLOUT, _ => { BlurMissingMark(actor); HideMissingHint(actor); });
+        element.AddEventListener(UIEventType.PRESS, _ => ShowMissingHint(actor));
+        element.AddEventListener(UIEventType.RELEASE, _ => ClickMissingMark(actor));
+    }
+    // The hint states the copies this tile's deck still misses, through the same "缺 N 份" number the mark carries. A
+    // tile with no gap shows nothing, so a satisfied card never promises a click.
+    private static void ShowMissingHint(Actor actor)
+    {
+        if (actor == null || Profile == null) return;
+        if (!missingMarkCopies.TryGetValue(actor, out int copies)) return;
+        string text = NativeUIProjection.CollectionMissingMarkHint(copies);
+        if (text == null) { HideMissingHint(actor); return; }
+        if (!missingMarks.TryGetValue(actor, out Component mark) || mark == null) return;
+        if (!missingHints.TryGetValue(actor, out Component hint) || hint == null)
+        {
+            hint = UnityEngine.Object.Instantiate(mark, mark.transform.parent, false);
+            hint.name = "SoloStoneMissingHint";
+            hint.transform.localPosition = mark.transform.localPosition;
+            hint.transform.localRotation = mark.transform.localRotation;
+            hint.transform.localScale = mark.transform.localScale;
+            missingHints[actor] = hint;
+        }
+        ProfileFormKit.SetText(hint, text);
+        ProfileFormKit.SetColor(hint, new Color(1f, 0.92f, 0.55f));
+        ProfileFormKit.UpdateNow(hint);
+        hint.gameObject.SetActive(true);
+        mark.gameObject.SetActive(false);
+    }
+    private static void HideMissingHint(Actor actor)
+    {
+        if (actor == null) return;
+        if (!missingHints.TryGetValue(actor, out Component hint) || hint == null || !hint.gameObject.activeSelf) return;
+        hint.gameObject.SetActive(false);
+        if (!missingMarkCopies.ContainsKey(actor)) return;
+        if (missingMarks.TryGetValue(actor, out Component mark) && mark != null) mark.gameObject.SetActive(true);
+    }
+    // 改动68: a marked tile opens that card's own crafting entry - the native crafting view a collection card tile
+    // already answers to a right click (CollectionCardVisual.OnRightClick -> EnterCraftingMode) - instead of only
+    // stating the gap. Which of craft / collection jump / readable fallback the click runs is the projection's one
+    // decision (CollectionEntryRouteFor); this side only finds the tile and takes the entry the page already has, so
+    // no second crafting page is built. The visual member is reached by name, like CollectionCardVisual.OnDrag in
+    // NativeUiGestures: a compile-time member reference would add a client binding a release build must keep stable,
+    // and the type itself is already bound (NativeAchievements enters the hero-skin preview with it).
+    private static readonly MethodInfo MissingCraftRightClick =
+        AccessTools.Method(typeof(CollectionCardVisual), "OnRightClick", Type.EmptyTypes);
+    // The card the click asked to craft, and the budget for finding and taking its entry once the collection is up.
+    private static string missingCraftCard;
+    private static float missingCraftDeadline;
+    private const float MissingCraftRetrySeconds = 10f;
+
+    // A card with no crafting entry still says so in words: the click keeps the collection landing page it had and
+    // states this text in the popup channel the start refusal already uses, so the entry is never a silent no-op.
+    private static void ShowMissingCraftText(string card)
+    {
+        try
+        {
+            bool wildAdmitted = LocalProfile.IsWildAdmittedCard(card);
+            var info = new AlertPopup.PopupInfo
+            {
+                m_headerText = NativeStrings.Get(wildAdmitted ? "" : "GLUE_COLLECTION_CRAFTING_UNAVAILABLE", NativeUIProjection.CollectionEntryNoCraftHeader(wildAdmitted)),
+                m_text = NativeUIProjection.CollectionEntryNoCraftText(card, wildAdmitted),
+                m_responseDisplay = AlertPopup.ResponseDisplay.OK
+            };
+            DialogManager.Get()?.ShowPopup(info);
+            log.LogInfo("NATIVE_COLLECTION_MARK craft unavailable card=" + (card ?? "none"));
+        }
+        catch (Exception error) { log.LogWarning("NATIVE_COLLECTION_MARK craft text failed: " + error.Message); }
+    }
+
+    // 改动93: a refused picker switch stays observable. The profile kept the old format, so the picker snaps back;
+    // this says why in the same popup channel the start refusal uses instead of only logging the swallowed failure.
+    internal static void ShowFormatSwitchRefusal(bool toWild)
+    {
+        try
+        {
+            var info = new AlertPopup.PopupInfo
+            {
+                m_headerText = "无法切换模式",
+                m_text = NativeUIProjection.FormatSwitchRefusalText(toWild),
+                m_responseDisplay = AlertPopup.ResponseDisplay.OK
+            };
+            DialogManager.Get()?.ShowPopup(info);
+            log.LogInfo("NATIVE_FORMAT switch refused toWild=" + toWild);
+        }
+        catch (Exception error) { log.LogWarning("NATIVE_FORMAT refusal text failed: " + error.Message); }
+    }
+
+    // 改动68: once a marked tile asked for its crafting entry, this step finds that card's own tile on the card pages
+    // and takes the entry its right click already reaches. The tile is not searched for separately: the page pass
+    // marks every missing card it shows, so the mark set names the tile - the page tile the click came from, or the
+    // page tile the existing collection jump lands on for an editor slot. A card that is not on the page yet keeps
+    // that jump pending and retries; a spent budget, or a card whose tile cannot be clicked, says so in words.
+    private static void ShowMissingCraftingEntry()
+    {
+        if (missingCraftCard == null || sceneWaiting || !SceneMgr.IsInitialized()) return;
+        SceneMgr.Mode? mode = SceneMgr.Get()?.GetMode();
+        if (mode != SceneMgr.Mode.COLLECTIONMANAGER)
+        {
+            // Only the collection may keep the intent: any other scene is a leftover (the match started, the player left).
+            if (mode != SceneMgr.Mode.TOURNAMENT) { missingCraftCard = null; missingCraftDeadline = 0; }
+            return;
+        }
+        var display = CollectionManager.Get()?.GetCollectibleDisplay() as CollectionManagerDisplay;
+        if (display == null || !display.IsReady()) return;
+        // The retry budget starts when the collection is first ready, not at the click, so scene loading does not eat it.
+        if (missingCraftDeadline == 0) missingCraftDeadline = Time.realtimeSinceStartup + MissingCraftRetrySeconds;
+        string card = missingCraftCard;
+        bool overBudget = Time.realtimeSinceStartup > missingCraftDeadline;
+        // A deck editor slot is no collection card tile: only the page's own marked actor takes the right click.
+        try
+        {
+            if (display.GetViewMode() != CollectionUtils.ViewMode.CARDS)
+            {
+                if (!overBudget) return;
+                missingCraftCard = null; missingCraftDeadline = 0;
+                log.LogWarning("NATIVE_COLLECTION_MARK craft no cards view for " + card + " in view " + display.GetViewMode());
+                ShowMissingCraftText(card);
+                return;
+            }
+            Actor tile = missingMarks.Keys.FirstOrDefault(candidate => candidate != null
+                && candidate.gameObject.activeInHierarchy
+                && !(candidate is CollectionDeckTileActor)
+                && string.Equals(candidate.GetEntityDef()?.GetCardId(), card, StringComparison.Ordinal));
+            if (tile != null)
+            {
+                CollectionCardVisual visual = tile.GetComponentInParent<CollectionCardVisual>();
+                missingCraftCard = null; missingCraftDeadline = 0;
+                if (visual == null || MissingCraftRightClick == null)
+                {
+                    ShowMissingCraftText(card);
+                    return;
+                }
+                MissingCraftRightClick.Invoke(visual, null);
+                log.LogInfo("NATIVE_COLLECTION_MARK craft card=" + card);
+                return;
+            }
+            if (overBudget)
+            {
+                missingCraftCard = null; missingCraftDeadline = 0;
+                log.LogWarning("NATIVE_COLLECTION_MARK craft no tile for " + card + " in view " + display.GetViewMode());
+                ShowMissingCraftText(card);
+                return;
+            }
+            // The card's page is not built yet, so the existing jump is what reaches it; the next frame retries on it.
+            if (pickerEditorCard == null) { pickerEditorCard = card; pickerEditorDeadline = 0; }
+        }
+        catch (Exception error)
+        {
+            missingCraftCard = null; missingCraftDeadline = 0;
+            log.LogWarning("NATIVE_COLLECTION_MARK craft failed: " + error.Message);
+            ShowMissingCraftText(card);
+        }
+    }
+
+    // 改动67: the action removes every copy the open deck still misses, through the one projection, and recomputes the
+    // editor in the same click: the saved deck loses those slots, the tray shows the deck it now holds, and the marks
+    // and the summary line - all read from the same rows - disappear before the next frame.
+    private static void ClickDeckEditorRemoveMissing()
+    {
+        try
+        {
+            CollectionManager manager = CollectionManager.Get();
+            DeckTrayCardListContent content = CollectionDeckTray.Get()?.GetCardsContent();
+            if (manager == null || content == null || Profile == null || !manager.IsInEditMode()) return;
+            CollectionDeck edited = manager.GetEditedDeck();
+            if (edited == null || edited.ID <= 0) return;
+            if (MissingMarkDeckId(manager) != edited.ID) return;
+            int removed = NativeUIProjection.RemoveDeckEditorMissingCards(Profile, edited.ID, out NativeUIProjection.DeckEditorRemoveSnapshot removedSnapshot);
+            log.LogInfo("NATIVE_DECK remove-missing deck=" + edited.ID + " cards=" + removed);
+            if (removed > 0) deckEditorRemovedSnapshot = removedSnapshot;
+            if (removed <= 0) { RefreshDeckEditorMissing(); return; }
+            LocalCustomDeck saved = Profile.GetDraft(edited.ID);
+            if (saved != null)
+            {
+                ProjectMissingDraftCards(edited, saved, true);
+                ProjectSideboards(edited, saved.Sideboards);
+            }
+            content.UpdateCardList();
+            CollectionDeckTray.Get()?.GetDecksContent()?.RefreshMissingCardIndicators();
+            RefreshDeckEditorMissing();
+        }
+        catch (Exception error) { log.LogWarning("NATIVE_DECK remove-missing failed: " + error.Message); }
+    }
+    // 改动69: Undo puts back exactly the slots the last removal took, at their old positions, through the same save
+    // path, and recomputes the editor in the same click: the tray shows the restored deck and the marks and the
+    // summary line return to the numbers they showed before the removal. The snapshot is spent once it is written.
+    private static void ClickDeckEditorUndoRemoveMissing()
+    {
+        try
+        {
+            CollectionManager manager = CollectionManager.Get();
+            DeckTrayCardListContent content = CollectionDeckTray.Get()?.GetCardsContent();
+            if (manager == null || content == null || Profile == null || !manager.IsInEditMode()) return;
+            CollectionDeck edited = manager.GetEditedDeck();
+            if (edited == null || edited.ID <= 0) return;
+            NativeUIProjection.DeckEditorRemoveSnapshot snapshot = deckEditorRemovedSnapshot;
+            if (snapshot == null || snapshot.DeckId != edited.ID) return;
+            if (MissingMarkDeckId(manager) != edited.ID) return;
+            int restored = NativeUIProjection.RestoreDeckEditorMissingCards(Profile, edited.ID, snapshot.Slots);
+            log.LogInfo("NATIVE_DECK undo-remove-missing deck=" + edited.ID + " cards=" + restored);
+            deckEditorRemovedSnapshot = null;
+            if (restored <= 0) { RefreshDeckEditorMissing(); return; }
+            LocalCustomDeck saved = Profile.GetDraft(edited.ID);
+            if (saved != null)
+            {
+                ProjectMissingDraftCards(edited, saved, true);
+                ProjectSideboards(edited, saved.Sideboards);
+            }
+            content.UpdateCardList();
+            CollectionDeckTray.Get()?.GetDecksContent()?.RefreshMissingCardIndicators();
+            RefreshDeckEditorMissing();
+        }
+        catch (Exception error) { log.LogWarning("NATIVE_DECK undo-remove-missing failed: " + error.Message); }
+    }
+    // The summary line under the editor title takes the pointer and Enter like a marked slot. It reads the one gate
+    // and the one first-missing card of the acquire entry (PickerCollectionRouteCard) and arms the pending card the
+    // existing ShowEditorCard follows, so the line, the entry and the popup name one card. A deck with no gap shows
+    // no line and this names no card.
+    private static void ClickDeckEditorMissingSummary()
+    {
+        try
+        {
+            if (Profile == null) return;
+            long deckId = MissingMarkDeckId(CollectionManager.Get());
+            if (deckId == 0) return;
+            LocalCustomDeck draft = Profile.GetDraft(deckId);
+            if (draft == null) return;
+            var gate = NativeUIProjection.PickerDeckGateFor(Profile, true, draft);
+            // 改动78: the empty hint line has no gap to route, so it opens the collection itself - no pending card, and
+            // the return chain of 改动64 brings the focus back to the editing surface.
+            if (NativeUIProjection.DeckEditorEmptyHintOpensCollection(draft.CardEntries))
+            {
+                missingMarkDeckId = deckId;
+                missingMarkReturnCard = null;
+                missingMarkReturnDeckId = deckId;
+                missingMarkReturnPending = true;
+                missingMarkReturnAway = false;
+                OpenMissingCardEditor(null);
+                return;
+            }
+            if (NativeUIProjection.PickerCollectionRouteFor(gate) != NativeUIProjection.PickerCollectionRoute.CollectionManager) return;
+            IReadOnlyList<string> rows;
+            try { rows = Profile.MissingDeckCards(draft.Id); }
+            catch (ArgumentException) { return; }
+            catch (InvalidOperationException) { return; }
+            string card = NativeUIProjection.PickerCollectionRouteCard(gate, rows);
+            if (card == null) return;
+            missingMarkDeckId = deckId;
+            // 改动64: the line names no slot, so the return lands on the first missing slot the line routes.
+            missingMarkReturnCard = null;
+            missingMarkReturnDeckId = deckId;
+            missingMarkReturnPending = true;
+            missingMarkReturnAway = false;
+            pickerEditorCard = card;
+            pickerEditorDeadline = 0;
+            log.LogInfo("NATIVE_COLLECTION_MARK summary deck=" + deckId + " card=" + card);
+        }
+        catch (Exception error) { log.LogWarning("NATIVE_COLLECTION_MARK summary failed: " + error.Message); }
+    }
+    // 改动53: clicking a marked tile goes where the 改动50 entry goes. Whether the collection is the target and which
+    // card it opens at are the projection's decisions (PickerCollectionRouteFor / PickerCollectionRouteCard); the probe
+    // only arms the pending card the existing ShowEditorCard already knows how to jump to.
+    // 改动68: the tile now opens its OWN card's crafting entry, and only falls back to the collection jump - with a
+    // readable line - when that card has no entry. The projection still names the action, the card and the wording, so
+    // the popup, the jump and the crafting view cannot name three different cards.
+    private static void ClickMissingMark(Actor actor)
+    {
+        HideMissingHint(actor);
+        try
+        {
+            if (actor == null || Profile == null) return;
+            if (!missingMarkCopies.TryGetValue(actor, out int copies) || copies <= 0) return;
+            long deckId = MissingMarkDeckId(CollectionManager.Get());
+            if (deckId == 0) return;
+            LocalCustomDeck draft = Profile.GetDraft(deckId);
+            if (draft == null) return;
+            var gate = NativeUIProjection.PickerDeckGateFor(Profile, true, draft);
+            if (NativeUIProjection.PickerCollectionRouteFor(gate) != NativeUIProjection.PickerCollectionRoute.CollectionManager) return;
+            IReadOnlyList<string> rows;
+            try { rows = Profile.MissingDeckCards(draft.Id); }
+            catch (ArgumentException) { return; }
+            catch (InvalidOperationException) { return; }
+            // 改动59: a deck editor slot opens the collection at its own card. 改动68: a collection page tile opens its
+            // own card too, and a tile that cannot name its card keeps the 改动50 first-missing answer, so the click can
+            // never target a neighbour of the tile the player picked.
+            string card = actor is CollectionDeckTileActor deckTile
+                ? NativeUIProjection.DeckEditorSlotRouteCard(gate, deckTile.GetSlot()?.CardID, rows, Profile.PrefersWild)
+                : actor.GetEntityDef()?.GetCardId() ?? NativeUIProjection.PickerCollectionRouteCard(gate, rows);
+            if (card == null) return;
+            // 改动68: an entry exists only where the card really is craftable and its native view is reachable; the
+            // projection turns the tile's own numbers into the action, the card and the wording.
+            bool craftingEntry = MissingCraftRightClick != null
+                && LocalCrafting.GetIneligibility(card) == CraftIneligibility.None;
+            var route = NativeUIProjection.CollectionEntryRouteFor(card, false, copies, craftingEntry);
+            if (route == null) return;
+            missingMarkDeckId = deckId;
+            // 改动64: the slot the keyboard must come back to; a collection-page tile names no editor slot and keeps
+            // the first-missing fallback the summary line takes.
+            missingMarkReturnCard = (actor as CollectionDeckTileActor)?.GetSlot()?.CardID;
+            missingMarkReturnDeckId = deckId;
+            missingMarkReturnPending = true;
+            missingMarkReturnAway = false;
+            // The crafting view has no collection page of its own, so the jump is armed only for the two collection
+            // routes; the crafting step asks for the card's page itself when the tile is not built yet.
+            if (route.Action != NativeUIProjection.CollectionEntryRoute.Crafting)
+            {
+                pickerEditorCard = card;
+                pickerEditorDeadline = 0;
+            }
+            if (route.Action == NativeUIProjection.CollectionEntryRoute.Crafting)
+            {
+                missingCraftCard = card;
+                missingCraftDeadline = 0;
+                ShowMissingCraftingEntry();
+            }
+            else if (route.Action == NativeUIProjection.CollectionEntryRoute.Fallback)
+                ShowMissingCraftText(card);
+            log.LogInfo("NATIVE_COLLECTION_MARK click deck=" + deckId + " card=" + card + " route=" + route.Action);
+        }
+        catch (Exception error) { log.LogWarning("NATIVE_COLLECTION_MARK click failed: " + error.Message); }
+    }
+    // The deck whose copies the page counts: the deck being edited on the page, else the deck the missing-copy entry
+    // opened the page for.
+    private static long MissingMarkDeckId(CollectionManager manager)
+    {
+        long deckId = manager != null && manager.IsInEditMode() ? manager.GetEditedDeck()?.ID ?? 0 : 0;
+        return deckId != 0 ? deckId : missingMarkDeckId;
+    }
+    // The copies each page card still misses, straight from the open deck's own missing list read through the projection
+    // the suite pins. A page that belongs to no deck has no demand, so its tiles carry no mark.
+    // 改动54: the page keeps the whole projection entry per card, not only its count, so the tile reads the missing
+    // copies, the focus flag and the Enter action from the same decision.
+    private static IReadOnlyDictionary<string, NativeUIProjection.CollectionEntry> MissingEntriesOnPage(
+        CollectionManager manager, Actor[] actors)
+    {
+        try
+        {
+            long deckId = MissingMarkDeckId(manager);
+            if (deckId == 0 || Profile == null) return null;
+            LocalCustomDeck draft = Profile.GetDraft(deckId);
+            if (draft == null) return null;
+            return NativeUIProjection.CollectionMissingEntries(actors.Select(actor => actor.GetEntityDef()?.GetCardId()),
+                    Profile.MissingDeckCards(draft.Id), Profile.PrefersWild)
+                .ToDictionary(entry => entry.CardId, entry => entry, StringComparer.Ordinal);
+        }
+        catch (ArgumentException) { return null; }
+        catch (InvalidOperationException) { return null; }
+    }
+    // The mark is a copy of the tile's own label, so it inherits the font, size and material the page already uses; it
+    // sits just under that label and is red so it reads as a warning, not as another count.
+    private static Component MissingMark(Actor actor, int missingCopies)
+    {
+        var template = actor.GetComponentsInChildren(ProfileFormKit.TextType, true).FirstOrDefault(text => text != null);
+        if (template == null) return null;
+        var clone = UnityEngine.Object.Instantiate(template, template.transform.parent, false);
+        clone.name = "SoloStoneMissingMark";
+        clone.transform.localPosition = template.transform.localPosition + new Vector3(0f, -0.34f, -0.01f);
+        clone.transform.localRotation = template.transform.localRotation;
+        clone.transform.localScale = template.transform.localScale;
+        ProfileFormKit.SetText(clone, NativeUIProjection.CollectionMissingMarkText(missingCopies));
+        ProfileFormKit.SetColor(clone, new Color(1f, 0.35f, 0.3f));
+        ProfileFormKit.UpdateNow(clone);
+        return clone;
+    }
+    // 改动54: keyboard focus for a marked tile. Only a tile the projection made focusable enters the focus map, and the
+    // focus ring is the 改动53 clone's own colour channel - no new art, material or PegasusShared type.
+    private static void FocusMissingMark(Actor actor) => FocusMissingMark(actor, false);
+    // 改动72: a return the popup armed names a slot that no longer misses copies, so it takes the ring even without a
+    // key action; the same fields and the same cloned-label hint carry it, only the wording comes from the projection.
+    private static void FocusMissingMark(Actor actor, bool returned)
+    {
+        if (actor == null || (!returned && !missingKeyActions.ContainsKey(actor))) return;
+        missingFocusedTile = actor;
+        if (returned) ShowReturnedSlotHint(actor); else ShowMissingHint(actor);
+    }
+    // 改动72: the focus ring for a slot the closing popup just completed. A satisfied slot has no mark clone to borrow,
+    // so the hint clones the slot's own label the way the mark does, writes the projection's returned-slot text and keeps
+    // the same yellow focus colour: the return is visible without a second focus UI.
+    private static void ShowReturnedSlotHint(Actor actor)
+    {
+        if (actor == null) return;
+        if (!missingHints.TryGetValue(actor, out Component hint) || hint == null)
+        {
+            var template = actor.GetComponentsInChildren(ProfileFormKit.TextType, true).FirstOrDefault(text => text != null);
+            if (template == null) return;
+            hint = UnityEngine.Object.Instantiate(template, template.transform.parent, false);
+            hint.name = "SoloStoneMissingHint";
+            hint.transform.localPosition = template.transform.localPosition + new Vector3(0f, -0.34f, -0.01f);
+            hint.transform.localRotation = template.transform.localRotation;
+            hint.transform.localScale = template.transform.localScale;
+            missingHints[actor] = hint;
+        }
+        ProfileFormKit.SetText(hint, NativeUIProjection.PickerRefusalReturnedHint);
+        ProfileFormKit.SetColor(hint, new Color(1f, 0.92f, 0.55f));
+        ProfileFormKit.UpdateNow(hint);
+        hint.gameObject.SetActive(true);
+    }
+    private static void BlurMissingMark(Actor actor)
+    {
+        if (actor == null || !ReferenceEquals(missingFocusedTile, actor)) return;
+        missingFocusedTile = null;
+    }
+    // 改动54: Enter runs the action the tile's projection entry names, and that action is the 改动53 click: the same
+    // PickerCollectionRouteFor / PickerCollectionRouteCard arms the existing pickerEditorCard, which ShowEditorCard
+    // already knows how to follow. This handler picks no card of its own.
+    private static void ActivateMissingMarkKeyboard()
+    {
+        Actor actor = missingFocusedTile;
+        if (actor == null) return;
+        if (!missingKeyActions.TryGetValue(actor, out string action)) return;
+        if (action != NativeUIProjection.CollectionMissingKeyAction) return;
+        ClickMissingMark(actor);
+    }
+    // A return that landed, or that named no card at all, is spent. An editor page that is still rebuilding keeps
+    // its pending return, so the focus is not dropped before the tiles exist.
+    private static void ClearMissingMarkReturn()
+    {
+        missingMarkReturnCard = null;
+        missingMarkReturnDeckId = 0;
+        missingMarkReturnPending = false;
+        missingMarkReturnAway = false;
+        missingMarkReturnFromPopup = false;
+    }
 #if !SOLOSTONE_RELEASE
     private static string[] CollectionActorStatus(CollectionManager manager)
     {
