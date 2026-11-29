@@ -60,7 +60,7 @@ namespace SabberStoneCore.Tasks
 			=> ComplexTask.Create(
 				new FuncNumberTask(p =>
 				{
-					ReadOnlySpan<Minion> minions = p.Controller.BoardZone.GetSpan();
+					Minion[] minions = p.Controller.BoardZone.GetAll();
 					Span<int> notContained = stackalloc int[4];
 					int k = 0;
 					var entourage = LegacyGenerationV1.Entourage(p.Card);
