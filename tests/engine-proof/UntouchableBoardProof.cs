@@ -97,6 +97,19 @@ internal static class UntouchableBoardProof
             Verify(heir.AttackDamage == 2 + 2 * 2, "Heir gains +2/+2 for the two ordinary damaged minions (attack " + heir.AttackDamage + ")");
         });
 
+        // GVG_052 Crush "Destroy a minion. If you have a damaged minion, this costs (4) less": a sleeping damaged minion is
+        // not one of them (the same reading as Heir of Hereafter's damaged-minion count).
+        Parts(failures, "Crush", () => {
+            var g = QuestLifecycleProof.Fixture(); var p = g.Player1;
+            Verify(CostOf(p, "GVG_052") == 7, "Crush base cost 7");
+            var d = Asleep(p, "CS2_182"); d.Damage = 1;
+            g.DeathProcessingAndAuraUpdate();
+            Verify(CostOf(p, "GVG_052") == 7, "a sleeping damaged minion does not discount Crush (cost " + CostOf(p, "GVG_052") + ")");
+            var a = Summon(p, "CS2_182"); a.Damage = 1;
+            g.DeathProcessingAndAuraUpdate();
+            Verify(CostOf(p, "GVG_052") == 3, "an ordinary damaged minion does discount Crush (cost " + CostOf(p, "GVG_052") + ")");
+        });
+
         // "Costs (1) if you control a Legendary card".
         Parts(failures, "Medivh's Triumph", () => {
             var g = QuestLifecycleProof.Fixture(); var p = g.Player1;
