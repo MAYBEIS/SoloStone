@@ -2121,7 +2121,7 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("CFM_652", new CardDef(new Power
 			{
-				Aura = new AdaptiveCostEffect(p => p.Controller.Opponent.BoardZone.Count > 2 ? 2 : 0)
+				Aura = new AdaptiveCostEffect(p => p.Controller.Opponent.BoardZone.CountExceptUntouchables > 2 ? 2 : 0)
 			}));
 
 			// --------------------------------------- MINION - NEUTRAL
