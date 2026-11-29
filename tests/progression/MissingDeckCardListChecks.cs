@@ -1239,7 +1239,7 @@ internal static class MissingDeckCardListChecks
             Check(NativeUIProjection.PickerRefusalCraftEntryFor(profile, "CORE_EX1_012 ×1") == null,
                 "a Core card must show no craft entry even when the dust is there");
             Check(NativeUIProjection.PickerRefusalCraftEntryFor(profile, "EX1_007 ×1") == null,
-                "a free card must show no craft entry even when the dust is there");
+                "a basic card must show no craft entry even when the dust is there");
             Check(NativeUIProjection.PickerRefusalCraftEntryFor(profile, rows[0]) != null,
                 "premise: the same save shows the entry for a craftable card: " + rows[0]);
         });
