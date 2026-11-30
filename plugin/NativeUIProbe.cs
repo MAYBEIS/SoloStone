@@ -1888,7 +1888,6 @@ internal static partial class NativeUIProbe
                     return;
                 }
             }
-            }
             if (custom != null)
                 NativeUIProjection.ValidateCustomSelection(native.ID, custom.Hero, custom.Cards.ToArray(),
                     // Wild-admitted cards are owned by the Wild channel at deck start, not by the ledger (LocalProfile.WildDeckOwnedCount).
