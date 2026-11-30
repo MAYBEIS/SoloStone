@@ -40,7 +40,7 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 			else
 				return TaskState.STOP;
 
-			if (t == null || !t.IsRace(Race.MECHANICAL))
+			if (t == null || t.Untouchable || !t.IsRace(Race.MECHANICAL))
 				return TaskState.STOP;
 
 			if (game.History)

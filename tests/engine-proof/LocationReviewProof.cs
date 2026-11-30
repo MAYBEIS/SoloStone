@@ -20,7 +20,8 @@ internal static class LocationReviewProof
         var failures = new List<Exception>();
         foreach (Action proof in new Action[] { NoggenfoggerRenovator, EmptyLocationRedirectKeepsRng, EmptySpellRedirectKeepsRng,
             ThaurissanDiscountsLocation, GenericPlayCountMeansMinions, CompetitiveSpiritNeedsMinion,
-            MechathunIgnoresLocations, MagneticUsesPhysicalSlots, CooldownSkipsOwnersNextTurn, FriendlyImmuneActivationTarget,
+            MechathunIgnoresLocations, MagneticUsesPhysicalSlots, MagneticSkipsUntouchableNeighbour, CooldownSkipsOwnersNextTurn,
+            FriendlyImmuneActivationTarget,
             PlayedLocationSubscriptions, MixedDeathsKeepOriginalPositions })
         {
             try { proof(); Console.WriteLine("PASS " + proof.Method.Name); }
@@ -149,6 +150,17 @@ internal static class LocationReviewProof
                 source.Zone == p.SetasideZone && mech.AttackDamage == 6 && mech.Health == 6,
                 "Magnetic uses physical right neighbour and cannot cross location");
         }
+    }
+
+    private static void MagneticSkipsUntouchableNeighbour()
+    {
+        var game = L.Game(); var p = game.Player1;
+        var dormant = (Minion)Entity.FromCard(p, Cards.FromId("BOT_020"), new Dictionary<GameTag, int> {
+            {GameTag.DORMANT, 1}, {GameTag.DORMANT_VISUAL, 1}, {GameTag.UNTOUCHABLE, 1} }, zone: p.BoardZone);
+        var source = Entity.FromCard(p, Cards.FromId("BOT_563"), zone: p.HandZone);
+        L.Check(game.Process(PlayCardTask.Any(p, source, zonePosition: 0)), "play Magnetic beside dormant mech");
+        L.Check(source.Zone == p.BoardZone && dormant.Zone == p.BoardZone && dormant.AttackDamage == 1 && dormant.Health == 1,
+            "Magnetic leaves a dormant/Untouchable right neighbour untouched");
     }
 
     private static void CooldownSkipsOwnersNextTurn()
