@@ -7,8 +7,8 @@ using SabberStoneCore.Model.Entities;
 // they neither count for a side's highest Attack nor get destroyed. The old code scanned the raw board span, so a
 // Dormant sleeper outbid the real highest-Attack minion and the spell then destroyed every ordinary minion on that
 // side. The fix reads BoardZone.Interactable, the rule Ravitz.cs:20,22 encodes with FirstInteractable/LastInteractable.
-// Each keeper sits at Interactable index > 0 on purpose: the separate `maxIndex > 0` early-exit defect
-// (deliberately kept by this change) would otherwise hide the fix when the highest interactable minion is first.
+// Each keeper sits at Interactable index > 0 on purpose: the separate `maxIndex > 0` early-exit defect used to
+// hide the fix when the highest interactable minion is first; change 118 corrected that guard (see the cases below).
 internal static class ColiseumUntouchableProof
 {
     private static void Verify(bool condition, string message) => Core2026Proof.Check(condition, "Enter the Coliseum: " + message);
@@ -101,6 +101,31 @@ internal static class ColiseumUntouchableProof
             Dead(enemyLow, "enemy 1-Attack minion"); Alive(enemyTop, "enemy 2-Attack minion");
             Verify(p.BoardZone.Count == 1, "only the ogre stays on the caster board (count " + p.BoardZone.Count + ")");
             Verify(enemy.BoardZone.Count == 1, "only the enemy keeper stays (count " + enemy.BoardZone.Count + ")");
+        });
+
+        // Change 118: the old `if (maxIndex > 0)` guard swallowed the whole destroy loop whenever a side's highest
+        // Attack minion sat at Interactable index 0, so a board whose strongest minion was summoned first kept every
+        // minion. The guard must be `maxIndex >= 0`: -1 is the empty side, 0 is a real keeper at the front.
+        Case("caster highest attack minion at index 0 keeps only itself", () => {
+            var g = QuestLifecycleProof.Fixture(); var p = g.Player1;
+            var ogre = Six(p); var mid = Two(p); var low = One(p);
+            At(ogre, 0, "caster 6-Attack minion"); At(mid, 1, "caster 2-Attack minion"); At(low, 2, "caster 1-Attack minion");
+            Core2026Proof.Play(g, p, "AT_078");
+            g.DeathProcessingAndAuraUpdate();
+            Dead(mid, "caster 2-Attack minion"); Dead(low, "caster 1-Attack minion"); Alive(ogre, "caster 6-Attack minion");
+            Verify(p.BoardZone.Count == 1, "only the ogre stays on the caster board (count " + p.BoardZone.Count + ")");
+        });
+
+        // Opponent side, symmetric: [Ogre 6@0, Murloc Raider 2@1] with an empty caster board. Only the enemy branch runs.
+        Case("enemy highest attack minion at index 0 keeps only itself", () => {
+            var g = QuestLifecycleProof.Fixture(); var p = g.Player1; var enemy = p.Opponent;
+            var ogre = Six(enemy); var raider = Two(enemy);
+            At(ogre, 0, "enemy 6-Attack minion"); At(raider, 1, "enemy 2-Attack minion");
+            Verify(p.BoardZone.Count == 0, "caster board is empty (count " + p.BoardZone.Count + ")");
+            Core2026Proof.Play(g, p, "AT_078");
+            g.DeathProcessingAndAuraUpdate();
+            Dead(raider, "enemy 2-Attack minion"); Alive(ogre, "enemy 6-Attack minion");
+            Verify(enemy.BoardZone.Count == 1, "only the enemy ogre stays (count " + enemy.BoardZone.Count + ")");
         });
 
         if (failures.Count != 0) throw new Exception(string.Join("\n", failures));

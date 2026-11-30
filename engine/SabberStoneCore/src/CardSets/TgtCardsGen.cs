@@ -1038,7 +1038,7 @@ namespace SabberStoneCore.CardSets
 						maxIndex = i;
 					}
 
-					if (maxIndex > 0)
+					if (maxIndex >= 0)
 						for (int i = 0; i < minions.Length; i++)
 							if (i != maxIndex)
 								minions[i].Destroy();
@@ -1053,7 +1053,7 @@ namespace SabberStoneCore.CardSets
 						maxIndex = i;
 					}
 
-					if (maxIndex > 0)
+					if (maxIndex >= 0)
 						for (int i = 0; i < opMinions.Length; i++)
 							if (i != maxIndex)
 								opMinions[i].Destroy();
