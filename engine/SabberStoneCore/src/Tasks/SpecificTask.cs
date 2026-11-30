@@ -80,7 +80,7 @@ namespace SabberStoneCore.Tasks
 						if (!flag)
 							notContained[k++] = i;
 					}
-					Entity.FromCard(p.Controller, Cards.FromId(entourage[notContained[
+					if (p.Controller.BoardZone.IsFull) return 0; Entity.FromCard(p.Controller, Cards.FromId(entourage[notContained[
 							p.Game.Random.Next(k)]]),
 						null, p.Controller.BoardZone);
 					p.Game.OnRandomHappened(true);

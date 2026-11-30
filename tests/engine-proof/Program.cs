@@ -122,6 +122,7 @@ if (args.Contains("--race-aura-untouchable-only")) { SkycapKraggMurkEyeUntouchab
 if (args.Contains("--crushing-walls-only")) { CrushingWallsUntouchableEdgesProof.Run(); return; }
 if (args.Contains("--coliseum-untouchable-only")) { ColiseumUntouchableProof.Run(); return; }
 if (args.Contains("--windshear-untouchable-only")) { WindshearStormcallerProof.Run(); return; }
+if (args.Contains("--totemic-full-board-only")) { TotemicCallFullBoardProof.Run(); return; }
 if (args.Contains("--untouchable-only"))
 {
     var untouchableFailures = new List<string>();
@@ -630,6 +631,7 @@ SkycapKraggMurkEyeUntouchableProof.Run();
 CrushingWallsUntouchableEdgesProof.Run();
 ColiseumUntouchableProof.Run();
 WindshearStormcallerProof.Run();
+TotemicCallFullBoardProof.Run();
 UntouchableBoardSourceCheck.Run();
 HistoryDisplayFairViewProof.Run();
 ReprintIdentityProof.Run();
