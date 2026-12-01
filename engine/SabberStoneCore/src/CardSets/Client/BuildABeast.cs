@@ -47,7 +47,8 @@ namespace SabberStoneCore.CardSets.Client
         {
             var banned = new[] { "Shockspitter", "Elwynn Boar", "Ravenous Kraken", "King of Beasts" };
             return OfflineCardPools.Candidates(g,c.HeroClass,StormTheGatesPools.Beasts(scope),120648)
-                .Where(card => !banned.Contains(card.Name) && !card.Echo && !new[] { "Corrupt", "Infuse", "Forge" }.Any(word => card.Text.Contains("<b>" + word))
+                // A full Wild season exposes beasts whose client text is absent; a card with no text carries none of the markers.
+                .Where(card => !banned.Contains(card.Name) && !card.Echo && !new[] { "Corrupt", "Infuse", "Forge" }.Any(word => (card.Text ?? string.Empty).Contains("<b>" + word))
                     && (card.Power?.PowerTask != null || card.Power?.DeathrattleTask != null || card.Power?.Trigger != null || card.Power?.Aura != null) == text)
                 .ToArray();
         }
