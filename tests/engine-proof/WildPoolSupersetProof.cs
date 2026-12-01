@@ -6,15 +6,15 @@ using SabberStoneCore.Model.RandomPools;
 // STO-2 Wild mode: the Wild pool is the manifest's Standard list plus its Past list, and nothing else.
 // The Inactive members (the next meta's cards) belong to no pool, and the frozen legacy AllWild list is never
 // read: it still holds stub cards from unimplemented sets. The manifest is the authority for membership, so the
-// 1247-card total is asserted there; the match pool is the same membership minus the cards no random effect may
+// 3129-card total is asserted there; the match pool is the same membership minus the cards no random effect may
 // ever hand out (heroes, locations, Colossal bodies, Old Gods, three-rune cards, unimplemented cards), and that
 // filter is applied per member, so the superset relation survives it exactly.
 internal static class WildPoolSupersetProof
 {
-    // Standard 1139 + Past 108. The catalog also holds 130 Inactive members, which Wild must never reach.
-    // Update this when a card data sync changes the catalog: the count is pinned on purpose, so a silent pool
-    // change fails here instead of shipping.
-    private const int WildMemberCount = 1247;
+    // Standard 1139 + Past 1990 (改动122 registers the whole retired seasons). The catalog also holds 130 Inactive
+    // members, which Wild must never reach. Update this when a card data sync changes the catalog: the count is
+    // pinned on purpose, so a silent pool change fails here instead of shipping.
+    private const int WildMemberCount = 3129;
 
     private static void Check(bool value, string message) => Core2026Proof.Check(value, "wild pool: " + message);
 
@@ -84,7 +84,7 @@ internal static class WildPoolSupersetProof
             "documentation: Standard and Past share no dbfId");
         Check(!standardIds.Overlaps(pastIds), "documentation: Standard and Past share no cardId");
 
-        // (2) Wild = Standard union Past, and that union is exactly 1247 cards.
+        // (2) Wild = Standard union Past, and that union is exactly 3129 cards.
         var wildIds = standardIds.Union(pastIds).ToHashSet(StringComparer.Ordinal);
         Check(wildIds.Count == standard.Count + past.Count, "documentation: the union adds no member twice");
         Check(wildIds.Count == WildMemberCount,
@@ -150,8 +150,8 @@ internal static class WildPoolSupersetProof
         // (3) Wild never adds an Inactive card.
         Check(!wildIds.Overlaps(inactiveIds), "documentation: the Wild pool holds no Inactive card");
         Check(wildIds.Count > standardPoolIds.Count, "premise: Past adds cards to the Wild pool");
-        // The pool is the filtered subset of the 1247-member manifest, so its size is smaller by design.
-        Check(wildIds.Count < WildMemberCount, "the pool is the filtered subset of the 1247-member manifest");
+        // The pool is the filtered subset of the 3129-member manifest, so its size is smaller by design.
+        Check(wildIds.Count < WildMemberCount, "the pool is the filtered subset of the 3129-member manifest");
 
         // The member metadata behind the pool: Wild is Standard's surviving members followed by the Past members
         // that survive the same filter, and nothing else.

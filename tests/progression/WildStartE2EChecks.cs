@@ -14,7 +14,15 @@ internal static class WildStartE2EChecks
     private const string PastCard = "AT_004";
 
     // CATA_452 is an unowned Standard card: the Standard channel must still refuse it.
-    private const string UnownedStandardCard = "CATA_452";
+    // The unowned Standard card the fixture carries. A neutral card keeps the paladin fixture deck legal, and it is
+    // picked outside the deck, outside the Core grants and outside the starter collection so it stays unowned.
+    private static string UnownedStandardCard => Cards.All
+        .Where(card => card.Id != null && card.Implemented && card.Collectible
+            && LocalCardCatalog.IsStandardId(card.Id) && card.Class.ToString() == "NEUTRAL"
+            && !LocalCardCatalog.IsCore(card.Id) && !LocalEconomy.StarterCollection.ContainsKey(card.Id)
+            && !StandardDeck().Contains(card.Id)
+            && !LocalCoreProgression.ById.Values.Any(core => core.CopyGroup == card.Id))
+        .Select(card => card.Id).First();
 
     // The refusal NativeUIProjection.ValidateStart raises when IsDeckComplete answers false.
     private const string IncompleteRefusal = "The saved deck is incomplete. Acquire missing cards before playing.";
@@ -109,7 +117,7 @@ internal static class WildStartE2EChecks
             using (var profile = new LocalProfile(path))
             {
                 OwnStandardFixture(profile);
-                profile.SaveDeck("Standard e2e", "HERO_08", StandardCards());
+                profile.SaveDeck("Standard e2e", "HERO_04", StandardCards());
                 var saved = profile.CustomDeck;
                 Check(saved != null, "premise: the Standard deck saved");
                 Check(saved.Cards.Contains(UnownedStandardCard), "premise: the Standard deck carries the unowned card");
@@ -192,7 +200,7 @@ internal static class WildStartE2EChecks
             string path = Path.Combine(root, "standard-slots.xml");
             using (var profile = new LocalProfile(path))
             {
-                profile.SaveDeck("Standard slots", "HERO_08", StandardCards());
+                profile.SaveDeck("Standard slots", "HERO_04", StandardCards());
                 var saved = profile.CustomDeck;
                 Check(saved != null, "premise: the Standard deck saved");
                 Check(saved.Cards.Contains(UnownedStandardCard), "premise: the Standard deck carries the unowned card");
@@ -217,7 +225,7 @@ internal static class WildStartE2EChecks
             using (var profile = new LocalProfile(path))
             {
                 OwnStandardFixture(profile);
-                profile.SaveDeck("Missing detail", "HERO_08", StandardCards());
+                profile.SaveDeck("Missing detail", "HERO_04", StandardCards());
                 var saved = profile.CustomDeck;
                 Check(saved != null, "premise: the deck with the unowned card saved");
                 Check(!profile.IsDeckComplete(saved.Id), "premise: the unowned card makes the deck incomplete");
@@ -251,7 +259,7 @@ internal static class WildStartE2EChecks
                 cards[0] = outside;
                 var owned = cards.Distinct().Where(card => card != outside).ToArray();
                 profile.CommitChange(next => { foreach (string id in owned) { if (next.Collection.All(row => row.Id != id)) next.Collection.Add(new LocalCardCount { Id = id, Count = 2, Acquired = 2 }); } return true; });
-                profile.SaveDeck("Standard outside channel", "HERO_08", cards);
+                profile.SaveDeck("Standard outside channel", "HERO_04", cards);
                 var saved = profile.CustomDeck;
                 Check(saved != null, "premise: the Standard deck saved");
                 Check(profile.WildCards(saved.Id).Count != 0, "premise: the deck holds a non-Standard card");

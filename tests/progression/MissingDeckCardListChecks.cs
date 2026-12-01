@@ -11,10 +11,11 @@ internal static class MissingDeckCardListChecks
     // Nothing is owned, so every entry is missing exactly its own copies.
     private static List<string> Missing(LocalCustomDeck deck) => LocalCrafting.MissingDeckCardList(deck, (id, premium) => 0);
 
-    // 改动49 fixtures: a mage deck that holds a Past card makes the file Wild; EX1_287 is Standard and unowned in a
-    // fresh profile, while EX1_008 is owned by the starter collection.
+    // 改动49 fixtures: a mage deck that holds a Past card makes the file Wild; CATA_452 is a Standard mage card the
+    // fresh profile never owns (改动122 turned EX1_287 into a Past card, so it can no longer stand for a missing copy),
+    // while EX1_008 is owned by the starter collection.
     private const string PastCard = "AT_004";
-    private const string UnownedCard = "EX1_287";
+    private const string UnownedCard = "CATA_452";
     private const string OwnedCard = "EX1_008";
 
     // #87 keys the copy limit and the collection by reprint group, and the V16 migration rewrites Classic rows to their

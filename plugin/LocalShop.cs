@@ -600,7 +600,9 @@ public sealed class LocalShop
             || cards.Any(id => !LocalProfile.KnownLedgerCard(id) && !(wild && LocalProfile.IsWildAdmittedCard(id)))
             // A stored deck may hold copies allowed under an older rarity; play and saving enforce today's limit.
             || cards.GroupBy(id => id).Any(group => group.Count() > (stored ? LocalEconomy.MaximumPlayset : LocalEconomy.PlayableCap(Cards.FromId(group.Key))))
-            || (!stored && !LocalCardCatalog.WithinCopyLimits(cards))
+            // A draft keeps an over-cap mixed snapshot (a Classic row rewritten onto its Core reprint) stored and
+            // unplayable, exactly as LocalDecks.Draft allows; only a complete deck must respect the combined cap.
+            || (complete && !stored && !LocalCardCatalog.WithinCopyLimits(cards))
             || cards.Any(id => (standardOnly && !IsStandardCard(Cards.FromId(id))) || !LocalDecks.IsAllowedInDeck(Cards.FromId(id), LocalDecks.HeroClass(hero))))
             throw new InvalidOperationException((standardOnly ? "Invalid Standard recipe deck: " : "Invalid local deck: ") + name);
         LocalDecks.ValidateRunes(cards.Select(Cards.FromId), LocalDecks.HeroClass(hero));
