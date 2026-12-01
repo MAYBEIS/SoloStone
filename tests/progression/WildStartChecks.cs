@@ -360,6 +360,10 @@ internal static class WildStartChecks
                 var cards = LocalDecks.Get("paladin").CardIds;
                 cards[0] = "JAIL_397";
                 var boards = new[] { new LocalSideboard { Source = "JAIL_397", Cards = new List<string> { PastSideCard } } };
+                // Change 121: the all-cards cheat now covers the Wild pool, so this save owns the Past card too.
+                // Drop it again: the case under test is a complete Wild deck whose Past sideboard row is owned
+                // through the admission channel instead of the ledger.
+                profile.CommitChange(next => { next.Collection.RemoveAll(row => row.Id == PastSideCard); return true; });
                 Check(LocalProfile.IsWildAdmittedCard(PastSideCard), "premise: the sideboard fixture is Wild-admitted");
                 Check(profile.OwnedCount(PastSideCard) == 0, "premise: the Past sideboard card has no ledger copies");
                 Check(profile.PrefersWild, "premise: the profile plays Wild");
@@ -617,10 +621,25 @@ internal static class WildStartChecks
         finally { Directory.Delete(root, true); }
     }
 
-    // The collection's set list follows the same format gate as card collectibility: a set that only
-    // Wild-admitted Past cards reach is listed under Wild, never under Standard, where every card in it is
-    // non-collectible. The other sets — and the Inactive filter the union already applies — stay as given.
-    internal static void WildStart_PastSetsShownOnlyUnderWildFormat()
+    // The collection-table checks need three distinct fixtures: a Past set, an Inactive set and one Standard set.
+    // The first Standard fixture's set can coincide with either, so pick one that does not.
+    private static string StandardCardOutsidePastAndInactive()
+    {
+        int pastSet = (int)SabberStoneCore.Model.Cards.FromId(PastSideCard).Set;
+        int inactiveSet = (int)SabberStoneCore.Model.Cards.FromId(InactiveCard).Set;
+        string card = LocalDecks.TestStandardCardIds.FirstOrDefault(id =>
+        {
+            var definition = SabberStoneCore.Model.Cards.FromId(id);
+            return definition != null && (int)definition.Set != pastSet && (int)definition.Set != inactiveSet;
+        });
+        Check(card != null, "premise: a Standard card outside the Past and Inactive sets exists");
+        return card;
+    }
+
+    // Change 121: the collection browses every season in both formats — the user picks cards by set, and a set only
+    // Wild-admitted Past cards reach must still be listed under Standard. Only the Inactive filter the union already
+    // applies stays as given; deck legality is a separate gate (see the next check).
+    internal static void WildStart_PastSetsListedInBothFormats()
     {
         string root = Path.Combine(Path.GetTempPath(), "hs-wildstart-" + Guid.NewGuid());
         Directory.CreateDirectory(root);
@@ -629,26 +648,27 @@ internal static class WildStartChecks
             using (var profile = new LocalProfile(Path.Combine(root, "sets.xml")))
             {
                 var pastSet = (int)SabberStoneCore.Model.Cards.FromId(PastSideCard).Set;
-                var standardSet = (int)SabberStoneCore.Model.Cards.FromId("EX1_008").Set;
-                Check(pastSet != standardSet, "premise: the Past fixture and the Standard fixture sit in different sets");
-                var supported = new[] { PastSideCard, "EX1_008" };
-                var wildOnly = NativeUIProjection.WildOnlyDisplayableSets(supported, profile).ToArray();
-                Check(wildOnly.Contains(pastSet), "premise: the Past card's set is Wild-only");
-                Check(!wildOnly.Contains(standardSet), "premise: the Standard card's set is not Wild-only");
-                var sets = new[] { standardSet, pastSet };
-                var standardView = NativeUIProjection.FormatGatedDisplayableSets(false, sets, wildOnly).ToArray();
-                Check(!standardView.Contains(pastSet), "a Standard picker must not list a Wild-only set");
-                Check(standardView.Contains(standardSet), "a Standard picker keeps the given Standard sets");
-                var wildView = NativeUIProjection.FormatGatedDisplayableSets(true, sets, wildOnly).ToArray();
-                Check(wildView.SequenceEqual(sets), "a Wild picker keeps every set as given");
+                string standardCard = StandardCardOutsidePastAndInactive();
+                var standardSet = (int)SabberStoneCore.Model.Cards.FromId(standardCard).Set;
+                var inactiveSet = (int)SabberStoneCore.Model.Cards.FromId(InactiveCard).Set;
+                Check(pastSet != standardSet && pastSet != inactiveSet && standardSet != inactiveSet,
+                    "premise: the fixtures sit in three different sets");
+                var sets = new[] { standardSet, pastSet, inactiveSet };
+                var supportedSets = new[] { PastSideCard, standardCard }
+                    .Select(id => (int)SabberStoneCore.Model.Cards.FromId(id).Set).ToArray();
+                var view = NativeUIProjection.RefreshedDisplayableSets(sets, supportedSets, profile).ToArray();
+                Check(view.Contains(pastSet), "a Standard collection table lists the Past expansion set");
+                Check(view.Contains(standardSet), "a Standard collection table keeps the Standard sets");
+                Check(!view.Contains(inactiveSet), "the Inactive set stays out of the table");
+                Check(view.Distinct().Count() == view.Length, "the refreshed set table never duplicates a set");
             }
         }
         finally { Directory.Delete(root, true); }
     }
 
-    // The native set list is published once and re-gated when the format switches at runtime: a set the Standard
-    // gate dropped has to come back when the same list is re-gated for Wild, and drop again on the way back.
-    internal static void WildStart_SetTableFollowsFormatAtRuntime()
+    // The set table is format-independent now: a same-format refresh, or a refresh fed back its own snapshot, must not
+    // add, drop or duplicate a set, and must not mutate the caller's published list.
+    internal static void WildStart_SetTableStableAcrossFormats()
     {
         string root = Path.Combine(Path.GetTempPath(), "hs-wildstart-" + Guid.NewGuid());
         Directory.CreateDirectory(root);
@@ -657,18 +677,42 @@ internal static class WildStartChecks
             using (var profile = new LocalProfile(Path.Combine(root, "sets.xml")))
             {
                 var pastSet = (int)SabberStoneCore.Model.Cards.FromId(PastSideCard).Set;
-                var standardSet = (int)SabberStoneCore.Model.Cards.FromId("EX1_008").Set;
-                var supportedIds = new[] { PastSideCard, "EX1_008" };
+                var standardSet = (int)SabberStoneCore.Model.Cards.FromId(StandardCardOutsidePastAndInactive()).Set;
                 var supportedSets = new[] { standardSet, pastSet };
-                var standard = NativeUIProjection.RefreshedDisplayableSets(false, supportedSets, supportedSets, profile, supportedIds).ToArray();
-                Check(!standard.Contains(pastSet), "premise: a Standard table hides the Wild-only set");
-                Check(standard.Contains(standardSet), "premise: a Standard table keeps the Standard set");
-                var wild = NativeUIProjection.RefreshedDisplayableSets(true, standard, supportedSets, profile, supportedIds).ToArray();
-                Check(wild.Contains(pastSet), "switching to Wild lists the set the Standard snapshot hid");
-                Check(wild.Contains(standardSet), "switching to Wild keeps the Standard sets");
-                var back = NativeUIProjection.RefreshedDisplayableSets(false, wild, supportedSets, profile, supportedIds).ToArray();
-                Check(!back.Contains(pastSet), "switching back to Standard hides the Wild-only set again");
-                Check(back.Contains(standardSet), "switching back to Standard keeps the Standard set");
+                var first = NativeUIProjection.RefreshedDisplayableSets(supportedSets, supportedSets, profile).ToArray();
+                Check(first.Contains(pastSet) && first.Contains(standardSet), "the first table lists both sets");
+                var second = NativeUIProjection.RefreshedDisplayableSets(first, supportedSets, profile).ToArray();
+                Check(first.SequenceEqual(second), "a same-format refresh changed the table");
+                Check(supportedSets.SequenceEqual(new[] { standardSet, pastSet }), "the refresh mutated the caller's set list");
+                Check(second.Distinct().Count() == second.Length, "the refreshed table duplicated a set");
+            }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    // Change 121: a listed Past set is a browse affordance only. The same profile still refuses the Past card in a
+    // Standard picker and in a Standard deck slot, while the Wild channel keeps accepting it.
+    internal static void WildStart_PastSetVisibleButStandardDeckStillRefuses()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "hs-wildstart-" + Guid.NewGuid());
+        Directory.CreateDirectory(root);
+        try
+        {
+            using (var profile = new LocalProfile(Path.Combine(root, "sets.xml")))
+            {
+                var pastSet = (int)SabberStoneCore.Model.Cards.FromId(PastSideCard).Set;
+                var inactiveSet = (int)SabberStoneCore.Model.Cards.FromId(InactiveCard).Set;
+                var displayed = NativeUIProjection.RefreshedDisplayableSets(new[] { pastSet, inactiveSet }, new[] { pastSet }, profile).ToArray();
+                Check(displayed.Contains(pastSet) && !displayed.Contains(inactiveSet),
+                    "the set table lists the Past set and still hides the Inactive one");
+                Check(!NativeUIProjection.IsNativeCollectible(PastSideCard, profile),
+                    "a Standard picker still refuses the Past card while its set is listed");
+                Check(NativeUIProjection.IsNativeCollectible(PastSideCard, profile, true),
+                    "the Wild channel keeps the Past card collectible");
+                var standardDeck = LocalDecks.Get("mage").CardIds;
+                Check(!standardDeck.Any(LocalProfile.IsWildAdmittedCard), "premise: the Standard deck holds no Wild card");
+                Check(!NativeUIProjection.IsNativeCollectibleInEditedDeck(PastSideCard, profile, false, () => standardDeck),
+                    "a Standard deck slot still refuses the Past card while its set is listed");
             }
         }
         finally { Directory.Delete(root, true); }
@@ -696,7 +740,8 @@ internal static class WildStartChecks
         WildStart_PastCardStaysOwnedUnderStandardPicker();
         WildStart_PastCardCollectibleOnlyUnderWildFormat();
         WildStart_CrossStateGatesAgree();
-        WildStart_PastSetsShownOnlyUnderWildFormat();
-        WildStart_SetTableFollowsFormatAtRuntime();
+        WildStart_PastSetsListedInBothFormats();
+        WildStart_SetTableStableAcrossFormats();
+        WildStart_PastSetVisibleButStandardDeckStillRefuses();
     }
 }

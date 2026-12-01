@@ -1049,14 +1049,13 @@ internal static partial class NativeUIProbe
             && NativeUIProjection.IsNativeCollectible(card.Id, Profile)).Select(card => card.Id))
         .Concat(LocalProfile.IsWildAdmittedCardIds()).Distinct().OrderBy(id => id).ToArray();
 
-    // The set list follows the same format gate as card collectibility (:984): a Wild-only set is listed under Wild
-    // only, so the Standard picker never shows a set whose every card is non-collectible there.
-    private static void ApplyDisplayableSets(List<TAG_CARD_SET> displayable, string[] supportedIds)
+    // The collection page lists every expansion in both formats, the way the original client's set filter does; card
+    // collectibility and deck legality keep their own format gate (IsNativeCollectible*).
+    private static void ApplyDisplayableSets(List<TAG_CARD_SET> displayable)
     {
-        var supportedSets = supportedIds.Select(id => DefLoader.Get().GetEntityDef(id)).Where(def => def != null)
+        var supportedSets = SupportedDisplayableIds().Select(id => DefLoader.Get().GetEntityDef(id)).Where(def => def != null)
             .Select(def => def.GetCardSet()).Select(set => (int)set);
-        var union = NativeUIProjection.RefreshedDisplayableSets(LocalDeckFormat == FormatType.FT_WILD,
-                displayable.Select(set => (int)set), supportedSets, Profile, supportedIds)
+        var union = NativeUIProjection.RefreshedDisplayableSets(displayable.Select(set => (int)set), supportedSets, Profile)
             .Select(set => (TAG_CARD_SET)set).ToList();
         displayable.Clear();
         displayable.AddRange(union);
@@ -1067,7 +1066,7 @@ internal static partial class NativeUIProbe
     internal static void RefreshDisplayableSets()
     {
         if (!displayableSetsReady || displayableSetsFor == LocalDeckFormat || CollectionManager.Get() == null) return;
-        ApplyDisplayableSets(CollectionManager.Get().GetDisplayableCardSets(), SupportedDisplayableIds());
+        ApplyDisplayableSets(CollectionManager.Get().GetDisplayableCardSets());
         displayableSetsFor = LocalDeckFormat;
         log.LogInfo("NATIVE_UI displayable sets refreshed for " + LocalDeckFormat);
     }
@@ -1076,7 +1075,7 @@ internal static partial class NativeUIProbe
     {
         var displayable = manager.GetDisplayableCardSets();
         var supportedIds = SupportedDisplayableIds();
-        ApplyDisplayableSets(displayable, supportedIds);
+        ApplyDisplayableSets(displayable);
         displayableSetsReady = true;
         displayableSetsFor = LocalDeckFormat;
         var wild = new HashSet<TAG_CARD_SET>(GameUtils.GetAllWildPlayableSets());
@@ -1084,8 +1083,8 @@ internal static partial class NativeUIProbe
         // in a native Standard set and read Standard; an owned Wild (Basic/Classic) card in a native Wild set and read Wild.
         // Any disagreement would let a Wild card into a Standard deck (or lock a Standard one out), so stop at boot instead.
         // Local decks are Standard or Wild (LocalDeckFormat): without server set-rotation timings no set is rotated offline.
-        // The Wild pool's Past cards are listed here but never owned (the pool grants them at deck start), so the owned-card
-        // guard below cannot fire for them.
+        // The Wild pool's Past cards are listed here and, since Change 121, craftable and owned like any collection card
+        // (the all-cards cheat covers them too). They are not engine-Standard, so a native disagreement only logs below.
         var standard = new HashSet<TAG_CARD_SET>(GameUtils.GetStandardSets());
         var audit = new List<string> { "id\tsetInt\tsetName\tnativeFormat\trotated\tlegacy\tdisplayable\tallWildMembership\tstandardMembership\tengineStandard\tnativeWildCard" };
         var missingOwned = new List<string>();
@@ -1357,10 +1356,13 @@ internal static partial class NativeUIProbe
 
     // One native stack per (card, version): native SetCounts overwrites duplicate keys, so sum them first.
     // NumSeen below Count is what native shows as NEW (card glow, class-tab counts); seen == null means all seen.
+    // A Wild-admitted Past card is published even at zero owned copies: the native client only renders a card the
+    // packet names, and that unowned stack is the gray, browsable row the collection shows for the Wild pool.
     internal static PegasusUtil.Collection CollectionPacket(IEnumerable<LocalCardCount> cards, Func<string, int, int> seen = null)
     {
         var packet = new PegasusUtil.Collection();
-        foreach (var group in cards.Where(card => card.Count > 0).GroupBy(card => new { card.Id, card.Premium })
+        foreach (var group in cards.Where(card => card.Count > 0 || LocalProfile.IsWildAdmittedCard(card.Id))
+            .GroupBy(card => new { card.Id, card.Premium })
             .Select(group => new { group.Key, Count = group.Sum(card => card.Count) }))
             packet.Stacks.Add(new CardStack {
                 CardDef = new PegasusShared.CardDef { Asset = GameUtils.TranslateCardIdToDbId(group.Key.Id), Premium = group.Key.Premium },

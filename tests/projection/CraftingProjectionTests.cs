@@ -23,6 +23,14 @@ internal static class CraftingProjectionTests
         Check(packet.Stacks.Count == 1 && packet.Stacks[0].CardDef.Asset == GameUtils.TranslateCardIdToDbId("CATA_458")
             && packet.Stacks[0].Count == 1 && packet.Stacks[0].NumSeen == 1,
             "restart omits zero-owned rows while retaining positive counts");
+        // Change 121: a Wild-admitted Past card reaches native SetCounts even with no owned copies, so the collection
+        // lists it as a gray row; a card outside that channel still projects nothing when unowned.
+        var wildRow = NativeUIProbe.CollectionPacket(new[] { new LocalCardCount { Id = "GVG_058", Count = 0 } }, (id, premium) => 3).Stacks;
+        Check(wildRow.Count == 1 && wildRow[0].CardDef.Asset == GameUtils.TranslateCardIdToDbId("GVG_058")
+            && wildRow[0].CardDef.Premium == 0 && wildRow[0].Count == 0 && wildRow[0].NumSeen == 0,
+            "an unowned Wild-admitted card projects a zero-count stack with nothing seen");
+        Check(NativeUIProbe.CollectionPacket(new[] { new LocalCardCount { Id = "EX1_287", Count = 0 } }).Stacks.Count == 0,
+            "an unowned card outside the Wild channel still projects no stack");
         CollectionManager.Instance = new();
         CollectionManager.Instance.Counts["EX1_015"] = 1;
         var projected = new CollectionDeck();

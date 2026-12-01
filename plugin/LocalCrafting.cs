@@ -40,8 +40,10 @@ public static class LocalCrafting
     private static readonly IReadOnlyDictionary<string, EngineCard> Definitions =
         Cards.All.ToDictionary(card => card.Id, StringComparer.Ordinal);
     private static readonly HashSet<string> CraftableIds = new HashSet<string>(
-        // Fabled primaries and sideboard owners are ordinary legendaries here (owner 2026-10-30).
-        LocalShop.StandardCollectionCards.Select(card => card.Id), StringComparer.Ordinal);
+        // Fabled primaries and sideboard owners are ordinary legendaries here (owner 2026-10-30). The Wild pool's Past
+        // cards join the ledger too (owner 2026-12-01): the collection lists them in both formats, so crafting must be
+        // able to price them; the pool's engine-side admission is what makes them playable in a Wild deck.
+        LocalShop.StandardCollectionCards.Select(card => card.Id).Concat(LocalProfile.IsWildAdmittedCardIds()), StringComparer.Ordinal);
 
     private static readonly HashSet<string> GrantOnlyIds = new HashSet<string>(
         LocalWelcomeGift.HistoricalCardIds, StringComparer.Ordinal);

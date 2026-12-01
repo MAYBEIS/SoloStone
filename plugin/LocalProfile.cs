@@ -2313,7 +2313,11 @@ public sealed partial class LocalProfile : IDisposable
         var collection = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var entry in profile.Collection)
         {
-            if (entry == null || !catalog.TryGetValue(entry.Id ?? "", out var card) || entry.Count < (version >= 10 ? 0 : 1)
+            if (entry == null || entry.Id == null) throw new InvalidOperationException("Invalid local collection.");
+            // Wild admission is a channel parallel to the ledger (LocalShop.KnownLedgerCard): the engine pool owns past-season cards
+            // the ledger never carried, so a save may hold them without them ever being pack or shop cards.
+            bool known = catalog.TryGetValue(entry.Id, out var card);
+            if ((!known && !(version >= 10 && IsWildAdmittedCard(entry.Id))) || entry.Count < (version >= 10 ? 0 : 1)
                 || (version < 10 && entry.Count > LocalEconomy.PlayableCap(card)) || collection.ContainsKey(entry.Id))
                 throw new InvalidOperationException("Invalid local collection.");
             collection.Add(entry.Id, entry.Count);

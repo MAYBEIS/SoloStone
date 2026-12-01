@@ -27,55 +27,64 @@ internal static class WildAdversarialChecks
     static int SetOf(string id) => (int)SabberStoneCore.Model.Cards.FromId(id).Set;
     static string StandardCard => LocalDecks.TestStandardCardIds.First();
 
+    // The set-table checks need a Standard fixture whose set is active and distinct from the Past and Inactive
+    // fixtures; the first TestStandardCardIds entry can share a set with either, so pick one that does not.
+    static string TableStandardCard()
+    {
+        int pastSet = SetOf(PastSideCard), inactiveSet = SetOf(InactiveCard);
+        string card = LocalDecks.TestStandardCardIds.FirstOrDefault(id =>
+            SetOf(id) != pastSet && SetOf(id) != inactiveSet && LocalCardCatalog.InActiveMetaSet(SetOf(id)));
+        Check(card != null, "premise: an active Standard set distinct from the fixtures exists");
+        return card;
+    }
+
     static string[] SmallSupported() => new[] { PastSideCard, "EX1_008", StandardCard };
     static int[] SmallSupportedSets() => SmallSupported().Select(SetOf).Distinct().ToArray();
 
-    static int[] Refreshed(bool wild, IEnumerable<int> shown, IEnumerable<int> supportedSets,
-        LocalProfile profile, IEnumerable<string> supportedIds) =>
-        NativeUIProjection.RefreshedDisplayableSets(wild, shown, supportedSets, profile, supportedIds).ToArray();
+    static int[] Refreshed(IEnumerable<int> shown, IEnumerable<int> supportedSets, LocalProfile profile) =>
+        NativeUIProjection.RefreshedDisplayableSets(shown, supportedSets, profile).ToArray();
 
-    // Change 34: the same-format refresh is a no-op, stable on a second pass, and the published snapshot
-    // handed in is not mutated.
-    private static void SameFormatRefreshIsNoOp()
+    // Change 121: the collection table is format-independent, so Change 34's refresh invariants must still hold:
+    // a repeated refresh is a no-op, the published snapshot handed in is not mutated, and no set is duplicated.
+    private static void SetTableRefreshIsStable()
     {
         string root = Temp("same");
         try
         {
             using (var profile = new LocalProfile(Path.Combine(root, "sets.xml")))
             {
-                int pastSet = SetOf(PastSideCard), stdSet = SetOf("EX1_008");
-                var ids = SmallSupported(); var sets = SmallSupportedSets();
+                int pastSet = SetOf(PastSideCard), stdSet = SetOf(TableStandardCard());
+                var sets = SmallSupportedSets();
                 var shown = new[] { stdSet, pastSet };
-                var first = Refreshed(false, shown, sets, profile, ids);
-                var second = Refreshed(false, first, sets, profile, ids);
-                Check(first.SequenceEqual(second), "same-format refresh changed the table on a second pass");
-                Check(first.Contains(stdSet) && !first.Contains(pastSet), "Standard table must keep only the Standard set");
+                var first = Refreshed(shown, sets, profile);
+                var second = Refreshed(first, sets, profile);
+                Check(first.SequenceEqual(second), "a same-format refresh changed the table on a second pass");
+                Check(first.Contains(stdSet) && first.Contains(pastSet), "the table must list every season set");
                 Check(shown.SequenceEqual(new[] { stdSet, pastSet }), "refresh mutated the published snapshot");
-                var again = Refreshed(false, shown, sets, profile, ids);
+                var again = Refreshed(shown, sets, profile);
                 Check(first.SequenceEqual(again), "recompute with the same inputs diverged");
             }
         }
         finally { Directory.Delete(root, true); }
     }
 
-    // Change 34: repeated Standard/Wild flips feed the previous output back in as the next snapshot: no
-    // drift, no duplicate sets.
-    private static void FormatFlipReentrant()
+    // Change 121: repeated format flips feed the previous output back in as the next snapshot: every season set
+    // stays listed, with no drift and no duplicate sets, because the table no longer follows the format.
+    private static void FormatFlipKeepsEverySet()
     {
         string root = Temp("flips");
         try
         {
             using (var profile = new LocalProfile(Path.Combine(root, "sets.xml")))
             {
-                int pastSet = SetOf(PastSideCard), stdSet = SetOf("EX1_008");
-                var ids = SmallSupported(); var sets = SmallSupportedSets();
+                int pastSet = SetOf(PastSideCard), stdSet = SetOf(TableStandardCard());
+                var sets = SmallSupportedSets();
                 var state = new[] { stdSet, pastSet };
                 for (int i = 0; i < 6; i++)
                 {
-                    bool wild = i % 2 == 1;
-                    var next = Refreshed(wild, state, sets, profile, ids);
+                    var next = Refreshed(state, sets, profile);
                     Check(next.Contains(stdSet), "flip " + i + ": the Standard set disappeared");
-                    Check(next.Contains(pastSet) == wild, "flip " + i + ": Wild-only set presence does not follow the format");
+                    Check(next.Contains(pastSet), "flip " + i + ": the Past set disappeared");
                     Check(next.Distinct().Count() == next.Length, "flip " + i + ": duplicate sets accumulated");
                     state = next;
                 }
@@ -84,29 +93,30 @@ internal static class WildAdversarialChecks
         finally { Directory.Delete(root, true); }
     }
 
-    // Change 34: a snapshot carrying a stale Inactive set must be recomputed, not trusted, in both formats.
-    private static void SnapshotMismatchRecomputes()
+    // Change 121: a snapshot carrying a stale Inactive set must be recomputed, not trusted, and the Past set stays.
+    private static void StaleSnapshotStillDropsInactive()
     {
         string root = Temp("stale");
         try
         {
             using (var profile = new LocalProfile(Path.Combine(root, "sets.xml")))
             {
-                int pastSet = SetOf(PastSideCard), stdSet = SetOf("EX1_008"), inactiveSet = SetOf(InactiveCard);
-                var ids = SmallSupported(); var sets = SmallSupportedSets();
+                int pastSet = SetOf(PastSideCard), stdSet = SetOf(TableStandardCard()), inactiveSet = SetOf(InactiveCard);
+                var sets = SmallSupportedSets();
                 var shown = new[] { inactiveSet, pastSet, stdSet };
-                var standard = Refreshed(false, shown, sets, profile, ids);
-                var wild = Refreshed(true, shown, sets, profile, ids);
-                Check(!standard.Contains(inactiveSet) && !wild.Contains(inactiveSet), "Inactive set survived a snapshot refresh");
-                Check(!standard.Contains(pastSet) && wild.Contains(pastSet), "Wild-only set gate ignored the live format");
-                Check(standard.Contains(stdSet) && wild.Contains(stdSet), "the Standard set was lost");
+                var table = Refreshed(shown, sets, profile);
+                Check(!table.Contains(inactiveSet), "Inactive set survived a snapshot refresh");
+                Check(table.Contains(pastSet) && table.Contains(stdSet), "the Past or the Standard set was lost");
+                foreach (int set in table)
+                    Check(LocalCardCatalog.InActiveMetaSet(set), "an Inactive set reached the table: " + set);
             }
         }
         finally { Directory.Delete(root, true); }
     }
 
-    // Change 34: every set holding a Supported (Standard-collectible) card must stay visible under Standard.
-    private static void SupportedSetsNeverHidden()
+    // Change 121: every set holding a Supported or a Wild-admitted card, in either format, must be listed; only an
+    // Inactive set may be dropped. There is no format parameter left to gate the table on.
+    private static void EveryActiveSetListedInBothFormats()
     {
         string root = Temp("supported");
         try
@@ -118,24 +128,50 @@ internal static class WildAdversarialChecks
                 Check(all.Contains(PastSideCard), "premise: the Wild pool is part of the displayable id list");
                 var cards = all.Select(SabberStoneCore.Model.Cards.FromId).Where(card => card != null).ToArray();
                 var allSets = cards.Select(card => (int)card.Set).Distinct().ToArray();
-                var wildOnly = NativeUIProjection.WildOnlyDisplayableSets(all, profile).ToArray();
-                foreach (var card in NativeUIProjection.Supported.Select(SabberStoneCore.Model.Cards.FromId).Where(card => card != null))
-                    Check(!wildOnly.Contains((int)card.Set), "a set holding a Supported card was marked Wild-only: " + card.Id);
-                var standard = Refreshed(false, allSets, allSets, profile, all);
-                // Change 37: the reverse direction. The assertions above only require the sets that must stay
-                // visible to be present, so a gate that returns every set satisfies them; a Standard table must
-                // also list none of the sets the gate holds back. The premise checks keep this from going vacuous.
-                int pastSet = SetOf(PastSideCard);
-                Check(wildOnly.Length > 0, "premise: the Wild pool contributes a Wild-only set");
-                Check(wildOnly.Contains(pastSet), "premise: the Past fixture's set is Wild-only");
-                Check(!standard.Contains(pastSet), "Standard table listed the Wild-only Past set");
-                foreach (int set in standard)
-                    Check(!wildOnly.Contains(set), "Standard table listed a Wild-only set: " + set);
-                foreach (var card in NativeUIProjection.Supported.Select(SabberStoneCore.Model.Cards.FromId)
-                    .Where(card => card != null && LocalCardCatalog.InActiveMetaSet((int)card.Set)))
-                    Check(standard.Contains((int)card.Set), "an active set with a Supported card was hidden under Standard: " + card.Id);
-                var wild = Refreshed(true, allSets, allSets, profile, all);
-                Check(wild.Contains(SetOf(PastSideCard)), "a Wild table must list the Past set");
+                var table = Refreshed(allSets, allSets, profile);
+                Check(table.Contains(SetOf(PastSideCard)), "the table must list the Past set");
+                foreach (var card in cards.Where(card => LocalCardCatalog.InActiveMetaSet((int)card.Set)))
+                    Check(table.Contains((int)card.Set), "an active set holding a collectible card was hidden: " + card.Id);
+                foreach (int set in table)
+                    Check(LocalCardCatalog.InActiveMetaSet(set), "the table listed an Inactive set: " + set);
+            }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    // Change 121: listing the set and the unowned card is a browse affordance only. Every Wild-admitted card now has
+    // an unowned collection row and (when its rarity allows it) a crafting entry, and must still stay out of a
+    // Standard deck: the deck gate is IsNativeCollectible/OfflinePoolPolicy, not the set table.
+    private static void SetVisibilityNeverAdmitsStandardDeck()
+    {
+        string root = Temp("visibility");
+        try
+        {
+            using (var profile = new LocalProfile(Path.Combine(root, "sets.xml")))
+            {
+                var wild = LocalProfile.IsWildAdmittedCardIds().Distinct().ToArray();
+                Check(wild.Length > 50, "premise: the Wild card pool is populated");
+                var pool = new HashSet<string>(NativeUIProjection.NativeCollectiblePool(LocalCrafting.CraftableCardIds, profile.OwnedCards), StringComparer.Ordinal);
+                var standardDeck = LocalDecks.Get("mage").CardIds;
+                Check(!standardDeck.Any(LocalProfile.IsWildAdmittedCard), "premise: the Standard deck holds no Wild card");
+                var table = Refreshed(wild.Select(SetOf).Distinct(), Array.Empty<int>(), profile);
+                var pastOnly = wild.Where(id => !NativeUIProjection.Supported.Contains(id)
+                    && !LocalDecks.TestStandardCardIds.Contains(id) && !NativeUIProjection.CosmeticHeroPool.Contains(id)).ToArray();
+                Check(pastOnly.Length > 50, "premise: most Wild cards are Past-only: " + pastOnly.Length + "/" + wild.Length);
+                foreach (string id in pastOnly)
+                {
+                    Check(pool.Contains(id), "a Wild-admitted card is missing from the collection pool: " + id);
+                    var card = SabberStoneCore.Model.Cards.FromId(id);
+                    if (card == null) throw new Exception("Wild-admitted card does not resolve in the catalogue: " + id);
+                    Check(table.Contains((int)card.Set) == LocalCardCatalog.InActiveMetaSet((int)card.Set),
+                        "the Wild card's set must follow the Inactive filter: " + id);
+                    Check(!NativeUIProjection.IsNativeCollectible(id, profile),
+                        "a Standard picker called a Wild card collectible: " + id);
+                    Check(!NativeUIProjection.IsNativeCollectibleInEditedDeck(id, profile, false, () => standardDeck),
+                        "a Standard deck slot accepted a Wild card: " + id);
+                    Check(LocalCrafting.GetIneligibility(id) != CraftIneligibility.NotInCraftableSets,
+                        "a Wild card is still excluded by the crafting set gate: " + id);
+                }
             }
         }
         finally { Directory.Delete(root, true); }
@@ -468,33 +504,35 @@ internal static class WildAdversarialChecks
         finally { Directory.Delete(root, true); }
     }
 
-    // 改动92: a Wild-only Past card is visible in the collection but has no crafting entry; its fallback
-    // must say the card comes with a Wild deck at game start and needs no crafting, not that no entry exists.
-    internal static void WildAdmittedCard_NoCraftEntryExplainsWildGrant()
+    // Change 121: a Wild-only Past card is craftable now, so a missing copy of it opens the crafting entry like any
+    // other card. The Wild grant wording stays for a Wild card that still has no entry (passed craftingEntry=false),
+    // so a click never dies silently: it says the card comes with a Wild deck and needs no crafting.
+    internal static void WildAdmittedCard_CraftEntryAndWildWording()
     {
-        // 改动96: EX1_008 is Wild-admitted (scope=Past), so the verbatim-wording fixture must be a plain card that
-        // is neither Wild-admitted nor craftable.
         const string PlainUncraftable = "EX1_287";
         Check(LocalProfile.IsWildAdmittedCard(PastCard), "premise: AT_004 is Wild-admitted");
-        Check(LocalCrafting.GetIneligibility(PastCard) != CraftIneligibility.None,
-            "premise: no craft entry: " + LocalCrafting.GetIneligibility(PastCard));
+        Check(LocalCrafting.GetIneligibility(PastCard) == CraftIneligibility.None
+            && LocalCrafting.TryGetPrice(PastCard, out int pastCost, out int pastRefund) && pastRefund == pastCost / 2,
+            "premise: the Wild card now has a priced craft entry: " + LocalCrafting.GetIneligibility(PastCard));
         Check(!LocalProfile.IsWildAdmittedCard(PlainUncraftable) && LocalCrafting.GetIneligibility(PlainUncraftable) != CraftIneligibility.None,
             "premise: a plain uncraftable, non-Wild card");
 
-        var plan = NativeUIProjection.CollectionEntryRouteFor(PastCard, false, 1, false);
-        Check(plan != null, "a Wild Past card must still name a route");
-        Check(plan?.Action == NativeUIProjection.CollectionEntryRoute.Fallback,
-            "a Wild Past card without an entry must fall back: " + plan?.Action);
-        Check(plan?.Message == NativeUIProjection.CollectionEntryNoCraftText(PastCard, true),
-            "the fallback must speak the Wild grant text: " + (plan?.Message ?? "null"));
-        Check(plan != null && plan.Message.Contains(PastCard, StringComparison.Ordinal),
-            "the Wild text must name the card: " + (plan?.Message ?? "null"));
-        Check(plan != null && plan.Message.Contains("狂野", StringComparison.Ordinal),
-            "the Wild text must say the card comes with a Wild deck: " + (plan?.Message ?? "null"));
-        Check(plan != null && plan.Message.Contains("无需合成", StringComparison.Ordinal),
-            "the Wild text must say no crafting is needed: " + (plan?.Message ?? "null"));
-        Check(plan == null || !plan.Message.Contains("暂无可用的合成入口", StringComparison.Ordinal),
-            "a Wild card must not claim there is no crafting entry at all: " + (plan?.Message ?? "null"));
+        var plan = NativeUIProjection.CollectionEntryRouteFor(PastCard, false, 1, true);
+        Check(plan != null && plan.Action == NativeUIProjection.CollectionEntryRoute.Crafting && plan.Message == null,
+            "a missing Wild card with a craft entry must open crafting, not a fallback: " + (plan?.Action.ToString() ?? "null"));
+        var fallback = NativeUIProjection.CollectionEntryRouteFor(PastCard, false, 1, false);
+        Check(fallback != null && fallback.Action == NativeUIProjection.CollectionEntryRoute.Fallback,
+            "a Wild Past card without an entry must still fall back: " + (fallback?.Action.ToString() ?? "null"));
+        Check(fallback?.Message == NativeUIProjection.CollectionEntryNoCraftText(PastCard, true),
+            "the fallback must speak the Wild grant text: " + (fallback?.Message ?? "null"));
+        Check(fallback != null && fallback.Message.Contains(PastCard, StringComparison.Ordinal),
+            "the Wild text must name the card: " + (fallback?.Message ?? "null"));
+        Check(fallback != null && fallback.Message.Contains("狂野", StringComparison.Ordinal),
+            "the Wild text must say the card comes with a Wild deck: " + (fallback?.Message ?? "null"));
+        Check(fallback != null && fallback.Message.Contains("无需合成", StringComparison.Ordinal),
+            "the Wild text must say no crafting is needed: " + (fallback?.Message ?? "null"));
+        Check(fallback == null || !fallback.Message.Contains("暂无可用的合成入口", StringComparison.Ordinal),
+            "a Wild card must not claim there is no crafting entry at all: " + (fallback?.Message ?? "null"));
 
         // The ordinary no-entry wording is unchanged, word for word.
         Check(NativeUIProjection.CollectionEntryNoCraftText(PlainUncraftable, false)
@@ -585,10 +623,11 @@ internal static class WildAdversarialChecks
 
     internal static void Run()
     {
-        SameFormatRefreshIsNoOp();
-        FormatFlipReentrant();
-        SnapshotMismatchRecomputes();
-        SupportedSetsNeverHidden();
+        SetTableRefreshIsStable();
+        FormatFlipKeepsEverySet();
+        StaleSnapshotStillDropsInactive();
+        EveryActiveSetListedInBothFormats();
+        SetVisibilityNeverAdmitsStandardDeck();
         NullResolverGatesAgree();
         WildPickerShortCircuitsResolver();
         TwoArgumentLegacyCalls();
@@ -602,7 +641,7 @@ internal static class WildAdversarialChecks
         SavePathsBeforeBinding();
         BindOpensSideboardChannel();
         RepeatedSaves();
-        WildAdmittedCard_NoCraftEntryExplainsWildGrant();
+        WildAdmittedCard_CraftEntryAndWildWording();
         WildAdmittedCard_FallbackPopupHeaderMatchesBody();
     }
 }
