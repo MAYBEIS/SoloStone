@@ -17,6 +17,10 @@ internal static class WildAdversarialChecks
 
     static void Check(bool ok, string message) { if (!ok) throw new Exception(message); }
 
+    // Change 122 made every retired-season collectible card a Wild card, so the legacy starter decks are Wild
+    // decks now. The cases that need a deck holding no Wild card take a current-season catalogue deck instead.
+    private static List<string> StandardDeck() => LocalDecks.Get("test-standard-more-paladin").CardIds.ToList();
+
     static string Temp(string tag)
     {
         string dir = Path.Combine(Path.GetTempPath(), "hs-wildadversarial-" + tag + "-" + Guid.NewGuid());
@@ -152,7 +156,7 @@ internal static class WildAdversarialChecks
                 var wild = LocalProfile.IsWildAdmittedCardIds().Distinct().ToArray();
                 Check(wild.Length > 50, "premise: the Wild card pool is populated");
                 var pool = new HashSet<string>(NativeUIProjection.NativeCollectiblePool(LocalCrafting.CraftableCardIds, profile.OwnedCards), StringComparer.Ordinal);
-                var standardDeck = LocalDecks.Get("mage").CardIds;
+                var standardDeck = StandardDeck();
                 Check(!standardDeck.Any(LocalProfile.IsWildAdmittedCard), "premise: the Standard deck holds no Wild card");
                 var table = Refreshed(wild.Select(SetOf).Distinct(), Array.Empty<int>(), profile);
                 var pastOnly = wild.Where(id => !NativeUIProjection.Supported.Contains(id)
@@ -245,7 +249,7 @@ internal static class WildAdversarialChecks
             {
                 var wildDeck = LocalDecks.Get("mage").CardIds;
                 wildDeck[0] = PastCard;
-                var standardDeck = LocalDecks.Get("mage").CardIds;
+                var standardDeck = StandardDeck();
                 Check(wildDeck.Any(LocalProfile.IsWildAdmittedCard), "premise: the deck fixture holds a Wild card");
                 Check(!standardDeck.Any(LocalProfile.IsWildAdmittedCard), "premise: the Standard deck holds no Wild card");
                 Check(NativeUIProjection.ForcesTestPlayability(true, PastSideCard, false, () => wildDeck),
@@ -363,8 +367,7 @@ internal static class WildAdversarialChecks
     {
         Check(LocalProfile.IsWildAdmittedCard(PastSideCard), "premise: sideboard Past card is Wild-admitted");
         Check(!LocalProfile.IsWildAdmittedCard(InactiveCard), "premise: BE_000 is not Wild-admitted");
-        var fixture = LocalDecks.Get("paladin");
-        var cards = fixture.CardIds;
+        var cards = StandardDeck();
         Check(cards.Count == 30, "premise: paladin deck complete");
         foreach (string id in cards) Check(!LocalProfile.IsWildAdmittedCard(id), "premise: paladin main deck has no Wild card");
         var boards = new List<LocalSideboard>
@@ -372,7 +375,7 @@ internal static class WildAdversarialChecks
             new LocalSideboard { Source = "JAIL_397", Cards = new List<string> { PastSideCard, InactiveCard } }
         };
         bool rejected = false;
-        try { LocalShop.ValidateDeck("side", fixture.Hero, cards, boards, true, wild: true); }
+        try { LocalShop.ValidateDeck("side", "HERO_04", cards, boards, true, wild: true); }
         catch (InvalidOperationException) { rejected = true; }
         Check(rejected, "a Wild deck must reject an Inactive card in its sideboard");
     }
@@ -446,7 +449,7 @@ internal static class WildAdversarialChecks
         var main = fixture.CardIds.Where(LocalProfile.KnownLedgerCard).ToList();
         Check(main.Count == 27 && main.Contains("JAIL_397"), "premise: paladin loaner keeps a legal main deck");
         main.Add("CATA_479");
-        foreach (string id in LocalDecks.Get("paladin").CardIds)
+        foreach (string id in StandardDeck())
             if (main.Count < 30 && !main.Contains(id) && LocalProfile.KnownLedgerCard(id)) main.Add(id);
         Check(main.Count == 30 && !main.Any(LocalProfile.IsWildAdmittedCard), "premise: all-Standard padded main deck");
         var boards = new List<LocalSideboard>
@@ -509,7 +512,7 @@ internal static class WildAdversarialChecks
     // so a click never dies silently: it says the card comes with a Wild deck and needs no crafting.
     internal static void WildAdmittedCard_CraftEntryAndWildWording()
     {
-        const string PlainUncraftable = "EX1_287";
+        const string PlainUncraftable = "BE_044";
         Check(LocalProfile.IsWildAdmittedCard(PastCard), "premise: AT_004 is Wild-admitted");
         Check(LocalCrafting.GetIneligibility(PastCard) == CraftIneligibility.None
             && LocalCrafting.TryGetPrice(PastCard, out int pastCost, out int pastRefund) && pastRefund == pastCost / 2,

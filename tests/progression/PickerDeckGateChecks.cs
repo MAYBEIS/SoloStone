@@ -7,8 +7,8 @@ internal static class PickerDeckGateChecks
     private const string NativeLabel = "Play";
     // AT_004 is a manifest Past card: Wild admits it, so it is owned at deck start.
     private const string PastCard = "AT_004";
-    // EX1_287 is Standard and unowned in a fresh profile: exactly one missing copy.
-    private const string UnownedCard = "EX1_287";
+    // CATA_452 is Standard and unowned in a fresh profile: exactly one missing copy.
+    private const string UnownedCard = "CATA_452";
 
     private static void WithProfile(string name, Action<LocalProfile> body)
     {

@@ -56,7 +56,7 @@ internal static class WildStartPastOwnedChecks
                 catch (InvalidOperationException) { refused = true; }
                 Check(refused, "the Standard channel must refuse a Past card");
                 var standard = LocalDecks.Get("mage").CardIds;
-                standard[0] = "EX1_287";
+                standard[0] = "CATA_452";
                 profile.SaveDeck("Standard unowned", "HERO_08", standard);
                 Check(!profile.IsDeckComplete(profile.CustomDeck.Id), "a Standard deck with an unowned card stays incomplete");
             }

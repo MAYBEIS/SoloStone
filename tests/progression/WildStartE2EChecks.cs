@@ -13,8 +13,8 @@ internal static class WildStartE2EChecks
     // AT_004 is a manifest Past card outside the Standard ledger; Wild admits it, Standard does not.
     private const string PastCard = "AT_004";
 
-    // EX1_287 is an unowned Standard card: the Standard channel must still refuse it.
-    private const string UnownedStandardCard = "EX1_287";
+    // CATA_452 is an unowned Standard card: the Standard channel must still refuse it.
+    private const string UnownedStandardCard = "CATA_452";
 
     // The refusal NativeUIProjection.ValidateStart raises when IsDeckComplete answers false.
     private const string IncompleteRefusal = "The saved deck is incomplete. Acquire missing cards before playing.";
@@ -28,7 +28,10 @@ internal static class WildStartE2EChecks
         var fixture = WildCards().Distinct().Where(c => c != PastCard).ToArray();
         profile.CommitChange(next => { foreach (string id in fixture) { if (next.Collection.All(row => row.Id != id)) next.Collection.Add(new LocalCardCount { Id = id, Count = 2, Acquired = 2 }); } return true; });
     }
-    private static string[] StandardCards() { var cards = LocalDecks.Get("mage").CardIds; cards[0] = UnownedStandardCard; return cards.ToArray(); }
+    // Change 122 made every retired-season card a Wild card, so the legacy shop deck is a Wild deck now: the
+    // Standard fixture takes a current-season catalogue deck instead.
+    private static List<string> StandardDeck() => LocalDecks.Get("test-standard-more-paladin").CardIds.ToList();
+    private static string[] StandardCards() { var cards = StandardDeck(); cards[0] = UnownedStandardCard; return cards.ToArray(); }
 
     // Only the advertised unowned card stays unowned, so the refusal names it and nothing else.
     private static void OwnStandardFixture(LocalProfile profile)
@@ -244,7 +247,7 @@ internal static class WildStartE2EChecks
             using (var profile = new LocalProfile(path))
             {
                 Check(!profile.PrefersWild, "premise: the profile plays Standard");
-                var cards = LocalDecks.Get("mage").CardIds;
+                var cards = StandardDeck();
                 cards[0] = outside;
                 var owned = cards.Distinct().Where(card => card != outside).ToArray();
                 profile.CommitChange(next => { foreach (string id in owned) { if (next.Collection.All(row => row.Id != id)) next.Collection.Add(new LocalCardCount { Id = id, Count = 2, Acquired = 2 }); } return true; });

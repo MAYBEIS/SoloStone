@@ -3128,9 +3128,9 @@ internal static class MissingDeckCardListChecks
     // keeps the collection jump the click already had. It is never a silent no-op.
     internal static void CollectionMissingEntry_NoCraftingEntrySaysSoReadably()
     {
-        // 改动96: EX1_008 is Wild-admitted (scope=Past), so the plain-wording fixture is a Standard card that has no
-        // crafting entry and no Wild admission.
-        const string PlainUncraftable = "EX1_287";
+        // 改动96/122: EX1_008 and then every past-season card became Wild-admitted, so the plain-wording fixture is now
+        // an Inactive-set card: no crafting entry and no Wild admission.
+        const string PlainUncraftable = "BE_044";
         // The fixture is really uncraftable, so "no entry" is a premise, not an assumption.
         Check(!LocalProfile.IsWildAdmittedCard(PlainUncraftable)
             && LocalCrafting.GetIneligibility(PlainUncraftable) != CraftIneligibility.None,

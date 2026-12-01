@@ -29,7 +29,8 @@ internal static class CraftingProjectionTests
         Check(wildRow.Count == 1 && wildRow[0].CardDef.Asset == GameUtils.TranslateCardIdToDbId("GVG_058")
             && wildRow[0].CardDef.Premium == 0 && wildRow[0].Count == 0 && wildRow[0].NumSeen == 0,
             "an unowned Wild-admitted card projects a zero-count stack with nothing seen");
-        Check(NativeUIProbe.CollectionPacket(new[] { new LocalCardCount { Id = "EX1_287", Count = 0 } }).Stacks.Count == 0,
+        // Change 122 admits EX1_287 to the Wild channel; BE_044 (Inactive set) is the unowned card outside it now.
+        Check(NativeUIProbe.CollectionPacket(new[] { new LocalCardCount { Id = "BE_044", Count = 0 } }).Stacks.Count == 0,
             "an unowned card outside the Wild channel still projects no stack");
         CollectionManager.Instance = new();
         CollectionManager.Instance.Counts["EX1_015"] = 1;
