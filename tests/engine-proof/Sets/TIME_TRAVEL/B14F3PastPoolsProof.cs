@@ -51,7 +51,15 @@ internal static class B14F3PastPoolsProof
         var wo = (Minion)Play(g,p,id);
         Core2026Proof.Check(wo.CantBeTargetedBySpells && wo.CantBeTargetedByHeroPowers, "Wo is Elusive");
         Play(g,p,"GAME_005"); var first = Choose(g,p);
-        Core2026Proof.Check(first.Card.Class == CardClass.SHAMAN, "empty Rogue Nature bucket falls back to Shaman");
+        // The Past pool now spans every retired season, so the current class may hold Nature spells
+        // (Rogue gained Naga-era ones); only an empty current-class bucket falls back to the printed Shaman class.
+        bool ownNature = g.OfflinePools.Past.Any(m =>
+        {
+            var card = Cards.FromId(m.CardId);
+            return card.Class == p.HeroClass && card[GameTag.SPELL_SCHOOL] == 4; // 4 = NATURE
+        });
+        Core2026Proof.Check(first.Card.Class == (ownNature ? p.HeroClass : CardClass.SHAMAN),
+            ownNature ? "current class fills the past Nature bucket" : "empty current-class Nature bucket falls back to Shaman");
         End(g); Play(g,p.Opponent,"GAME_005");
         Core2026Proof.Check(p.Choice==null,"opponent spell does not trigger Wo"); End(g);
         p.Hero.Card = Cards.FromId("HERO_06");

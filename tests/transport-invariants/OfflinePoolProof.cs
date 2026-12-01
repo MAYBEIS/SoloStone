@@ -105,7 +105,7 @@ internal static class OfflinePoolProof
         var source = Entity.FromCard(player, Cards.FromId(count == 2 ? "EX1_028" : "CS2_231"), zone: player.HandZone);
         var context = new EffectContext(game, player.Id, source.Id);
         var filter = count == 0 ? OfflinePoolTestRecipes.Empty : count == 1 ?
-            OfflinePoolFilter.Random(scope: PoolScope.Past, race: Race.PIRATE) : OfflinePoolTestRecipes.Past;
+            OfflinePoolTestRecipes.Pirate : OfflinePoolTestRecipes.Past;
         Check(context.Discover(filter) == (count > 0), "ordinary open count"); session.Flush();
         if (count == 0)
         {

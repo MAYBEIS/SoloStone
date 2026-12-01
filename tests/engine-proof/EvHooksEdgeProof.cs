@@ -133,6 +133,9 @@ internal static class EvHooksEdgeProof
         var full=Fixture();var o=full.Player1;var quest=(Spell)Play(full,o,"TLC_EVENT_400");
         QuestRules.Advance(quest,3);PoolPilotProof.FillHand(o);Pick(full);Pick(full);Drain(full);
         Check(o.HandZone.Count==10 && o.PendingQuestRewards.Count==0 && !o.HandZone.Any(e=>e.Card.Id=="ICC_828t"),"full-hand Sidequest reward lost without q12 waiting");
+        var rawWild=OfflineCardPools.Candidates(g,p.HeroClass,StormTheGatesPools.Beasts(PoolScope.Wild),120648).ToArray();
+        Check(rawWild.Any(card=>card.Text==null) && BuildABeast.StormCandidates(g,p,PoolScope.Wild,false).Length>0,
+            "the Wild beast pool exposes a text-less beast and the keyword marker scan stays null-safe");
         Console.WriteLine("POOL Storm Standard text="+BuildABeast.StormCandidates(g,p,PoolScope.Standard,true).Length
             +"; Wild keywords="+BuildABeast.StormCandidates(g,p,PoolScope.Wild,false).Length);
     }
