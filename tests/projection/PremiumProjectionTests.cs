@@ -83,6 +83,12 @@ internal static class PremiumProjectionTests
                 && stacks.Single(s => s.CardDef.Asset == hero && s.CardDef.Premium == 1).Count == 1
                 && stacks.GroupBy(s => (s.CardDef.Asset, s.CardDef.Premium)).All(group => group.Count() == 1),
                 "golden vanilla hero is its own premium stack next to the Normal hero");
+            // Change 121: the unowned Wild-admitted Past card is part of the collection projection as a Normal
+            // zero-count stack, so the collection page can list and browse it before it is ever owned.
+            Check(profile.TotalOwnedCount("GVG_058") == 0, "premise: the Past fixture is unowned in the projection fixture");
+            var pastStacks = stacks.Where(s => s.CardDef.Asset == GameUtils.TranslateCardIdToDbId("GVG_058")).ToArray();
+            Check(pastStacks.Length == 1 && pastStacks[0].CardDef.Premium == 0 && pastStacks[0].Count == 0
+                && pastStacks[0].NumSeen == 0, "an unowned Wild card projects exactly one unowned, unseen Normal stack");
             var reward = LocalClassRewards.Rewards.First(row => row.Hero == "HERO_08" && row.Premium == 1);
             Check(stacks.Single(s => s.CardDef.Asset == GameUtils.TranslateCardIdToDbId(reward.CardId) && s.CardDef.Premium == 1).Count == reward.Copies
                 && NativeUIProjection.TotalOwned(profile)[reward.CardId] == profile.TotalOwnedCount(reward.CardId),

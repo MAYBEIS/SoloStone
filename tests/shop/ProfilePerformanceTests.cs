@@ -37,7 +37,10 @@ internal static class ProfilePerformanceTests
             Id = data.NextCustomDeckId++, SortOrder = i, Name = "Performance " + i, Hero = "HERO_08",
             Cards = i % 3 == 0 ? recipeCards.ToList() : LocalDecks.Get("mage").CardIds.Take(i % 3 == 1 ? 30 : 12).ToList()
         });
-        data.Collection = Cards.All.Where(card => !LocalCardCatalog.IsCore(card.Id) && LocalProfile.KnownLedgerCard(card.Id))
+        // Every non-Core ledger card is owned at playset. Wild admission makes the past-season pool craftable too, so it must be
+        // owned here as well or the crafting probes below would meet unowned craftables the fixture never intends.
+        data.Collection = Cards.All.Where(card => !LocalCardCatalog.IsCore(card.Id)
+                && (LocalProfile.KnownLedgerCard(card.Id) || LocalProfile.IsWildAdmittedCard(card.Id)))
             .GroupBy(card => card.Id).Select(group => group.First()).Select(card => new LocalCardCount {
                 Id = card.Id, Count = LocalEconomy.PlayableCap(card), Acquired = LocalEconomy.PlayableCap(card)
             }).ToList();

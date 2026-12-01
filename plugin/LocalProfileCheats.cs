@@ -9,14 +9,18 @@ public sealed partial class LocalProfile
 {
     private const int DiamondQualityTag = 1932, SignatureQualityTag = 2589;
     // "All cards owned" = every card The Complete Works counts (the Standard collection, pack exclusions included) plus
-    // the supported/deckbuilding cards. Hero-type collection cards such as CATA_190h count; base hero portraits do not.
+    // the supported/deckbuilding cards, plus the Wild pool's Past cards: the collection lists them in both formats and
+    // the all-cards cheat owns what the collection can show. Hero-type collection cards such as CATA_190h count; base
+    // hero portraits do not.
     private static readonly Lazy<HashSet<string>> collectionCardIds = new Lazy<HashSet<string>>(() =>
         new HashSet<string>(LocalShop.StandardCollectionCards.Where(card => card != null).Select(card => card.Id), StringComparer.Ordinal));
     private static readonly Lazy<EngineCard[]> supportedCheatCards = new Lazy<EngineCard[]>(() => LocalCardCatalog.Supported
         .Concat(LocalDecks.LegalDeckbuildingCards)
         .Concat(FairPackRules.PackTypes.SelectMany(type => FairPackRules.Eligible(type, FairPackRules.RuleVersion)))
         .Concat(LocalShop.StandardCollectionCards)
-        .Where(card => card != null && card.Collectible && card.Implemented && LocalCardCatalog.InActiveMeta(card)
+        .Concat(LocalProfile.IsWildAdmittedCardIds().Select(Cards.FromId))
+        .Where(card => card != null && card.Collectible && card.Implemented
+            && (LocalCardCatalog.InActiveMeta(card) || LocalProfile.IsWildAdmittedCard(card.Id))
             && (card.Type != CardType.HERO || collectionCardIds.Value.Contains(card.Id) && !LocalCoreProgression.Heroes.Contains(card.Id)))
         .GroupBy(card => card.Id, StringComparer.Ordinal).Select(group => group.First())
         .OrderBy(card => card.Id, StringComparer.Ordinal).ToArray());

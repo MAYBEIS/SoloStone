@@ -63,9 +63,13 @@ internal static class NativeUIProjection
     internal static bool FormatSwitchNeedsRollback(bool requestedWild, bool rememberedWild) => requestedWild != rememberedWild;
 
 
-    // Native collection rows: every owned (card, version) plus one Normal copy of each cosmetic hero.
+    // Native collection rows: every owned (card, version), one Normal copy of each cosmetic hero, plus one unowned
+    // Normal row for every Wild-admitted Past card. The native client only shows a card the pool lists once the
+    // collection packet names it, so this zero-count row is what makes the pool entry a browsable gray card.
     internal static IEnumerable<LocalCardCount> CollectionStacks(LocalProfile profile) => profile.OwnedCards
-        .Concat(CosmeticHeroes(profile).Select(id => new LocalCardCount { Id = id, Count = 1 }));
+        .Concat(CosmeticHeroes(profile).Select(id => new LocalCardCount { Id = id, Count = 1 }))
+        .Concat(WildAdmittedIds().Where(id => profile.TotalOwnedCount(id) == 0)
+            .Select(id => new LocalCardCount { Id = id, Count = 0 }));
 
     internal sealed class DeckRow
     {
@@ -119,24 +123,13 @@ internal static class NativeUIProjection
     // Expose that set only for owned, admitted grants; card admission still governs its contents.
     internal static IEnumerable<int> DisplayableSetIds(IEnumerable<int> sets, IEnumerable<LocalCardCount> owned) =>
         DisplayableSetIds(sets).Concat(OwnedGrantOnlyIds(owned).Select(id => (int)SabberStoneCore.Model.Cards.FromId(id).Set)).Distinct();
-    // The collection manager's set list follows the same format gate as IsNativeCollectible: a set is Wild-only
-    // when every supported card in it is natively collectible only through the Wild channel, so a Standard picker
-    // that kept it would show a set of cards none of which can be added. Every other set — and the Inactive filter
-    // the union already applies — keeps the answer it had.
-    internal static IEnumerable<int> WildOnlyDisplayableSets(IEnumerable<string> supportedIds, LocalProfile profile) =>
-        supportedIds.Select(SabberStoneCore.Model.Cards.FromId).Where(card => card != null).GroupBy(card => (int)card.Set)
-            .Where(group => group.All(card => !IsNativeCollectible(card.Id, profile)))
-            .Select(group => group.Key).Distinct();
-    internal static IEnumerable<int> FormatGatedDisplayableSets(bool wild, IEnumerable<int> sets, IEnumerable<int> wildOnlySets) =>
-        wild ? sets : sets.Where(set => !wildOnlySets.Contains(set));
-    // The native set list is a snapshot taken when the collection is first published, and the picker and the
-    // collection's set filter switch Standard/Wild at runtime. Re-gate the list currently shown for the live format:
-    // the sets every supported card belongs to stay part of the input, so a set the Standard gate dropped comes back
-    // under Wild. Bootstrap and every runtime switch run this same entry point.
-    internal static IEnumerable<int> RefreshedDisplayableSets(bool wild, IEnumerable<int> shown, IEnumerable<int> supportedSets,
-            LocalProfile profile, IEnumerable<string> supportedIds) =>
-        FormatGatedDisplayableSets(wild, DisplayableSetIds(shown.Concat(supportedSets), profile.OwnedCards),
-            WildOnlyDisplayableSets(supportedIds, profile));
+    // The collection manager's set list is the collection page's card-set filter, not a deck-legality gate: the user
+    // browses every expansion in both formats, exactly as the original client does, so a Standard collection lists the
+    // Past sets too. Card admission and deck legality stay with IsNativeCollectible/IsNativeCollectibleInEditedDeck and
+    // OfflinePoolPolicy, so a Past card is listed yet a Standard deck slot still refuses it. The Inactive filter and the
+    // owned window admission the union applies are unchanged, and a runtime format switch refreshes the same list.
+    internal static IEnumerable<int> RefreshedDisplayableSets(IEnumerable<int> shown, IEnumerable<int> supportedSets,
+            LocalProfile profile) => DisplayableSetIds(shown.Concat(supportedSets), profile.OwnedCards);
     internal static IReadOnlyDictionary<string, int> CoreGrantCounts(IReadOnlyDictionary<string, int> owned,
         Func<string, int> nativeCount)
     {

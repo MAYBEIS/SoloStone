@@ -14,6 +14,11 @@ internal static class CraftingChecks
             ("CATA_493", 400, 200), ("CATA_458", 1600, 800) })
             Check(LocalCrafting.TryGetPrice(price.Item1, out int buy, out int sell)
                 && buy == price.Item2 && sell == price.Item3, "normal rarity prices: " + price.Item1 + " (" + LocalCrafting.GetIneligibility(price.Item1) + ")");
+        // Change 121: Wild-admitted Past cards are craftable at their own rarity (the Past pool: GVG_058 common, AT_004 epic).
+        foreach (var price in new[] { ("GVG_058", 40, 20), ("AT_004", 400, 200) })
+            Check(LocalCrafting.TryGetPrice(price.Item1, out int wildBuy, out int wildSell)
+                && wildBuy == price.Item2 && wildSell == price.Item3,
+                "Wild card price: " + price.Item1 + " (" + LocalCrafting.GetIneligibility(price.Item1) + ")");
         // Owner 2026-10-30: Fabled primaries and sideboard owners are ordinary craftable legendaries; companions are not.
         foreach (var card in LocalDecks.KnownBundleAndSideboardCards.Where(LocalCardCatalog.InActiveMeta))
             Check(card.Collectible ? LocalCrafting.TryGetPrice(card.Id, out int buy, out int sell) && buy == 1600 && sell == 800
@@ -26,7 +31,7 @@ internal static class CraftingChecks
             ("CS2_029", CraftIneligibility.FreeCard),
             ("EX1_007", CraftIneligibility.FreeCard),
             ("GVG_001", CraftIneligibility.NotInCraftableSets),
-            ("EX1_008", CraftIneligibility.NotInCraftableSets),
+            ("EX1_287", CraftIneligibility.NotInCraftableSets),
             ("HERO_08", CraftIneligibility.HeroOrNonCard),
             ("CS2_034", CraftIneligibility.HeroOrNonCard),
             ("TB_BaconUps_002", CraftIneligibility.Premium) }) {
@@ -126,7 +131,7 @@ internal static class CraftingChecks
         foreach (var rarity in new[] { ("CATA_452", LocalTokenRarity.Common), ("EDR_001", LocalTokenRarity.Rare),
             ("CATA_493", LocalTokenRarity.Epic), ("CATA_458", LocalTokenRarity.Legendary) })
             Check(LocalCrafting.TryGetTokenRarity(rarity.Item1, out var found) && found == rarity.Item2, "token rarity: " + rarity.Item1);
-        Check(!LocalCrafting.TryGetTokenRarity("CORE_EX1_012", out _) && !LocalCrafting.TryGetTokenRarity("EX1_008", out _)
+        Check(!LocalCrafting.TryGetTokenRarity("CORE_EX1_012", out _) && !LocalCrafting.TryGetTokenRarity("EX1_287", out _)
             && !LocalCrafting.TryGetTokenRarity(null, out _), "uncraftable cards take no token");
         var legendaryToken = new LocalCardTokens { Legendary = 1 };
         plan = LocalCrafting.PlanBatch(Tokened(0, "CATA_458", 0, legendaryToken), "CATA_458", CraftDirection.Craft, 1, 0);

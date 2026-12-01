@@ -29,6 +29,17 @@ internal static class CraftingLedgerTests
             "the pool adds only cards the ledger crafts");
         foreach (string id in LocalWelcomeGift.HistoricalCardIds.Where(id => !NativeUIProjection.Supported.Contains(id)))
             Check(!set.Contains(id), "unowned grant-only card stays out of the native pool: " + id);
+        // Change 121: Wild-admitted Past cards join the craftable ledger and the collection pool, so the collection lists
+        // them gray and the crafting page prices them; Standard deck slots still refuse them (checked by progression).
+        var past = new[] { "GVG_058", "AT_004" };
+        Check(past.All(LocalProfile.IsWildAdmittedCard), "premise: the Past fixtures are Wild-admitted");
+        Check(past.All(set.Contains), "the native pool lists every Wild-admitted Past card");
+        Check(past.All(id => LocalCrafting.CraftableCardIds.Contains(id) && LocalCrafting.GetIneligibility(id) == CraftIneligibility.None),
+            "Wild-admitted Past cards join the craftable ledger");
+        Check(LocalCrafting.TryGetPrice("GVG_058", out int commonWild, out int commonWildRefund) && commonWild == LocalCrafting.CommonCraft
+            && commonWildRefund == commonWild / 2
+            && LocalCrafting.TryGetPrice("AT_004", out int epicWild, out int epicWildRefund) && epicWild == LocalCrafting.EpicCraft
+            && epicWildRefund == epicWild / 2, "Past cards craft at their rarity price and disenchant for half");
         string giftDirectory = Path.Combine(root, "native-collection-welcome");
         Directory.CreateDirectory(giftDirectory);
         string giftPath = Path.Combine(giftDirectory, "profile.xml");
@@ -41,6 +52,22 @@ internal static class CraftingLedgerTests
             Check(LocalDecks.TestStandardCardIds.Where(id => profile.TotalOwnedCount(id) == 0).Take(50)
                 .All(id => NativeUIProjection.IsNativeCollectible(id, profile)), "unowned deck-slot cards stay natively collectible");
             Check(profile.GrantWelcomeIfNew() && profile.OwnedCount("BE_036") == 1, "fresh welcome owns admitted M.O.T.H.E.R.");
+            // Change 121: the projected collection lists the unowned Wild card as one Normal zero-count row, its Past set
+            // is in the table, and the Standard picker and deck slots still refuse it.
+            var stacks = NativeUIProjection.CollectionStacks(profile).ToArray();
+            Check(past.All(id => stacks.Count(row => row.Id == id && row.Premium == 0 && row.Count == 0) == 1),
+                "an unowned Wild-admitted card projects exactly one zero-count Normal collection row");
+            Check(!stacks.Any(row => row.Id == "EX1_287"),
+                "an unowned card outside the Wild channel gets no zero-count collection row");
+            int pastSet = (int)SabberStoneCore.Model.Cards.FromId("GVG_058").Set;
+            var displayed = NativeUIProjection.RefreshedDisplayableSets(new[] { pastSet }, new[] { pastSet }, profile).ToArray();
+            Check(displayed.Contains(pastSet), "a Standard collection table lists the Past expansion set");
+            Check(!NativeUIProjection.IsNativeCollectible("GVG_058", profile), "the Standard picker still refuses the Past card");
+            Check(NativeUIProjection.IsNativeCollectible("GVG_058", profile, true), "the Wild channel keeps the Past card collectible");
+            var standardDeck = LocalDecks.Get("mage").CardIds;
+            Check(!standardDeck.Any(LocalProfile.IsWildAdmittedCard), "premise: the Standard deck holds no Wild card");
+            Check(!NativeUIProjection.IsNativeCollectibleInEditedDeck("GVG_058", profile, false, () => standardDeck),
+                "a Standard deck slot still refuses the Past card");
         }
         using (var profile = new LocalProfile(giftPath))
         {
@@ -76,11 +103,58 @@ internal static class CraftingLedgerTests
         Console.WriteLine("PASS native collectible pool " + pool.Count + " ids (" + LocalCrafting.CraftableCardIds.Count + " craftable)");
     }
 
+    // Change 121 regression (tester A level): a Wild-admitted Past card prices and crafts, but the craft receipt check in
+    // LocalShop.ValidateCurrent still knew only KnownLedgerCard, so the commit succeeded and the NEXT load refused the save
+    // with "Invalid craft receipt." Craft, disenchant and the ledger's Undo receipt all write through that one check.
+    static void WildCraftReceipt(string root)
+    {
+        string path = Path.Combine(root, "craft-wild-receipt.xml");
+        using (var p = new LocalProfile(path)) p.SelectCardBack(0);
+        var seed = Read(path); seed.DustBalance = 100000; Write(path, seed);
+        Check(LocalProfile.IsWildAdmittedCard("AT_004") && !LocalProfile.KnownLedgerCard("AT_004"),
+            "premise: the Past fixture is admitted by the Wild channel only");
+        using (var p = new LocalProfile(path)) {
+            var plan = new LocalCraftingLedger(p).CommitBatch("AT_004", CraftDirection.Craft, 1, 0);
+            Check(plan.Ok && plan.Error == null && plan.DustDelta == -LocalCrafting.EpicCraft && p.OwnedCount("AT_004") == 1,
+                "a Wild-admitted Past card crafts for its epic price: " + plan.Error);
+        }
+        using (var p = new LocalProfile(path))
+            Check(p.OwnedCount("AT_004") == 1 && Read(path).CraftSequence == 1 && Read(path).LastCraft.Op == LocalCraftOp.Craft,
+                "the Wild craft receipt loads back after restart");
+        using (var p = new LocalProfile(path)) {
+            var plan = new LocalCraftingLedger(p).CommitBatch("AT_004", CraftDirection.Disenchant, 1, 1);
+            Check(plan.Ok && plan.DustDelta == LocalCrafting.EpicCraft / 2 && p.OwnedCount("AT_004") == 0,
+                "the Wild card disenchants for half its price");
+        }
+        using (var p = new LocalProfile(path))
+            Check(p.OwnedCount("AT_004") == 0 && Read(path).CraftSequence == 2 && Read(path).LastCraft.Op == LocalCraftOp.Disenchant,
+                "the Wild disenchant receipt loads back after restart");
+        using (var p = new LocalProfile(path))
+            Check(new LocalCraftingLedger(p).CommitBatch("AT_004", CraftDirection.Craft, 1, 0).Ok, "second Wild craft setup");
+        // The native client reverses a craft by issuing the opposite one, but a save may also carry the ledger's own Undo
+        // receipt; the receipt validator is the same entry point, so a Wild card must pass it there too.
+        var undo = Read(path);
+        undo.LastCraft = new LocalCraftReceipt { Sequence = undo.CraftSequence, Op = LocalCraftOp.Undo, DustDelta = 0,
+            Undoable = false, Cards = new List<LocalCraftCard> { new LocalCraftCard { CardId = "AT_004", Premium = 0, CountDelta = -1, AcquiredBefore = 1 } } };
+        string undoPath = path + ".undo.xml"; Write(undoPath, undo);
+        using (var p = new LocalProfile(undoPath)) Check(p.OwnedCount("AT_004") == 1, "an Undo receipt naming a Wild card loads");
+        foreach (var corruption in new Action<LocalCraftReceipt>[] {
+            r => r.Cards[0].CardId = "does-not-exist", r => r.Cards[0].Premium = 4, r => r.DustDelta = LocalCrafting.EpicCraft }) {
+            var bad = Read(path); corruption(bad.LastCraft);
+            string badPath = path + ".bad.xml"; Write(badPath, bad);
+            bool refused = false;
+            try { using var p = new LocalProfile(badPath); } catch (InvalidOperationException) { refused = true; }
+            Check(refused, "a malformed Wild craft receipt is still refused on load");
+        }
+        Console.WriteLine("PASS wild crafting receipts: craft, disenchant, undo and restart");
+    }
+
     internal static void Run(string root)
     {
         if (Path.DirectorySeparatorChar == '/' && root.StartsWith("/var/", StringComparison.Ordinal)) root = "/private" + root;
         assertions = 0;
         NativeCollectiblePool(root);
+        WildCraftReceipt(root);
         string Fresh(string name, long dust = 1000, Action<LocalProfileData> setup = null) {
             string path = Path.Combine(root, "craft-" + name + ".xml");
             using (var p = new LocalProfile(path)) p.SelectCardBack(0);
@@ -235,7 +309,7 @@ internal static class CraftingLedgerTests
             }
             using (var p = new LocalProfile(failed)) Check(Memory(p) == original && p.OwnedCount(Common, 1) == 0, "failed upgrade reload has no partial changes");
         }
-        foreach (string invalid in new[] { "CORE_CS2_029", "EX1_008", "does-not-exist" }) {
+        foreach (string invalid in new[] { "CORE_CS2_029", "EX1_287", "does-not-exist" }) {
             string invalidPath = Fresh("upgrade-invalid-" + invalid);
             using var p = new LocalProfile(invalidPath);
             Check(!LocalCrafting.TryGetUpgradePrice(invalid, out _), "Core, free and unknown cannot upgrade");
@@ -650,7 +724,7 @@ internal static class CraftingLedgerTests
             Check(ledger.CommitBatch(Common, CraftDirection.Craft, 1, 0).Ok && p.Acquired[Common] == 2, "recraft caps lifetime acquisition");
             Unchanged(p, path, () => ledger.CommitBatch(Common, CraftDirection.Craft, 1, 0)); // Stale view.
             Unchanged(p, path, () => ledger.CommitBatch(Common, CraftDirection.Craft, 2, 1));
-            Unchanged(p, path, () => ledger.CommitBatch("EX1_008", CraftDirection.Craft, 1, 0));
+            Unchanged(p, path, () => ledger.CommitBatch("EX1_287", CraftDirection.Craft, 1, 0));
             Unchanged(p, path, () => ledger.CommitMassDisenchant());
         }
         string poor = Fresh("poor", 39);
@@ -844,7 +918,7 @@ internal static class CraftingLedgerTests
         using (var p = new LocalProfile(tokenPath)) {
             var ledger = new LocalCraftingLedger(p);
             Check(ledger.CraftsWithToken(Legendary) && ledger.CraftsWithToken(Epic) && !ledger.CraftsWithToken(Common)
-                && !ledger.CraftsWithToken("CORE_EX1_012") && !ledger.CraftsWithToken("EX1_008"), "token eligibility by rarity and craftability");
+                && !ledger.CraftsWithToken("CORE_EX1_012") && !ledger.CraftsWithToken("EX1_287"), "token eligibility by rarity and craftability");
             var plan = ledger.CommitBatch(Legendary, CraftDirection.Craft, 1, 0);
             Check(plan.Ok && plan.DustDelta == 0 && plan.TokenRarity == LocalTokenRarity.Legendary && ledger.DustBalance == 100
                 && ledger.OwnedCount(Legendary) == 1 && p.Acquired[Legendary] == 1 && p.CardTokenCount(LocalTokenRarity.Legendary) == 1,
