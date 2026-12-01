@@ -1216,7 +1216,9 @@ public sealed partial class LocalProfile
                 throw new InvalidOperationException("Invalid craft token receipt.");
             if (craft.Sequence != p.CraftSequence || !Enum.IsDefined(typeof(LocalCraftOp), craft.Op)
                 || craft.Cards == null || craft.Cards.Count == 0 || craft.Cards.Any(c => c == null || c.CountDelta == 0
-                    || c.CardId == null || !(KnownLedgerCard(c.CardId) || (c.Premium != 0 && (p.PremiumCollection.Any(row => row.Id == c.CardId) || IsCollectibleCard(c.CardId)))) || c.AcquiredBefore < 0 || c.AcquiredBefore > MaximumPlayset
+                    // Wild admission is a channel parallel to KnownLedgerCard (change 121): a crafted Past card must keep
+                    // its receipt loadable, exactly like the collection rows LocalProfile.ValidateCurrent accepts.
+                    || c.CardId == null || !(KnownLedgerCard(c.CardId) || IsWildAdmittedCard(c.CardId) || (c.Premium != 0 && (p.PremiumCollection.Any(row => row.Id == c.CardId) || IsCollectibleCard(c.CardId)))) || c.AcquiredBefore < 0 || c.AcquiredBefore > MaximumPlayset
                     || c.Premium < 0 || c.Premium > 3 || (c.Premium != 0 && craft.Op != LocalCraftOp.Disenchant && craft.Op != LocalCraftOp.Upgrade))
                 || craft.Cards.Select(c => (c.CardId, c.Premium)).Distinct().Count() != craft.Cards.Count
                 || (craft.Op == LocalCraftOp.Craft && (craft.DustDelta >= 0 || craft.Cards.Any(c => c.CountDelta < 0)))

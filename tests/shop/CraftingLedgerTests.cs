@@ -103,11 +103,58 @@ internal static class CraftingLedgerTests
         Console.WriteLine("PASS native collectible pool " + pool.Count + " ids (" + LocalCrafting.CraftableCardIds.Count + " craftable)");
     }
 
+    // Change 121 regression (tester A level): a Wild-admitted Past card prices and crafts, but the craft receipt check in
+    // LocalShop.ValidateCurrent still knew only KnownLedgerCard, so the commit succeeded and the NEXT load refused the save
+    // with "Invalid craft receipt." Craft, disenchant and the ledger's Undo receipt all write through that one check.
+    static void WildCraftReceipt(string root)
+    {
+        string path = Path.Combine(root, "craft-wild-receipt.xml");
+        using (var p = new LocalProfile(path)) p.SelectCardBack(0);
+        var seed = Read(path); seed.DustBalance = 100000; Write(path, seed);
+        Check(LocalProfile.IsWildAdmittedCard("AT_004") && !LocalProfile.KnownLedgerCard("AT_004"),
+            "premise: the Past fixture is admitted by the Wild channel only");
+        using (var p = new LocalProfile(path)) {
+            var plan = new LocalCraftingLedger(p).CommitBatch("AT_004", CraftDirection.Craft, 1, 0);
+            Check(plan.Ok && plan.Error == null && plan.DustDelta == -LocalCrafting.EpicCraft && p.OwnedCount("AT_004") == 1,
+                "a Wild-admitted Past card crafts for its epic price: " + plan.Error);
+        }
+        using (var p = new LocalProfile(path))
+            Check(p.OwnedCount("AT_004") == 1 && Read(path).CraftSequence == 1 && Read(path).LastCraft.Op == LocalCraftOp.Craft,
+                "the Wild craft receipt loads back after restart");
+        using (var p = new LocalProfile(path)) {
+            var plan = new LocalCraftingLedger(p).CommitBatch("AT_004", CraftDirection.Disenchant, 1, 1);
+            Check(plan.Ok && plan.DustDelta == LocalCrafting.EpicCraft / 2 && p.OwnedCount("AT_004") == 0,
+                "the Wild card disenchants for half its price");
+        }
+        using (var p = new LocalProfile(path))
+            Check(p.OwnedCount("AT_004") == 0 && Read(path).CraftSequence == 2 && Read(path).LastCraft.Op == LocalCraftOp.Disenchant,
+                "the Wild disenchant receipt loads back after restart");
+        using (var p = new LocalProfile(path))
+            Check(new LocalCraftingLedger(p).CommitBatch("AT_004", CraftDirection.Craft, 1, 0).Ok, "second Wild craft setup");
+        // The native client reverses a craft by issuing the opposite one, but a save may also carry the ledger's own Undo
+        // receipt; the receipt validator is the same entry point, so a Wild card must pass it there too.
+        var undo = Read(path);
+        undo.LastCraft = new LocalCraftReceipt { Sequence = undo.CraftSequence, Op = LocalCraftOp.Undo, DustDelta = 0,
+            Undoable = false, Cards = new List<LocalCraftCard> { new LocalCraftCard { CardId = "AT_004", Premium = 0, CountDelta = -1, AcquiredBefore = 1 } } };
+        string undoPath = path + ".undo.xml"; Write(undoPath, undo);
+        using (var p = new LocalProfile(undoPath)) Check(p.OwnedCount("AT_004") == 1, "an Undo receipt naming a Wild card loads");
+        foreach (var corruption in new Action<LocalCraftReceipt>[] {
+            r => r.Cards[0].CardId = "does-not-exist", r => r.Cards[0].Premium = 4, r => r.DustDelta = LocalCrafting.EpicCraft }) {
+            var bad = Read(path); corruption(bad.LastCraft);
+            string badPath = path + ".bad.xml"; Write(badPath, bad);
+            bool refused = false;
+            try { using var p = new LocalProfile(badPath); } catch (InvalidOperationException) { refused = true; }
+            Check(refused, "a malformed Wild craft receipt is still refused on load");
+        }
+        Console.WriteLine("PASS wild crafting receipts: craft, disenchant, undo and restart");
+    }
+
     internal static void Run(string root)
     {
         if (Path.DirectorySeparatorChar == '/' && root.StartsWith("/var/", StringComparison.Ordinal)) root = "/private" + root;
         assertions = 0;
         NativeCollectiblePool(root);
+        WildCraftReceipt(root);
         string Fresh(string name, long dust = 1000, Action<LocalProfileData> setup = null) {
             string path = Path.Combine(root, "craft-" + name + ".xml");
             using (var p = new LocalProfile(path)) p.SelectCardBack(0);
