@@ -621,13 +621,14 @@ namespace SabberStoneCore.CardSets.Standard
 						EventMetaData temp = c.Game.CurrentEventData;
 						for (int i = 0; i < list.Count; i++)
 						{
-							// The attacks below skip the death phase, so an enemy minion killed by an
-							// earlier attacker stays on the board (and in BoardZone.Random) until the
-							// loop ends. Pick among the minions that are still alive, or a later
-							// attacker would swing at a corpse.
-							Minion[] alive = c.Opponent.BoardZone
-								.Where(minion => minion.Health > 0)
-								.ToArray();
+							// These attacks also skip the pre-attack phase, so this pick is the only
+							// legality check. BoardZone.GetAll(predicate) drops Untouchables (Dormant
+							// minions and permanents) before the predicate (BoardZone.cs:449-454), which
+							// a raw enumeration would skip; with deaths skipped, an enemy minion killed by
+							// an earlier attacker also stays on the board until the loop ends. Pick among
+							// the minions that are still legal targets, or a later attacker would swing
+							// at a sleeper or a corpse.
+							Minion[] alive = c.Opponent.BoardZone.GetAll(minion => minion.Health > 0);
 
 							if (alive.Length == 0) break;
 							Minion defender = alive[c.Game.Random.Next(alive.Length)];
