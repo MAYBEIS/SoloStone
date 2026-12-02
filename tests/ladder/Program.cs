@@ -637,7 +637,8 @@ try
     string deckPath = Path.Combine(root, "deck.xml");
     using (var store = new LocalProfile(deckPath))
     {
-        // Classic cards are Wild (#87), so the playable saved deck is built from the Standard cards a new profile owns.
+        // Classic cards are Wild (#87) and change 122 admits every retired-season card too, so the playable saved deck is
+        // built from the Standard cards a new profile owns and the unowned one from the Standard card catalogue.
         var stdMage = StandardDeckFixture.Deck(store, "HERO_08");
         var input = stdMage.ToList();
         store.SaveDeck("🔥 Mage", "HERO_08", input);
@@ -645,7 +646,12 @@ try
         var saved = store.CustomDeck;
         saved.Cards[0] = "bad";
         Check(store.CustomDeck.Cards[0] != "bad" && store.ResolveCustomDeck().Build().Count == 30, "saved deck escaped by reference");
-        store.SaveDeck("Frost", "HERO_08", LocalDecks.Get("mage-frost").CardIds);
+        // A Wild deck counts as complete without owning a single card, so the unowned fixture stays Standard: catalogue-only
+        // Mage cards a fresh profile has not unlocked.
+        var unownedMage = LocalCoreProgression.AvailableCards
+            .Where(card => card.Class.ToString() == "MAGE" && card.Rarity.ToString() != "LEGENDARY")
+            .Take(15).SelectMany(card => new[] { card.Id, card.Id }).ToList();
+        store.SaveDeck("Frost", "HERO_08", unownedMage);
         Check(!store.IsDeckComplete(store.CustomDeck.Id), "unowned deck saved incomplete");
         Reject(() => store.Begin("custom", "priest", 1), "incomplete deck match");
         store.SaveDeck("🔥 Mage", "HERO_08", stdMage);

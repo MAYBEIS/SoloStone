@@ -621,9 +621,16 @@ namespace SabberStoneCore.CardSets.Standard
 						EventMetaData temp = c.Game.CurrentEventData;
 						for (int i = 0; i < list.Count; i++)
 						{
-							Minion defender = c.Opponent.BoardZone.Random;
+							// The attacks below skip the death phase, so an enemy minion killed by an
+							// earlier attacker stays on the board (and in BoardZone.Random) until the
+							// loop ends. Pick among the minions that are still alive, or a later
+							// attacker would swing at a corpse.
+							Minion[] alive = c.Opponent.BoardZone
+								.Where(minion => minion.Health > 0)
+								.ToArray();
 
-							if (defender == null) break;
+							if (alive.Length == 0) break;
+							Minion defender = alive[c.Game.Random.Next(alive.Length)];
 							Generic.AttackBlock.Invoke(c, (ICharacter)list[i], defender, true, true);
 							c.NumOptionsPlayedThisTurn--;
 						}

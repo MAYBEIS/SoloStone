@@ -357,7 +357,10 @@ internal static class NativeUIProjection
         , StringComparer.Ordinal);
     private static readonly Dictionary<string, SabberStoneCore.Model.Card> PreviewCards = LocalDecks.CustomCards
         .Concat(LocalDecks.TestStandardCardIds.Select(SabberStoneCore.Model.Cards.FromId))
-        .Concat(LocalProfile.IsWildAdmittedCardIds().Select(SabberStoneCore.Model.Cards.FromId).Where(card => card != null))
+        // A quarantined card keeps a placeholder native identity: admitting it to the Wild channel must
+        // not make it previewable, or the client projects another card's stats and text onto it.
+        .Concat(LocalProfile.IsWildAdmittedCardIds().Where(id => !LocalCardCatalog.QuarantinedIds.Contains(id))
+            .Select(SabberStoneCore.Model.Cards.FromId).Where(card => card != null))
 #if ENGINE_SOURCE
         .Concat(SabberStoneCore.CardSets.Client.StandardSets.CollectibleIds.Select(SabberStoneCore.Model.Cards.FromId)
             .Where(card => card.Type == SabberStoneCore.Enums.CardType.LOCATION
