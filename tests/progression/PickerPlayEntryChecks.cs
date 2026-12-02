@@ -7,7 +7,7 @@ internal static class PickerPlayEntryChecks
     // AT_004 is a manifest Past card: Wild admits it, so it is owned at deck start.
     private const string PastCard = "AT_004";
     // EX1_287 is Standard and unowned in a fresh profile: exactly one missing copy.
-    private const string UnownedCard = "EX1_287";
+    private const string UnownedCard = "CATA_452";
     // EX1_008 is owned by the starter collection.
     private const string OwnedCard = "EX1_008";
 

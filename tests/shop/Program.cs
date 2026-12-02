@@ -326,12 +326,17 @@ try {
         Check(p.PackSequence == 0 && p.UnopenedPacks == 1 && p.PackCounters.All(c => c.Counters.PacksOpened == 0) && before.SequenceEqual(File.ReadAllBytes(path)), "pack atomic " + stage);
     }
     string incompletePath = Fresh("incomplete");
+    // Change 122 makes every retired-season collectible a Wild card, so the legacy starter decks are complete Wild decks
+    // now. A catalogue-only Standard deck stays unowned by a fresh profile and keeps this incomplete-deck check real.
+    var unownedMage = LocalCoreProgression.AvailableCards
+        .Where(card => card.Class.ToString() == "MAGE" && card.Rarity.ToString() != "LEGENDARY")
+        .Take(15).SelectMany(card => new[] { card.Id, card.Id }).ToList();
     using (var p = new LocalProfile(incompletePath)) {
-        p.SaveDeck("Missing cards", "HERO_08", LocalDecks.Get("mage-frost").CardIds);
+        p.SaveDeck("Missing cards", "HERO_08", unownedMage);
         Check(!p.IsDeckComplete(p.CustomDeck.Id), "incomplete saved");
         Reject(() => p.Begin("custom:" + p.CustomDeck.Id, "priest", 1), "incomplete match refused");
     }
-    using (var p = new LocalProfile(incompletePath)) Check(p.CustomDeck.Cards.SequenceEqual(LocalDecks.Get("mage-frost").CardIds), "incomplete unchanged on reload");
+    using (var p = new LocalProfile(incompletePath)) Check(p.CustomDeck.Cards.SequenceEqual(unownedMage), "incomplete unchanged on reload");
     string rewardsPath = Fresh("rewards");
     using (var p = new LocalProfile(rewardsPath)) {
         var match = p.Begin("mage", "priest", 2);

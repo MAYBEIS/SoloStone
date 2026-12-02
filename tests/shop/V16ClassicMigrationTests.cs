@@ -142,6 +142,10 @@ internal static class V16ClassicMigrationTests
     private static void BeatrixReprintCollision(Action<bool, string> check, string root)
     {
         const string beatrix = "JAIL_397", classic = "NEW1_023", core = "CORE_NEW1_023";
+        // Change 122 admits every Classic card to the Wild channel, so SaveDraft refuses a Classic sideboard pick, and the
+        // Beatrix slot also refuses a pick that the main deck holds. Save with a legal curated pick and write the Classic
+        // pick straight into the V15 bytes below, so the migrated save keeps the shape the gate predates.
+        const string legalPick = "JAIL_328";
         string path = Path.Combine(root, "v15-beatrix", "profile.xml");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         long classicInMain, classicInSideboard, distinctPick;
@@ -154,11 +158,16 @@ internal static class V16ClassicMigrationTests
                     new[] { new LocalSideboard { Source = beatrix, Cards = new List<string> { pick } } });
                 return draft.Id;
             }
+            // The save this test migrates predates the Wild sideboard gate, so the two Classic picks are saved with a legal
+            // curated pick and written into the bytes below; the Core pick is legal as it stands.
             classicInMain = SaveDraft("Classic in main", new[] { beatrix, classic }, core);
-            classicInSideboard = SaveDraft("Classic in sideboard", new[] { beatrix, core }, classic);
-            distinctPick = SaveDraft("Distinct pick", new[] { beatrix }, classic);
+            classicInSideboard = SaveDraft("Classic in sideboard", new[] { beatrix, core }, legalPick);
+            distinctPick = SaveDraft("Distinct pick", new[] { beatrix }, legalPick);
         }
         var before = Read(path);
+        // The save this test migrates predates the Wild sideboard gate: write the Classic pick straight into the bytes.
+        foreach (long id in new[] { classicInSideboard, distinctPick })
+            before.CustomDecks.Single(deck => deck.Id == id).Sideboards.Single().Cards[0] = classic;
         before.Version = 15;
         foreach (var deck in before.CustomDecks) deck.Format = null;
         before.Collection.Add(new LocalCardCount { Id = classic, Count = 1, Acquired = 1 });

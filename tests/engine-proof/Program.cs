@@ -123,6 +123,7 @@ if (args.Contains("--crushing-walls-only")) { CrushingWallsUntouchableEdgesProof
 if (args.Contains("--coliseum-untouchable-only")) { ColiseumUntouchableProof.Run(); return; }
 if (args.Contains("--windshear-untouchable-only")) { WindshearStormcallerProof.Run(); return; }
 if (args.Contains("--totemic-full-board-only")) { TotemicCallFullBoardProof.Run(); return; }
+if (args.Contains("--bot429-only")) { BOT_429Proof.Run(); return; }
 if (args.Contains("--untouchable-only"))
 {
     var untouchableFailures = new List<string>();
@@ -632,6 +633,7 @@ CrushingWallsUntouchableEdgesProof.Run();
 ColiseumUntouchableProof.Run();
 WindshearStormcallerProof.Run();
 TotemicCallFullBoardProof.Run();
+BOT_429Proof.Run();
 UntouchableBoardSourceCheck.Run();
 HistoryDisplayFairViewProof.Run();
 ReprintIdentityProof.Run();

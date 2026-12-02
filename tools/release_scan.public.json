@@ -5,7 +5,8 @@
     "CI: release_scan.py --public-rules tools/release_scan.public.json --allow-no-private-config --source . --skip-git, and --commits origin/main..HEAD for the identity-free commit checks.",
     "Waivers 1-5 are carried over from tools/release_export.json (same owner rulings). The `text` form only covers a hit whose own source line holds that text.",
     "In the git modes (hooks) the guard ignores media_allow, large_allow, card_data and allowed_emails from this file, and waivers of privacy, path, Blizzard, lab-path, IL, decompiler, game-dll, asset-bundle, forbidden-path and git rules: those come from the private lab config. The hooks also refuse unless the sha256 of this file, release_scan.py, privacy_scan.py and installer/stage.py match the pins in private/guard_rails.json (guard_rails.py repin, after review).",
-    "Spelled with \\u0020 / \\u0040 escapes where a banned phrase or e-mail address appears, so this file passes its own scan; JSON readers see the plain text. A waiver's count caps it at that many hits per file."
+    "Spelled with \\u0020 / \\u0040 escapes where a banned phrase or e-mail address appears, so this file passes its own scan; JSON readers see the plain text. A waiver's count caps it at that many hits per file.",
+    "large_allow: tests/goldens/classic-source.json is the exported classic card source; engine/SabberStoneCore/resources/Data/OfflinePoolCatalog.xml is the engine's offline pool catalog after the full-season Past card registration — 全赛季 Past 卡登记后的引擎资源，合法数据文件，非私密内容."
   ],
   "allowed_emails": [
     "KirillLoves\u0040proton.me"
@@ -17,7 +18,8 @@
     "data/carddb/**"
   ],
   "large_allow": [
-    "tests/goldens/classic-source.json"
+    "tests/goldens/classic-source.json",
+    "engine/SabberStoneCore/resources/Data/OfflinePoolCatalog.xml"
   ],
   "waivers": [
     {

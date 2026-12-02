@@ -29,7 +29,8 @@ internal static class CraftingProjectionTests
         Check(wildRow.Count == 1 && wildRow[0].CardDef.Asset == GameUtils.TranslateCardIdToDbId("GVG_058")
             && wildRow[0].CardDef.Premium == 0 && wildRow[0].Count == 0 && wildRow[0].NumSeen == 0,
             "an unowned Wild-admitted card projects a zero-count stack with nothing seen");
-        Check(NativeUIProbe.CollectionPacket(new[] { new LocalCardCount { Id = "EX1_287", Count = 0 } }).Stacks.Count == 0,
+        // Change 122 admits EX1_287 to the Wild channel; BE_044 (Inactive set) is the unowned card outside it now.
+        Check(NativeUIProbe.CollectionPacket(new[] { new LocalCardCount { Id = "BE_044", Count = 0 } }).Stacks.Count == 0,
             "an unowned card outside the Wild channel still projects no stack");
         CollectionManager.Instance = new();
         CollectionManager.Instance.Counts["EX1_015"] = 1;
@@ -49,7 +50,9 @@ internal static class CraftingProjectionTests
         {
             var saved = new LocalCustomDeck { Id = loaner ? 910000002 : 910000010, Name = loaner ? "Loaner: Recipe" : "Recipe", Hero = fabled ? "HERO_07" : "HERO_04",
                 Cards = fabled ? new[] { "TIME_005" }.Concat(SabberStoneCore.Actions.FabledRules.Bundle("TIME_005")).Append("CS2_182").ToList() : new() { "JAIL_397", "CS2_182" },
-                Sideboards = fabled ? new() : new() { new() { Source = "JAIL_397", Cards = new() { "EX1_015" } } } };
+                // Change 122 admits every Classic card to the Wild channel, so a saved Standard draft can no longer hold
+                // EX1_015 in its sideboard; the recipe keeps the curated Scarlet Bruiser pick the engine accepts for Beatrix.
+                Sideboards = fabled ? new() : new() { new() { Source = "JAIL_397", Cards = new() { "JAIL_328" } } } };
             string path = Path.Combine(root, $"{loaner}-{fabled}.xml");
             using var profile = new LocalProfile(path);
             if (!loaner)
@@ -137,15 +140,20 @@ internal static class CraftingProjectionTests
             using var profile = new LocalProfile(editedPath);
             // The unsaved Golden slots below are owned: since e81a1caca crafting re-projects an edited deck only when a
             // slot's version is no longer owned (AssignOwnedPremiums), so owned exact premiums must survive untouched.
+            // Change 122 admits every Classic card to the Wild channel, so a saved Standard draft can no longer hold
+            // EX1_015 in Beatrix's sideboard; the slot keeps a Standard pick the engine accepts for her.
+            string side = LocalShop.StandardCollectionCards.First(candidate => candidate.Rarity != SabberStoneCore.Enums.Rarity.LEGENDARY
+                && SabberStoneCore.Actions.DeckbuildingRules.Eligible("JAIL_397", candidate, SabberStoneCore.Enums.FormatType.FT_WILD)
+                && !LocalProfile.IsWildAdmittedCard(candidate.Id)).Id;
             profile.CommitChange(next => {
-                foreach (string id in new[] { fabled ? "TIME_005" : "JAIL_397", "EX1_015" })
+                foreach (string id in new[] { fabled ? "TIME_005" : "JAIL_397", side })
                     next.PremiumCollection.Add(new LocalCardCount { Id = id, Premium = 1, Count = 1, Acquired = 1 });
                 return true;
             });
             var draft = profile.CreateDraft("Edited", fabled ? "HERO_07" : "HERO_04");
             var cards = fabled ? new[] { "TIME_005" }.Concat(SabberStoneCore.Actions.FabledRules.Bundle("TIME_005")).Append("CS2_182").ToList()
                 : new List<string> { "JAIL_397", "CS2_182" };
-            var sides = fabled ? new List<LocalSideboard>() : new() { new() { Source = "JAIL_397", Cards = new() { "EX1_015" } } };
+            var sides = fabled ? new List<LocalSideboard>() : new() { new() { Source = "JAIL_397", Cards = new() { side } } };
             profile.SaveDraft(draft.Id, draft.Name, draft.Hero, cards, draft.SortOrder, sides);
             var saved = profile.GetDraft(draft.Id);
             string before = Xml(saved);

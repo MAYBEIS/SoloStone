@@ -22,6 +22,9 @@ internal static class OfflinePoolTestRecipes
     // Small-pool fixtures use the three five-cost Past members, independent of later admissions.
     internal static readonly OfflinePoolFilter Past = OfflinePoolDeclarations.PastFiveCostMinion();
     internal static readonly OfflinePoolFilter Empty = OfflinePoolFilter.Discover(minCost: 999);
+    // The pinned snapshot keeps one five-cost pirate; a curated unknown identity keeps an installed-catalog pool empty.
+    internal static readonly OfflinePoolFilter Pirate = OfflinePoolFilter.Random(scope: PoolScope.Past, race: Race.PIRATE);
+    internal static readonly OfflinePoolFilter NoCards = new OfflinePoolFilter(PoolScope.Past, cardIds: new[] { "NO_SUCH_PAST_CARD" });
     internal static readonly DecisionBattlecryTask Dynamic = new("proof/offline-pool/dynamic/v1",
         new Cost(5), new DiscoverThenContinueTask(Past, PoolCostBinding.StackNumber), new Collect(),
         new Cost(1), new DiscoverThenContinueTask(OfflinePoolFilter.Random(type: CardType.SPELL), PoolCostBinding.StackNumber),
@@ -38,7 +41,7 @@ internal static class OfflinePoolTestRecipes
         var slots = (IList<OfflinePoolDeclaration>)typeof(ReadOnlyCollection<OfflinePoolDeclaration>)
             .GetProperty("Items", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(OfflinePoolDeclarations.Cards);
         var original = slots.ToArray();
-        var filters = new[] { Past, Empty, OfflinePoolFilter.Random(scope: PoolScope.Past, race: Race.PIRATE),
+        var filters = new[] { Past, Empty, Pirate, NoCards,
             OfflinePoolFilter.Discover(), OfflinePoolFilter.Random() };
         var pools = filters.Select((f, i) => new PoolRequirement("proof-" + i, f, new[] { "NEUTRAL" })).Concat(new[] {
             new PoolRequirement("dynamic-past", Past, new[] { "NEUTRAL" }, PoolCostBinding.StackNumber, 5),

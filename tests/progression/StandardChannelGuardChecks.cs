@@ -20,13 +20,15 @@ internal static class StandardChannelGuardChecks
 
     // The catalog split is pinned on purpose (tests/engine-proof/WildPoolSupersetProof.cs:14-17): a card data sync
     // that moves a card between the pools has to be reviewed, not silently accepted by this guard.
+    // 改动122 registers the whole retired seasons in the Past pool, so Past moved from 108 to 1990 and Wild from
+    // 1247 to Standard plus Past (3129). Standard and Inactive are untouched.
     private const int StandardCount = 1139;
-    private const int PastCount = 108;
-    private const int WildCount = 1247;
+    private const int PastCount = 1990;
+    private const int WildCount = 3129;
     private const int InactiveCount = 130;
 
-    // A. The Wild work left the pool split exactly as it was: Standard 1139, Past 108, Inactive 130, and the three
-    // lists still partition the catalog with Wild being Standard plus Past.
+    // A. The pool split is pinned: Standard 1139, Past 1990 (改动122), Inactive 130, and the three lists still
+    // partition the catalog with Wild being Standard plus Past.
     internal static void StandardChannel_PoolSplitUnchanged()
     {
         var policy = OfflinePoolPolicy.Load();

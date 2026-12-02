@@ -14,6 +14,18 @@ internal static class WildStartChecks
     // sideboard rule in every format: only the Wild admission gate can keep it out of a Standard deck.
     private const string PastSideCard = "GVG_058";
 
+    // Change 122 made every retired-season collectible card a Wild card, so the legacy starter decks
+    // (LocalDecks.Get("mage") / Get("paladin")) are Wild decks now. The cases that need a deck holding no Wild
+    // card at all take a current-season catalogue deck instead.
+    private static List<string> StandardDeck() => LocalDecks.Get("test-standard-more-paladin").CardIds.ToList();
+
+    // The rebuild's fast path needs every main-deck card to be a catalogue card. After change 122 the Standard
+    // catalogue cards are the Core unlocks alone, so this legal paladin deck of them is the fast-path fixture.
+    private static List<string> CatalogueOnlyDeck() =>
+        LocalCoreProgression.AvailableCards
+            .Where(card => card.Class.ToString() == "PALADIN" && card.Rarity.ToString() != "LEGENDARY")
+            .Take(15).SelectMany(card => new[] { card.Id, card.Id }).ToList();
+
     // #87 moved Classic and Basic cards out of Standard and puts a Core starter in a new profile's collection, so a
     // new save no longer owns the shop deck. The fixture stands for a player who owns it; the Past card alone stays
     // unowned, which is exactly what the Wild admission channel must cover.
@@ -55,7 +67,7 @@ internal static class WildStartChecks
             using (var profile = new LocalProfile(path))
             {
                 var cards = LocalDecks.Get("mage").CardIds;
-                cards[0] = "EX1_287";
+                cards[0] = "CATA_452";
                 profile.SaveDeck("Standard start", "HERO_08", cards);
                 Check(!profile.IsDeckComplete(profile.CustomDeck.Id), "Standard deck with an unowned card must stay incomplete");
             }
@@ -73,10 +85,10 @@ internal static class WildStartChecks
             string path = Path.Combine(root, "owned.xml");
             using (var profile = new LocalProfile(path))
             {
-                var owned = NativeUIProjection.StartOwned(profile, new[] { PastCard, "EX1_287" });
+                var owned = NativeUIProjection.StartOwned(profile, new[] { PastCard, "CATA_452" });
                 Check(owned.TryGetValue(PastCard, out int wild) && wild >= LocalEconomy.MaximumPlayset,
                     "StartOwned must raise a Wild-admitted card to a playset");
-                Check(!owned.TryGetValue("EX1_287", out int standard) || standard == 0,
+                Check(!owned.TryGetValue("CATA_452", out int standard) || standard == 0,
                     "StartOwned must not raise a Standard card");
             }
         }
@@ -87,7 +99,7 @@ internal static class WildStartChecks
     internal static void WildStart_EditorOwnsOnlyWildCards()
     {
         Check(NativeUIProjection.WildOwnsCard(PastCard), "the editor must own a Wild-admitted card");
-        Check(!NativeUIProjection.WildOwnsCard("EX1_287"), "the editor must not own an unowned Standard card");
+        Check(!NativeUIProjection.WildOwnsCard("CATA_452"), "the editor must not own an unowned Standard card");
         Check(!NativeUIProjection.WildOwnsCard(null), "the editor must not own a null card id");
     }
 
@@ -274,7 +286,7 @@ internal static class WildStartChecks
                 Check(!NativeUIProjection.DeckOwned(ids, NativeUIProjection.TotalOwned(profile)),
                     "the picker does not own a Wild deck through the ledger");
                 var standard = LocalDecks.Get("mage").CardIds;
-                standard[0] = "EX1_287";
+                standard[0] = "CATA_452";
                 Check(!NativeUIProjection.DeckOwned(standard.ToArray(), NativeUIProjection.StartOwned(profile, standard)),
                     "the Wild channel does not own an unowned Standard card");
             }
@@ -395,7 +407,7 @@ internal static class WildStartChecks
                 var cards = fixture.CardIds.Where(LocalProfile.KnownLedgerCard).ToList();
                 Check(cards.Count == 27 && cards.Contains("JAIL_397"), "premise: the paladin loaner keeps a legal main deck");
                 cards.Add("CATA_479");
-                foreach (string id in LocalDecks.Get("paladin").CardIds)
+                foreach (string id in StandardDeck())
                     if (cards.Count < 30 && !cards.Contains(id) && LocalProfile.KnownLedgerCard(id)) cards.Add(id);
                 Check(cards.Count == 30, "premise: the fixture pads to a complete main deck");
                 Check(cards.Any(id => LocalProfile.KnownLedgerCard(id) && !LocalDecks.IsCustomCard(id)),
@@ -429,7 +441,9 @@ internal static class WildStartChecks
             {
                 Check(!profile.PrefersWild, "premise: the profile plays Standard");
                 // A deck of catalogue cards only: the rebuild takes its fast path, which never calls ValidateDeck.
-                var cards = LocalDecks.Get("paladin").CardIds.ToList();
+                // Change 122 made every retired-season card a Wild card, so the Standard catalogue cards that remain
+                // are the Core unlocks: a Core-only deck is the fast-path fixture.
+                var cards = CatalogueOnlyDeck();
                 var outsideCatalog = cards.Where(id => !LocalDecks.IsCustomCard(id)).ToArray();
                 Check(cards.Count == 30 && outsideCatalog.Length == 0,
                     "premise: the main deck holds only custom cards: " + string.Join(",", outsideCatalog));
@@ -461,15 +475,15 @@ internal static class WildStartChecks
         try
         {
             Check(LocalProfile.Bound == null, "premise: a cold start has no bound save");
-            var fixture = LocalDecks.Get("paladin");
-            var cards = fixture.CardIds;
+            const string hero = "HERO_04";
+            var cards = CatalogueOnlyDeck();
             cards[0] = "JAIL_397";
             Check(cards.Count == 30, "premise: the snapshot main deck is complete");
             Check(cards.All(LocalDecks.IsCustomCard), "premise: the snapshot main deck holds only custom cards");
             Check(!cards.Any(LocalProfile.IsWildAdmittedCard), "premise: the snapshot main deck holds no Wild card");
             Check(LocalProfile.IsWildAdmittedCard(PastSideCard), "premise: the sideboard fixture is Wild-admitted");
             string wildPath = Path.Combine(root, "wild-legend.xml");
-            WriteLegendSnapshot(wildPath, WildRules.Mode, fixture.Hero, cards);
+            WriteLegendSnapshot(wildPath, WildRules.Mode, hero, cards);
             // Read the fixture back from disk: if the sideboard row never reached the file the load assertion below
             // would fail for the wrong reason, so pin the saved state itself first.
             LocalProfileData saved;
@@ -484,7 +498,7 @@ internal static class WildStartChecks
                     "the sideboard survives a cold Legend load");
             }
             string standardPath = Path.Combine(root, "standard-legend.xml");
-            WriteLegendSnapshot(standardPath, null, fixture.Hero, cards);
+            WriteLegendSnapshot(standardPath, null, hero, cards);
             bool rejected = false;
             try { using (new LocalProfile(standardPath)) { } }
             catch (InvalidOperationException error)
@@ -518,18 +532,18 @@ internal static class WildStartChecks
     {
         Check(LocalProfile.IsWildAdmittedCard(PastCard), "premise: the main-deck fixture is Wild-admitted");
         Check(LocalProfile.IsWildAdmittedCard(PastSideCard), "premise: the gate fixture is Wild-admitted");
-        Check(!LocalProfile.IsWildAdmittedCard("EX1_287"), "premise: the Standard fixture is not Wild-admitted");
+        Check(!LocalProfile.IsWildAdmittedCard("CATA_452"), "premise: the Standard fixture is not Wild-admitted");
         var wildDeck = LocalDecks.Get("mage").CardIds;
         wildDeck[0] = PastCard;
         Check(NativeUIProjection.WildOwnsCardInDeck(false, wildDeck, PastSideCard),
             "a Wild deck owns an admitted card while the picker is Standard");
         Check(NativeUIProjection.WildOwnsCardInDeck(true, wildDeck, PastSideCard),
             "a Wild deck owns an admitted card while the picker is Wild");
-        var standardDeck = LocalDecks.Get("mage").CardIds;
+        var standardDeck = StandardDeck();
         Check(!standardDeck.Any(LocalProfile.IsWildAdmittedCard), "premise: the Standard fixture holds no Wild card");
         Check(!NativeUIProjection.WildOwnsCardInDeck(false, standardDeck, PastSideCard),
             "a Standard deck must not own a Wild card through the deck channel");
-        Check(!NativeUIProjection.WildOwnsCardInDeck(true, standardDeck, "EX1_287"),
+        Check(!NativeUIProjection.WildOwnsCardInDeck(true, standardDeck, "CATA_452"),
             "the Wild picker must not own a Standard card");
         Check(NativeUIProjection.WildOwnsCardInDeck(true, standardDeck, PastSideCard),
             "the Wild picker opens the first Past card of a deck that holds none yet");
@@ -551,8 +565,8 @@ internal static class WildStartChecks
             using (var profile = new LocalProfile(Path.Combine(root, "collectible.xml")))
             {
                 Check(LocalProfile.IsWildAdmittedCard(PastCard), "premise: the collectibility fixture is Wild-admitted");
-                Check(!LocalProfile.IsWildAdmittedCard("EX1_287"), "premise: the Standard fixture is not Wild-admitted");
-                var standardDeck = LocalDecks.Get("mage").CardIds;
+                Check(!LocalProfile.IsWildAdmittedCard("CATA_452"), "premise: the Standard fixture is not Wild-admitted");
+                var standardDeck = StandardDeck();
                 Check(!standardDeck.Any(LocalProfile.IsWildAdmittedCard), "premise: the Standard deck holds no Wild card");
                 Check(!NativeUIProjection.IsNativeCollectible(PastCard, profile),
                     "a Standard collection must not call a Past card natively collectible");
@@ -566,11 +580,11 @@ internal static class WildStartChecks
                     "a Wild deck being edited under a Standard picker keeps its Past card listed");
                 Check(NativeUIProjection.IsNativeCollectibleInEditedDeck(PastCard, profile, true, () => null),
                     "the Wild picker opens the first Past card of a deck that holds none yet");
-                Check(NativeUIProjection.IsNativeCollectible("EX1_287", profile),
+                Check(NativeUIProjection.IsNativeCollectible("CATA_452", profile),
                     "premise: the Standard fixture stays collectible under Standard");
-                Check(NativeUIProjection.IsNativeCollectible("EX1_287", profile)
-                    == NativeUIProjection.IsNativeCollectible("EX1_287", profile, true),
-                    "the format must not change a card that is not Wild-admitted: EX1_287");
+                Check(NativeUIProjection.IsNativeCollectible("CATA_452", profile)
+                    == NativeUIProjection.IsNativeCollectible("CATA_452", profile, true),
+                    "the format must not change a card that is not Wild-admitted: CATA_452");
                 Check(NativeUIProjection.IsNativeCollectible(standardDeck[0], profile)
                     == NativeUIProjection.IsNativeCollectible(standardDeck[0], profile, true),
                     "the format must not change a Standard card: " + standardDeck[0]);
@@ -598,7 +612,7 @@ internal static class WildStartChecks
                 var wildDeck = LocalDecks.Get("mage").CardIds;
                 wildDeck[0] = PastCard;
                 Check(wildDeck.Contains(PastCard), "premise: the Wild deck fixture holds a Past card");
-                var standardDeck = LocalDecks.Get("mage").CardIds;
+                var standardDeck = StandardDeck();
                 Check(!standardDeck.Any(LocalProfile.IsWildAdmittedCard), "premise: the Standard deck holds no Wild card");
                 foreach (bool pickerWild in new[] { false, true })
                 foreach (bool deckWild in new[] { false, true })
@@ -709,7 +723,7 @@ internal static class WildStartChecks
                     "a Standard picker still refuses the Past card while its set is listed");
                 Check(NativeUIProjection.IsNativeCollectible(PastSideCard, profile, true),
                     "the Wild channel keeps the Past card collectible");
-                var standardDeck = LocalDecks.Get("mage").CardIds;
+                var standardDeck = StandardDeck();
                 Check(!standardDeck.Any(LocalProfile.IsWildAdmittedCard), "premise: the Standard deck holds no Wild card");
                 Check(!NativeUIProjection.IsNativeCollectibleInEditedDeck(PastSideCard, profile, false, () => standardDeck),
                     "a Standard deck slot still refuses the Past card while its set is listed");

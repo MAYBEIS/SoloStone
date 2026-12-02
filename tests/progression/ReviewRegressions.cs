@@ -60,6 +60,9 @@ internal static class ReviewRegressions
                 LocalDecks.Draft(draft.Name, draft.Hero, draft.Cards);
                 Check(!NativeUIProjection.ValidateDraftProjection(id, draft.Name, draft.Hero, cards.ToArray(),
                     draft.Name, draft.Hero, cards.ToArray(), profile.Collection), "old mixed draft marked playable");
+                // The stored draft keeps its over-cap snapshot; a deck being played or saved must respect the combined cap.
+                LocalShop.ValidateDeck(draft.Name, draft.Hero, cards.ToArray(), null, false, stored: true, standardOnly: false, wild: true);
+                Reject(() => LocalShop.ValidateDeck(draft.Name, draft.Hero, cards.ToArray(), null, true, stored: false, standardOnly: false, wild: true));
                 Reject(() => NativeUIProjection.ValidateCustomSelection(id, draft.Hero, cards.ToArray(),
                     draft.Hero, cards.ToArray(), profile.Collection.ToDictionary(pair => pair.Key, pair => pair.Value)));
             }

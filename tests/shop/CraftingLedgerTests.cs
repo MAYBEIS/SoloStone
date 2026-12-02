@@ -57,14 +57,16 @@ internal static class CraftingLedgerTests
             var stacks = NativeUIProjection.CollectionStacks(profile).ToArray();
             Check(past.All(id => stacks.Count(row => row.Id == id && row.Premium == 0 && row.Count == 0) == 1),
                 "an unowned Wild-admitted card projects exactly one zero-count Normal collection row");
-            Check(!stacks.Any(row => row.Id == "EX1_287"),
+            // Change 122 moved EX1_287 into the Wild channel; BE_044 (Inactive set) is the card outside it now.
+            Check(!stacks.Any(row => row.Id == "BE_044"),
                 "an unowned card outside the Wild channel gets no zero-count collection row");
             int pastSet = (int)SabberStoneCore.Model.Cards.FromId("GVG_058").Set;
             var displayed = NativeUIProjection.RefreshedDisplayableSets(new[] { pastSet }, new[] { pastSet }, profile).ToArray();
             Check(displayed.Contains(pastSet), "a Standard collection table lists the Past expansion set");
             Check(!NativeUIProjection.IsNativeCollectible("GVG_058", profile), "the Standard picker still refuses the Past card");
             Check(NativeUIProjection.IsNativeCollectible("GVG_058", profile, true), "the Wild channel keeps the Past card collectible");
-            var standardDeck = LocalDecks.Get("mage").CardIds;
+            // Change 122 made the legacy shop deck a Wild deck: take a current-season catalogue deck instead.
+            var standardDeck = LocalDecks.Get("test-standard-more-paladin").CardIds;
             Check(!standardDeck.Any(LocalProfile.IsWildAdmittedCard), "premise: the Standard deck holds no Wild card");
             Check(!NativeUIProjection.IsNativeCollectibleInEditedDeck("GVG_058", profile, false, () => standardDeck),
                 "a Standard deck slot still refuses the Past card");
@@ -309,10 +311,10 @@ internal static class CraftingLedgerTests
             }
             using (var p = new LocalProfile(failed)) Check(Memory(p) == original && p.OwnedCount(Common, 1) == 0, "failed upgrade reload has no partial changes");
         }
-        foreach (string invalid in new[] { "CORE_CS2_029", "EX1_287", "does-not-exist" }) {
+        foreach (string invalid in new[] { "CORE_CS2_029", "BE_044", "does-not-exist" }) {
             string invalidPath = Fresh("upgrade-invalid-" + invalid);
             using var p = new LocalProfile(invalidPath);
-            Check(!LocalCrafting.TryGetUpgradePrice(invalid, out _), "Core, free and unknown cannot upgrade");
+            Check(!LocalCrafting.TryGetUpgradePrice(invalid, out _), "Core, inactive-set and unknown cards cannot upgrade");
             Unchanged(p, invalidPath, () => LocalCrafting.CommitUpgrade(p, invalid, 1, p.OwnedCount(invalid), 0));
         }
         string unavailablePath = Fresh("upgrade-unavailable", setup: d => d.Collection.Add(new LocalCardCount { Id = Common, Count = 1, Acquired = 1 }));
@@ -724,7 +726,7 @@ internal static class CraftingLedgerTests
             Check(ledger.CommitBatch(Common, CraftDirection.Craft, 1, 0).Ok && p.Acquired[Common] == 2, "recraft caps lifetime acquisition");
             Unchanged(p, path, () => ledger.CommitBatch(Common, CraftDirection.Craft, 1, 0)); // Stale view.
             Unchanged(p, path, () => ledger.CommitBatch(Common, CraftDirection.Craft, 2, 1));
-            Unchanged(p, path, () => ledger.CommitBatch("EX1_287", CraftDirection.Craft, 1, 0));
+            Unchanged(p, path, () => ledger.CommitBatch("BE_044", CraftDirection.Craft, 1, 0));
             Unchanged(p, path, () => ledger.CommitMassDisenchant());
         }
         string poor = Fresh("poor", 39);
@@ -918,7 +920,7 @@ internal static class CraftingLedgerTests
         using (var p = new LocalProfile(tokenPath)) {
             var ledger = new LocalCraftingLedger(p);
             Check(ledger.CraftsWithToken(Legendary) && ledger.CraftsWithToken(Epic) && !ledger.CraftsWithToken(Common)
-                && !ledger.CraftsWithToken("CORE_EX1_012") && !ledger.CraftsWithToken("EX1_287"), "token eligibility by rarity and craftability");
+                && !ledger.CraftsWithToken("CORE_EX1_012") && !ledger.CraftsWithToken("BE_044"), "token eligibility by rarity and craftability");
             var plan = ledger.CommitBatch(Legendary, CraftDirection.Craft, 1, 0);
             Check(plan.Ok && plan.DustDelta == 0 && plan.TokenRarity == LocalTokenRarity.Legendary && ledger.DustBalance == 100
                 && ledger.OwnedCount(Legendary) == 1 && p.Acquired[Legendary] == 1 && p.CardTokenCount(LocalTokenRarity.Legendary) == 1,

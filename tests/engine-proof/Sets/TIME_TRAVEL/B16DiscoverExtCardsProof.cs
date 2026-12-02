@@ -13,6 +13,7 @@ internal static partial class B16DiscoverExtCardsProof
         Console.WriteLine("Toki any-class Past spell bucket=" + pool.Count);
         var rng = g.Random.Clone();
         var expected = Enumerable.Range(0,3).Select(_ => pool[rng.Next(pool.Count)].Id).ToArray();
+        Console.WriteLine("Toki trio=" + string.Join(",", expected));
         var toki = (Minion)Play(g, p, id);
         Core2026Proof.Check(p.HandZone.Select(c => c.Card.Id).SequenceEqual(expected), "Toki three independent seeded Past spells in order");
         var spells = p.HandZone.ToArray();
@@ -42,6 +43,13 @@ internal static partial class B16DiscoverExtCardsProof
                 Summon(owner, "CS2_200"); Summon(owner.Opponent, "CS2_200");
                 owner.BaseMana = 10; owner.UsedMana = 0;
                 var task = owner.Options().FirstOrDefault(t => t.PlayerTaskType == PlayerTaskType.PLAY_CARD && t.Source?.Id == spell.Id);
+                if (task == null)
+                {
+                    // A retired Beast-target spell (Dire Frenzy) needs a friendly Beast the blank board lacks;
+                    // provide one and retry the normal play path instead of bypassing it.
+                    Summon(owner, "CS2_127");
+                    task = owner.Options().FirstOrDefault(t => t.PlayerTaskType == PlayerTaskType.PLAY_CARD && t.Source?.Id == spell.Id);
+                }
                 Core2026Proof.Check(task != null && next.Process(task), "generated Past spell plays normally: " + spell.Card.Id);
                 while (owner.Choice != null) DiscoverRealProof.Answer(next, owner.Choice.Choices.First());
             }

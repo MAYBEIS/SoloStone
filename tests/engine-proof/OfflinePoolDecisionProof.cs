@@ -57,7 +57,7 @@ internal static class OfflinePoolDecisionProof
             var game = PinnedPoolFixture.Use(OfflinePoolTestRecipes.NewGame());
             var source = Entity.FromCard(game.Player1, Cards.FromId(count == 2 ? "EX1_028" : "CS2_231"));
             var filter = count == 0 ? OfflinePoolTestRecipes.Empty : count == 1 ?
-                OfflinePoolFilter.Random(scope: PoolScope.Past, race: Race.PIRATE) : OfflinePoolTestRecipes.Past;
+                OfflinePoolTestRecipes.Pirate : OfflinePoolTestRecipes.Past;
             var before = game.SaveSnapshot(); var rng = game.Random.CaptureState(); int entities = game.IdEntityDic.Count;
             bool opened = Context(game, source).Discover(filter, afterChoose: new ArmorTask(1));
             Check(opened == (count > 0), "0-3 candidate return value");
@@ -89,7 +89,8 @@ internal static class OfflinePoolDecisionProof
         {
             var game = OfflinePoolTestRecipes.NewGame();
             var source = Entity.FromCard(game.Player1, Cards.FromId("GVG_070"));
-            var filter = OfflinePoolFilter.Random(scope: PoolScope.Past, race: Race.PIRATE);
+            // A curated identity no catalog member owns keeps this proof on an empty pool however large Past grows.
+            var filter = OfflinePoolTestRecipes.NoCards;
             byte[] before = game.SaveSnapshot();
             Check(Context(game, source).PickRandomCard(filter) == null && !Context(game, source).Discover(filter) &&
                 before.SequenceEqual(game.SaveSnapshot()), "source identity excludes the only candidate without RNG/entities");
