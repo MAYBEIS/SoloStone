@@ -327,6 +327,22 @@ internal static class ProfileCatalogChecks
             Check(expected.Count > LocalProfile.SupportedCheatCards.Count && expected.Count == actual.Count
                 && expected.All(row => actual.TryGetValue(row.Key, out int count) && count == row.Value),
                 "all-cosmetics premium universe/floors differ from supported qualities");
+            // Wild-admitted Past goldens reach the native collection through the same all-cosmetics floors, so OwnedCount
+            // must answer with that stack's count. The client-side half of the contract (the native collection actually
+            // holding those copies, which NativeUIProbe.Bootstrap asserts after granting them) needs the game to test and
+            // is verified on a real install, not here.
+            var wildPremiums = LocalProfile.SupportedCheatPremium
+                .Where(row => row.Premium == 1 && LocalProfile.IsWildAdmittedCard(row.Id)).ToList();
+            Check(wildPremiums.Any(row => row.Id == "AT_001") && LocalProfile.IsWildAdmittedCard("AT_001"),
+                "premise: AT_001 is a Wild-admitted gold in the all-cosmetics set");
+            foreach (var row in wildPremiums)
+                Check(profile.OwnedCount(row.Id, row.Premium) >= 1,
+                    "Wild premium has no owned count: " + row.Premium + ":" + row.Id);
+            var wildStacks = profile.OwnedCards.Where(row => row.Premium > 0 && LocalProfile.IsWildAdmittedCard(row.Id)).ToList();
+            Check(wildStacks.Count > 0 && wildStacks.All(row => profile.OwnedCount(row.Id, row.Premium) == row.Count),
+                "native premium stacks disagree with OwnedCount for Wild-admitted cards");
+            Reject(() => LocalShop.ValidateDeck("Standard past", "HERO_08", new[] { "LOE_077", "LOE_011" }, null, false),
+                "Standard deck still rejects Wild Past cards");
             foreach (var card in LocalProfile.SupportedCheatCards)
             {
                 int playset = LocalCrafting.Playset(card.Id);
