@@ -652,6 +652,10 @@ internal static partial class NativeUIProbe
             int expected = own.TryGetValue(id, out int n) ? n : 0;
             if (CollectionManager.Get().GetTotalOwnedCount(id) != expected) throw new InvalidOperationException("Native ownership mismatch: " + id);
         }
+        // The initial collection packet grants premium copies only for the sets the client treats as displayable; an
+        // all-cosmetics profile's older-set goldens therefore arrive here owned but absent natively. Grant the difference
+        // through the client's own add-only reward path, the same reconciliation packs and settlement use, then assert.
+        AddNativePremiumGrants();
         // Crafting synchronizes per version: totals alone would hide a Normal/premium swap.
         foreach (var stack in Profile.OwnedCards.Where(card => card.Premium > 0))
             if (CollectionManager.Get().GetOwnedCount(stack.Id, (TAG_PREMIUM)stack.Premium) != Profile.OwnedCount(stack.Id, stack.Premium))
