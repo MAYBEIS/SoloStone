@@ -14,7 +14,7 @@ internal static class Unpinned_YsondreProof
         // deathrattle-copy/ysondre-shared-death-count.yaml: owner-approved C/D assumption; all controllers, full current death batch.
         // A reordered mixed board and seeded independent reference reject always-first sampling.
         var filter = SabberStoneCore.CardSets.Client.OfflinePoolDeclarations.Cards.Single(c => c.CardId == id).Pools.Single().Filter;
-        var candidates = OfflineCardPools.Candidates(g, CardClass.WARRIOR, filter, Cards.FromId(id).AssetId);
+        var candidates = OfflineCardPools.Candidates(g, CardClass.WARRIOR, filter, Cards.FromId(id).AssetId, PoolDestination.Summon);
         Core2026Proof.Check(candidates.Count >= 3 && candidates.All(c => c.Type == CardType.MINION && c.IsRace(Race.DRAGON) && c.Id != id), "declared Warrior Dragon pool meets admission floor");
         Console.WriteLine("b12-warrior pool EDR_465 dragon WARRIOR=" + candidates.Count);
         foreach (int size in new[] { 0, 1, 2 })

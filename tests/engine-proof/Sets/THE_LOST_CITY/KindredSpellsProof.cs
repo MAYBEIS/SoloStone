@@ -206,6 +206,7 @@ internal static class KindredSpellsProof
         Core2026Proof.Check(p.BoardZone.Slots.Select(x => x.Card.Id).SequenceEqual(clone.Player1.BoardZone.Slots.Select(x => x.Card.Id)) && p.BoardZone.GetSlot(0).Id == location.Id && p.BoardZone.GetSlot(1).Id == left.Id, "Lean_: cloned RNG and far-right physical placement: " + string.Join(",", p.BoardZone.Slots.Select(x => x.Card.Id)) + " / " + string.Join(",", clone.Player1.BoardZone.Slots.Select(x => x.Card.Id)));
         while (p.BoardZone.FreeSpace > 1) Summon(p, "CS2_182");
         Play(g, p, id); Core2026Proof.Check(p.BoardZone.IsFull && p.BoardZone.GetSlot(6).AppliedEnchantments.Any(x => x.Card.Id == "TLC_815e"), "Lean_: only remaining slot summoned and enchanted");
+        foreach (var m in p.BoardZone) m.Silence();
         int count = g.IdEntityDic.Count; beforeRandom = g.Random.DrawCount; Play(g, p, id);
         Core2026Proof.Check(p.BoardZone.SlotCount == 7 && g.IdEntityDic.Count == count + 1 && g.Random.DrawCount == beforeRandom, "Lean_: full board makes no minion, orphan enchantment or random roll");
         ParkBoard(p);

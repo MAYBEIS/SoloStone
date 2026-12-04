@@ -14,7 +14,7 @@ internal static class WildPoolSupersetProof
     // Standard 1139 + Past 1990 (改动122 registers the whole retired seasons). The catalog also holds 130 Inactive
     // members, which Wild must never reach. Update this when a card data sync changes the catalog: the count is
     // pinned on purpose, so a silent pool change fails here instead of shipping.
-    private const int WildMemberCount = 3129;
+    private const int WildMemberCount = 3506;
 
     private static void Check(bool value, string message) => Core2026Proof.Check(value, "wild pool: " + message);
 
@@ -150,8 +150,8 @@ internal static class WildPoolSupersetProof
         // (3) Wild never adds an Inactive card.
         Check(!wildIds.Overlaps(inactiveIds), "documentation: the Wild pool holds no Inactive card");
         Check(wildIds.Count > standardPoolIds.Count, "premise: Past adds cards to the Wild pool");
-        // The pool is the filtered subset of the 3129-member manifest, so its size is smaller by design.
-        Check(wildIds.Count < WildMemberCount, "the pool is the filtered subset of the 3129-member manifest");
+        // The pool is the filtered subset of the 3506-member manifest, so its size is smaller by design.
+        Check(wildIds.Count < WildMemberCount, "the pool is the filtered subset of the 3506-member manifest");
 
         // The member metadata behind the pool: Wild is Standard's surviving members followed by the Past members
         // that survive the same filter, and nothing else.

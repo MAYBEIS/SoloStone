@@ -11,6 +11,9 @@ using static PoolPilotProof;
 
 internal static class ForgottenMillenniumProof
 {
+    // A card may print an alternate payment of its own (e.g. TLC_436 pays Health); expiry must restore that, not Mana.
+    private static CostPaymentKind PrintedKind(IPlayable card) => (CostPaymentKind)card.Card[GameTag.CARD_ALTERNATE_COST];
+
     internal static void Run() => StandardSetsProof.Case("TIME_615", (g, p, id) => {
         Definition("TIME_615e");
         Core2026Proof.Check(Cards.FromId("TIME_615e")[GameTag.TAG_ONE_TURN_EFFECT] == 1, "verified this-turn actor");
@@ -31,7 +34,7 @@ internal static class ForgottenMillenniumProof
         Core2026Proof.Check(quiet.Player1.HandZone.Count == 10, "History=false fills available slots");
         foreach (var held in quiet.Player1.HandZone.Where(c => c.Id != quietSource.Id)) Visible(held, held.Cost, CostPaymentKind.Health);
         End(quiet);
-        foreach (var held in quiet.Player1.HandZone) Visible(held, held.Cost);
+        foreach (var held in quiet.Player1.HandZone) Visible(held, held.Cost, PrintedKind(held));
         long before = g.Random.DrawCount;
         Resume(g, next => Core2026Proof.Check(next.Process(PlayCardTask.Any(next.Player1, next.IdEntityDic[source.Id])), "play Millennium"));
         Core2026Proof.Check(p.HandZone.Count == 10 && g.Random.DrawCount - before == 10, "spell leaves hand before ten independent picks");
@@ -51,7 +54,7 @@ internal static class ForgottenMillenniumProof
         p.Hero.Health = 30;
         Resume(g, End);
         foreach (var held in p.HandZone.Concat(p.Opponent.HandZone)) {
-            Visible(held, held.Cost);
+            Visible(held, held.Cost, PrintedKind(held));
             Core2026Proof.Check(!(held.AppliedEnchantments?.Any(e => e.Card.Id == "TIME_615e") ?? false), "expiry retires original and copied actor");
         }
         End(g);

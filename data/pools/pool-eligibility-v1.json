@@ -25260,6 +25260,2645 @@
       "proofKey": "PastVarietyMinionsProof.Run:BOT_700",
       "registrationKind": "legacy",
       "dependencyIds": []
+    },
+    {
+      "dbfId": 503,
+      "cardId": "EX1_160",
+      "proofKey": "PastVarietySpellsProof.Run:EX1_160",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 530,
+      "cardId": "NEW1_016",
+      "proofKey": "PastVarietyMinionsProof.Run:NEW1_016",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 836,
+      "cardId": "EX1_154",
+      "proofKey": "PastVarietySpellsProof.Run:EX1_154",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 858,
+      "cardId": "EX1_112",
+      "proofKey": "PastVarietyMinionsProof.Run:EX1_112",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 1754,
+      "cardId": "PRO_001",
+      "proofKey": "PastVarietyMinionsProof.Run:PRO_001",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 1931,
+      "cardId": "GVG_014",
+      "proofKey": "PastVarietyMinionsProof.Run:GVG_014",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 1982,
+      "cardId": "GVG_016",
+      "proofKey": "PastVarietyMinionsProof.Run:GVG_016",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 1990,
+      "cardId": "GVG_025",
+      "proofKey": "PastVarietyMinionsProof.Run:GVG_025",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2014,
+      "cardId": "GVG_046",
+      "proofKey": "PastVarietyMinionsProof.Run:GVG_046",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2017,
+      "cardId": "GVG_049",
+      "proofKey": "PastVarietyMinionsProof.Run:GVG_049",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2018,
+      "cardId": "GVG_050",
+      "proofKey": "PastVarietySpellsProof.Run:GVG_050",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2022,
+      "cardId": "GVG_054",
+      "proofKey": "PastVarietySpellsProof.Run:GVG_054",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2033,
+      "cardId": "GVG_065",
+      "proofKey": "PastVarietyMinionsProof.Run:GVG_065",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2034,
+      "cardId": "GVG_066",
+      "proofKey": "PastVarietyMinionsProof.Run:GVG_066",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2042,
+      "cardId": "GVG_074",
+      "proofKey": "PastVarietyMinionsProof.Run:GVG_074",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2045,
+      "cardId": "GVG_077",
+      "proofKey": "PastVarietyMinionsProof.Run:GVG_077",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2055,
+      "cardId": "GVG_087",
+      "proofKey": "PastVarietyMinionsProof.Run:GVG_087",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2056,
+      "cardId": "GVG_088",
+      "proofKey": "PastVarietyMinionsProof.Run:GVG_088",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2060,
+      "cardId": "GVG_092",
+      "proofKey": "PastVarietyMinionsProof.Run:GVG_092",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2065,
+      "cardId": "GVG_097",
+      "proofKey": "PastVarietyMinionsProof.Run:GVG_097",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2075,
+      "cardId": "GVG_107",
+      "proofKey": "PastVarietyMinionsProof.Run:GVG_107",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2076,
+      "cardId": "GVG_108",
+      "proofKey": "PastVarietyMinionsProof.Run:GVG_108",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2079,
+      "cardId": "GVG_111",
+      "proofKey": "PastVarietyMinionsProof.Run:GVG_111",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2080,
+      "cardId": "GVG_112",
+      "proofKey": "PastVarietyMinionsProof.Run:GVG_112",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2081,
+      "cardId": "GVG_113",
+      "proofKey": "PastVarietyMinionsProof.Run:GVG_113",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2087,
+      "cardId": "GVG_119",
+      "proofKey": "PastVarietyMinionsProof.Run:GVG_119",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2094,
+      "cardId": "GVG_017",
+      "proofKey": "PastVarietySpellsProof.Run:GVG_017",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2234,
+      "cardId": "GVG_122",
+      "proofKey": "PastVarietyMinionsProof.Run:GVG_122",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2491,
+      "cardId": "AT_088",
+      "proofKey": "PastVarietyMinionsProof.Run:AT_088",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2581,
+      "cardId": "AT_115",
+      "proofKey": "PastVarietyMinionsProof.Run:AT_115",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2621,
+      "cardId": "AT_027",
+      "proofKey": "PastVarietyMinionsProof.Run:AT_027",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2726,
+      "cardId": "AT_079",
+      "proofKey": "PastVarietyMinionsProof.Run:AT_079",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2727,
+      "cardId": "AT_081",
+      "proofKey": "PastVarietyMinionsProof.Run:AT_081",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2753,
+      "cardId": "AT_067",
+      "proofKey": "PastVarietyMinionsProof.Run:AT_067",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2763,
+      "cardId": "AT_034",
+      "proofKey": "PastVarietySpellsProof.Run:AT_034",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2881,
+      "cardId": "LOE_009",
+      "proofKey": "PastVarietyMinionsProof.Run:LOE_009",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2894,
+      "cardId": "LOE_022",
+      "proofKey": "PastVarietyMinionsProof.Run:LOE_022",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2895,
+      "cardId": "LOE_023",
+      "proofKey": "PastVarietyMinionsProof.Run:LOE_023",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2901,
+      "cardId": "LOE_029",
+      "proofKey": "PastVarietyMinionsProof.Run:LOE_029",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2918,
+      "cardId": "LOE_046",
+      "proofKey": "PastVarietyMinionsProof.Run:LOE_046",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2919,
+      "cardId": "LOE_047",
+      "proofKey": "PastVarietyMinionsProof.Run:LOE_047",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2925,
+      "cardId": "LOE_053",
+      "proofKey": "PastVarietyMinionsProof.Run:LOE_053",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2933,
+      "cardId": "LOE_061",
+      "proofKey": "PastVarietyMinionsProof.Run:LOE_061",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2945,
+      "cardId": "LOE_073",
+      "proofKey": "PastVarietyMinionsProof.Run:LOE_073",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 2964,
+      "cardId": "LOE_092",
+      "proofKey": "PastVarietyMinionsProof.Run:LOE_092",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 9107,
+      "cardId": "LOE_107",
+      "proofKey": "PastVarietyMinionsProof.Run:LOE_107",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 35025,
+      "cardId": "LOE_118",
+      "proofKey": "PastVarietySpellsProof.Run:LOE_118",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 36111,
+      "cardId": "LOE_119",
+      "proofKey": "PastVarietyMinionsProof.Run:LOE_119",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 47516,
+      "cardId": "GIL_655",
+      "proofKey": "PastVarietyMinionsProof.Run:GIL_655",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 48764,
+      "cardId": "BOT_436",
+      "proofKey": "PastVarietySpellsProof.Run:BOT_436",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 50095,
+      "cardId": "TRL_318",
+      "proofKey": "PastVarietyMinionsProof.Run:TRL_318",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 50369,
+      "cardId": "TRL_345",
+      "proofKey": "PastVarietyMinionsProof.Run:TRL_345",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 50405,
+      "cardId": "TRL_522",
+      "proofKey": "PastVarietyMinionsProof.Run:TRL_522",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 50430,
+      "cardId": "TRL_532",
+      "proofKey": "PastVarietyMinionsProof.Run:TRL_532",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 50437,
+      "cardId": "TRL_535",
+      "proofKey": "PastVarietyMinionsProof.Run:TRL_535",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 50477,
+      "cardId": "BOT_914",
+      "proofKey": "PastVarietyMinionsProof.Run:BOT_914",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 52082,
+      "cardId": "DAL_377",
+      "proofKey": "PastVarietySpellsProof.Run:DAL_377",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 52409,
+      "cardId": "DAL_431",
+      "proofKey": "PastVarietyMinionsProof.Run:DAL_431",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 52500,
+      "cardId": "DAL_573",
+      "proofKey": "PastVarietyMinionsProof.Run:DAL_573",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 52715,
+      "cardId": "DAL_729",
+      "proofKey": "PastVarietyMinionsProof.Run:DAL_729",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 52742,
+      "cardId": "DAL_731",
+      "proofKey": "PastVarietySpellsProof.Run:DAL_731",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 52902,
+      "cardId": "DAL_742",
+      "proofKey": "PastVarietyMinionsProof.Run:DAL_742",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53336,
+      "cardId": "ULD_304",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_304",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53343,
+      "cardId": "ULD_309",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_309",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53379,
+      "cardId": "ULD_500",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_500",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53402,
+      "cardId": "ULD_205",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_205",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53407,
+      "cardId": "ULD_206",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_206",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53408,
+      "cardId": "ULD_207",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_207",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53409,
+      "cardId": "ULD_208",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_208",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53413,
+      "cardId": "ULD_209",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_209",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53435,
+      "cardId": "ULD_212",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_212",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53438,
+      "cardId": "ULD_214",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_214",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53439,
+      "cardId": "ULD_215",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_215",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53442,
+      "cardId": "ULD_216",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_216",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53496,
+      "cardId": "ULD_131",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_131",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53545,
+      "cardId": "ULD_133",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_133",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53551,
+      "cardId": "ULD_134",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_134",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53576,
+      "cardId": "ULD_135",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_135",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53582,
+      "cardId": "ULD_229",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_229",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53596,
+      "cardId": "ULD_136",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_136",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53609,
+      "cardId": "ULD_410",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_410",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53613,
+      "cardId": "ULD_137",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_137",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53615,
+      "cardId": "ULD_138",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_138",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53620,
+      "cardId": "ULD_139",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_139",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53627,
+      "cardId": "ULD_231",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_231",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53661,
+      "cardId": "ULD_413",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_413",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53739,
+      "cardId": "ULD_140",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_140",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53756,
+      "cardId": "ULD_003",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_003",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53771,
+      "cardId": "ULD_236",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_236",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53778,
+      "cardId": "ULD_238",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_238",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53788,
+      "cardId": "ULD_250",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_250",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53791,
+      "cardId": "ULD_253",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_253",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53796,
+      "cardId": "ULD_256",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_256",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53800,
+      "cardId": "ULD_258",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_258",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53822,
+      "cardId": "ULD_240",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_240",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53823,
+      "cardId": "ULD_239",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_239",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53827,
+      "cardId": "ULD_143",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_143",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53832,
+      "cardId": "ULD_145",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_145",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53860,
+      "cardId": "ULD_430",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_430",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53861,
+      "cardId": "ULD_429",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_429",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53882,
+      "cardId": "ULD_160",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_160",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53883,
+      "cardId": "ULD_161",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_161",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53884,
+      "cardId": "ULD_162",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_162",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53885,
+      "cardId": "ULD_163",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_163",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53887,
+      "cardId": "ULD_165",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_165",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53889,
+      "cardId": "ULD_167",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_167",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53890,
+      "cardId": "ULD_168",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_168",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53907,
+      "cardId": "ULD_431",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_431",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53917,
+      "cardId": "ULD_151",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_151",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53919,
+      "cardId": "ULD_152",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_152",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53922,
+      "cardId": "ULD_154",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_154",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53924,
+      "cardId": "ULD_155",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_155",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53926,
+      "cardId": "ULD_156",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_156",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53929,
+      "cardId": "ULD_262",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_262",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53932,
+      "cardId": "ULD_265",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_265",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53933,
+      "cardId": "ULD_266",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_266",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53935,
+      "cardId": "ULD_268",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_268",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53938,
+      "cardId": "ULD_324",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_324",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53942,
+      "cardId": "ULD_269",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_269",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53945,
+      "cardId": "ULD_433",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_433",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53947,
+      "cardId": "ULD_157",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_157",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53967,
+      "cardId": "ULD_158",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_158",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53969,
+      "cardId": "ULD_270",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_270",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53970,
+      "cardId": "ULD_271",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_271",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53971,
+      "cardId": "ULD_272",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_272",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53972,
+      "cardId": "ULD_169",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_169",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53973,
+      "cardId": "ULD_170",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_170",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53974,
+      "cardId": "ULD_435",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_435",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53978,
+      "cardId": "ULD_171",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_171",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53985,
+      "cardId": "ULD_172",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_172",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 53990,
+      "cardId": "ULD_173",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_173",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54000,
+      "cardId": "ULD_274",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_274",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54002,
+      "cardId": "ULD_275",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_275",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54009,
+      "cardId": "ULD_276",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_276",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54011,
+      "cardId": "ULD_280",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_280",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54013,
+      "cardId": "ULD_282",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_282",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54015,
+      "cardId": "ULD_285",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_285",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54016,
+      "cardId": "ULD_286",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_286",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54020,
+      "cardId": "ULD_288",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_288",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54037,
+      "cardId": "ULD_438",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_438",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54038,
+      "cardId": "ULD_439",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_439",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54077,
+      "cardId": "ULD_174",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_174",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54147,
+      "cardId": "ULD_177",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_177",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54148,
+      "cardId": "ULD_178",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_178",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54153,
+      "cardId": "ULD_179",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_179",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54154,
+      "cardId": "ULD_180",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_180",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54191,
+      "cardId": "ULD_289",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_289",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54204,
+      "cardId": "ULD_290",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_290",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54256,
+      "cardId": "ULD_182",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_182",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54257,
+      "cardId": "ULD_183",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_183",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54259,
+      "cardId": "ULD_184",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_184",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54260,
+      "cardId": "ULD_185",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_185",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54261,
+      "cardId": "ULD_186",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_186",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54264,
+      "cardId": "ULD_188",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_188",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54265,
+      "cardId": "ULD_189",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_189",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54267,
+      "cardId": "ULD_190",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_190",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54269,
+      "cardId": "ULD_191",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_191",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54272,
+      "cardId": "ULD_193",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_193",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54273,
+      "cardId": "ULD_194",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_194",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54274,
+      "cardId": "ULD_195",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_195",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54276,
+      "cardId": "ULD_196",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_196",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54278,
+      "cardId": "ULD_197",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_197",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54280,
+      "cardId": "ULD_198",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_198",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54284,
+      "cardId": "ULD_702",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_702",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54288,
+      "cardId": "ULD_703",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_703",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54291,
+      "cardId": "ULD_705",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_705",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54296,
+      "cardId": "ULD_706",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_706",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54311,
+      "cardId": "ULD_326",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_326",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54314,
+      "cardId": "ULD_327",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_327",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54317,
+      "cardId": "ULD_328",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_328",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54369,
+      "cardId": "ULD_291",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_291",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54386,
+      "cardId": "ULD_707",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_707",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54389,
+      "cardId": "ULD_708",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_708",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54390,
+      "cardId": "ULD_709",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_709",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54391,
+      "cardId": "ULD_711",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_711",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54408,
+      "cardId": "ULD_329",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_329",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54411,
+      "cardId": "ULD_712",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_712",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54424,
+      "cardId": "ULD_713",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_713",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54425,
+      "cardId": "ULD_714",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_714",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54426,
+      "cardId": "ULD_715",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_715",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54427,
+      "cardId": "ULD_716",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_716",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54429,
+      "cardId": "ULD_717",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_717",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54431,
+      "cardId": "ULD_718",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_718",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54433,
+      "cardId": "ULD_450",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_450",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54488,
+      "cardId": "ULD_719",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_719",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54489,
+      "cardId": "ULD_292",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_292",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54492,
+      "cardId": "ULD_720",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_720",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54493,
+      "cardId": "ULD_293",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_293",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54495,
+      "cardId": "ULD_721",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_721",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54730,
+      "cardId": "ULD_723",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_723",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54749,
+      "cardId": "ULD_724",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_724",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54772,
+      "cardId": "ULD_726",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_726",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54783,
+      "cardId": "ULD_727",
+      "proofKey": "PastVarietyMinionsProof.Run:ULD_727",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54806,
+      "cardId": "ULD_728",
+      "proofKey": "PastVarietySpellsProof.Run:ULD_728",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54871,
+      "cardId": "DRG_300",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_300",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54872,
+      "cardId": "DRG_301",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_301",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54873,
+      "cardId": "DRG_302",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_302",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54874,
+      "cardId": "DRG_303",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_303",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54876,
+      "cardId": "DRG_304",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_304",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54885,
+      "cardId": "DRG_201",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_201",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54887,
+      "cardId": "DRG_306",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_306",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54888,
+      "cardId": "DRG_202",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_202",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54890,
+      "cardId": "DRG_203",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_203",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54891,
+      "cardId": "DRG_204",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_204",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54892,
+      "cardId": "DRG_205",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_205",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54893,
+      "cardId": "DRG_206",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_206",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54894,
+      "cardId": "DRG_207",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_207",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54896,
+      "cardId": "DRG_208",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_208",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54897,
+      "cardId": "DRG_209",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_209",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54898,
+      "cardId": "DRG_307",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_307",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54901,
+      "cardId": "DRG_102",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_102",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54904,
+      "cardId": "DRG_104",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_104",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54906,
+      "cardId": "DRG_106",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_106",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54907,
+      "cardId": "DRG_107",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_107",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54909,
+      "cardId": "DRG_109",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_109",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54917,
+      "cardId": "DRG_308",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_308",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54919,
+      "cardId": "DRG_309",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_309",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54922,
+      "cardId": "DRG_006",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_006",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54923,
+      "cardId": "DRG_007",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_007",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54924,
+      "cardId": "DRG_008",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_008",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54926,
+      "cardId": "DRG_010",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_010",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54935,
+      "cardId": "DRG_310",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_310",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54956,
+      "cardId": "DRG_211",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_211",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54960,
+      "cardId": "DRG_213",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_213",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54965,
+      "cardId": "DRG_215",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_215",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54966,
+      "cardId": "DRG_216",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_216",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54967,
+      "cardId": "DRG_217",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_217",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 54969,
+      "cardId": "DRG_218",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_218",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55000,
+      "cardId": "DRG_019",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_019",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55001,
+      "cardId": "DRG_020",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_020",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55002,
+      "cardId": "DRG_021",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_021",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55003,
+      "cardId": "DRG_022",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_022",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55004,
+      "cardId": "DRG_023",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_023",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55005,
+      "cardId": "DRG_024",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_024",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55006,
+      "cardId": "DRG_025",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_025",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55007,
+      "cardId": "DRG_026",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_026",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55021,
+      "cardId": "DRG_223",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_223",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55024,
+      "cardId": "DRG_224",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_224",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55030,
+      "cardId": "DRG_320",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_320",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55031,
+      "cardId": "DRG_319",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_319",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55033,
+      "cardId": "DRG_317",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_317",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55035,
+      "cardId": "DRG_315",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_315",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55036,
+      "cardId": "DRG_314",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_314",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55037,
+      "cardId": "DRG_313",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_313",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55038,
+      "cardId": "DRG_312",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_312",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55039,
+      "cardId": "DRG_311",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_311",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55048,
+      "cardId": "DRG_226",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_226",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55052,
+      "cardId": "DRG_318",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_318",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55056,
+      "cardId": "DRG_229",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_229",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55067,
+      "cardId": "DRG_231",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_231",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55068,
+      "cardId": "DRG_232",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_232",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55069,
+      "cardId": "DRG_233",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_233",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55072,
+      "cardId": "DRG_235",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_235",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55094,
+      "cardId": "DRG_027",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_027",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55095,
+      "cardId": "DRG_028",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_028",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55097,
+      "cardId": "DRG_030",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_030",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55099,
+      "cardId": "DRG_031",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_031",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55101,
+      "cardId": "DRG_033",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_033",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55102,
+      "cardId": "DRG_034",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_034",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55103,
+      "cardId": "DRG_035",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_035",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55104,
+      "cardId": "DRG_036",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_036",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55105,
+      "cardId": "DRG_037",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_037",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55161,
+      "cardId": "DRG_239",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_239",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55166,
+      "cardId": "DRG_242",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_242",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55208,
+      "cardId": "DRG_049",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_049",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55210,
+      "cardId": "DRG_050",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_050",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55245,
+      "cardId": "DRG_246",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_246",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55246,
+      "cardId": "DRG_247",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_247",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55248,
+      "cardId": "DRG_248",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_248",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55250,
+      "cardId": "DRG_249",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_249",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55251,
+      "cardId": "DRG_250",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_250",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55262,
+      "cardId": "DRG_051",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_051",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55276,
+      "cardId": "DRG_321",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_321",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55280,
+      "cardId": "DRG_322",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_322",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55281,
+      "cardId": "DRG_323",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_323",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55283,
+      "cardId": "DRG_324",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_324",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55288,
+      "cardId": "DRG_251",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_251",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55291,
+      "cardId": "DRG_252",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_252",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55292,
+      "cardId": "DRG_253",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_253",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55294,
+      "cardId": "DRG_254",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_254",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55301,
+      "cardId": "DRG_255",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_255",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55303,
+      "cardId": "DRG_256",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_256",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55304,
+      "cardId": "DRG_257",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_257",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55342,
+      "cardId": "DRG_258",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_258",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55400,
+      "cardId": "DRG_055",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_055",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55401,
+      "cardId": "DRG_056",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_056",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55402,
+      "cardId": "DRG_057",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_057",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55403,
+      "cardId": "DRG_058",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_058",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55404,
+      "cardId": "DRG_059",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_059",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55405,
+      "cardId": "DRG_060",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_060",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55406,
+      "cardId": "DRG_061",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_061",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55407,
+      "cardId": "DRG_062",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_062",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55408,
+      "cardId": "DRG_063",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_063",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55414,
+      "cardId": "DRG_064",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_064",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55415,
+      "cardId": "DRG_065",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_065",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55416,
+      "cardId": "DRG_066",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_066",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55417,
+      "cardId": "DRG_067",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_067",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55418,
+      "cardId": "DRG_068",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_068",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55420,
+      "cardId": "DRG_070",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_070",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55421,
+      "cardId": "DRG_071",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_071",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55422,
+      "cardId": "DRG_072",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_072",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55423,
+      "cardId": "DRG_073",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_073",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55424,
+      "cardId": "DRG_074",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_074",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55425,
+      "cardId": "DRG_075",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_075",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55426,
+      "cardId": "DRG_076",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_076",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55427,
+      "cardId": "DRG_077",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_077",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55428,
+      "cardId": "DRG_078",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_078",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55429,
+      "cardId": "DRG_079",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_079",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55431,
+      "cardId": "DRG_081",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_081",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55432,
+      "cardId": "DRG_082",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_082",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55436,
+      "cardId": "DRG_092",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_092",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55438,
+      "cardId": "DRG_090",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_090",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55441,
+      "cardId": "DRG_089",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_089",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55446,
+      "cardId": "DRG_088",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_088",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55454,
+      "cardId": "DRG_086",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_086",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55466,
+      "cardId": "DRG_084",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_084",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55470,
+      "cardId": "DRG_091",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_091",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55640,
+      "cardId": "DRG_095",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_095",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55643,
+      "cardId": "DRG_096",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_096",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55907,
+      "cardId": "DRG_099",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_099",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55935,
+      "cardId": "DRG_500",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_500",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 55975,
+      "cardId": "DRG_401",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_401",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 56161,
+      "cardId": "DRG_270",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_270",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 56189,
+      "cardId": "DRG_402",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_402",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 56226,
+      "cardId": "DRG_403",
+      "proofKey": "PastVarietyMinionsProof.Run:DRG_403",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 57329,
+      "cardId": "DRG_600",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_600",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 57413,
+      "cardId": "DRG_650",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_650",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 57416,
+      "cardId": "DRG_660",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_660",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 57419,
+      "cardId": "DRG_610",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_610",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 57427,
+      "cardId": "DRG_620",
+      "proofKey": "PastVarietySpellsProof.Run:DRG_620",
+      "registrationKind": "stub-display",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 66870,
+      "cardId": "CS3_035",
+      "proofKey": "StandardModuleCardsProof.Run:CS3_035",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 80645,
+      "cardId": "RLK_707",
+      "proofKey": "StandardModuleCardsProof.Run:RLK_707",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 111326,
+      "cardId": "CORE_RLK_063",
+      "proofKey": "StandardModuleCardsProof.Run:CORE_RLK_063",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 113321,
+      "cardId": "EDR_000",
+      "proofKey": "StandardModuleCardsProof.Run:EDR_000",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 114858,
+      "cardId": "EDR_845",
+      "proofKey": "StandardModuleCardsProof.Run:EDR_845",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 117222,
+      "cardId": "TLC_513",
+      "proofKey": "StandardModuleCardsProof.Run:TLC_513",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 117341,
+      "cardId": "TLC_426",
+      "proofKey": "StandardModuleCardsProof.Run:TLC_426",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 117427,
+      "cardId": "TLC_433",
+      "proofKey": "StandardModuleCardsProof.Run:TLC_433",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 117538,
+      "cardId": "TLC_229",
+      "proofKey": "StandardModuleCardsProof.Run:TLC_229",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 117544,
+      "cardId": "TLC_817",
+      "proofKey": "StandardModuleCardsProof.Run:TLC_817",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 117661,
+      "cardId": "TLC_239",
+      "proofKey": "StandardModuleCardsProof.Run:TLC_239",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 117672,
+      "cardId": "TLC_830",
+      "proofKey": "StandardModuleCardsProof.Run:TLC_830",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 117716,
+      "cardId": "TLC_602",
+      "proofKey": "StandardModuleCardsProof.Run:TLC_602",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 117827,
+      "cardId": "TLC_446",
+      "proofKey": "StandardModuleCardsProof.Run:TLC_446",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 117871,
+      "cardId": "TLC_631",
+      "proofKey": "StandardModuleCardsProof.Run:TLC_631",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 118183,
+      "cardId": "TLC_460",
+      "proofKey": "StandardModuleCardsProof.Run:TLC_460",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 119432,
+      "cardId": "TIME_005",
+      "proofKey": "StandardModuleCardsProof.Run:TIME_005",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 119451,
+      "cardId": "TIME_850",
+      "proofKey": "StandardModuleCardsProof.Run:TIME_850",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 119524,
+      "cardId": "TIME_852",
+      "proofKey": "StandardModuleCardsProof.Run:TIME_852",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 119643,
+      "cardId": "TIME_209",
+      "proofKey": "StandardModuleCardsProof.Run:TIME_209",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 119707,
+      "cardId": "TIME_609",
+      "proofKey": "StandardModuleCardsProof.Run:TIME_609",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 119814,
+      "cardId": "TIME_875",
+      "proofKey": "StandardModuleCardsProof.Run:TIME_875",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 119918,
+      "cardId": "TIME_009",
+      "proofKey": "StandardModuleCardsProof.Run:TIME_009",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 119928,
+      "cardId": "TIME_211",
+      "proofKey": "StandardModuleCardsProof.Run:TIME_211",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 120060,
+      "cardId": "TIME_890",
+      "proofKey": "StandardModuleCardsProof.Run:TIME_890",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 120074,
+      "cardId": "TIME_020",
+      "proofKey": "StandardModuleCardsProof.Run:TIME_020",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 120183,
+      "cardId": "TIME_619",
+      "proofKey": "StandardModuleCardsProof.Run:TIME_619",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 122401,
+      "cardId": "CATA_432",
+      "proofKey": "StandardModuleCardsProof.Run:CATA_432",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 122755,
+      "cardId": "CATA_300",
+      "proofKey": "StandardModuleCardsProof.Run:CATA_300",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 122865,
+      "cardId": "CATA_550",
+      "proofKey": "StandardModuleCardsProof.Run:CATA_550",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 122976,
+      "cardId": "CATA_139",
+      "proofKey": "StandardModuleCardsProof.Run:CATA_139",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 123665,
+      "cardId": "CATA_488",
+      "proofKey": "StandardModuleCardsProof.Run:CATA_488",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 124110,
+      "cardId": "CATA_150",
+      "proofKey": "StandardModuleCardsProof.Run:CATA_150",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 124116,
+      "cardId": "CATA_151",
+      "proofKey": "StandardModuleCardsProof.Run:CATA_151",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 124138,
+      "cardId": "CATA_155",
+      "proofKey": "StandardModuleCardsProof.Run:CATA_155",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 125432,
+      "cardId": "CATA_726",
+      "proofKey": "StandardModuleCardsProof.Run:CATA_726",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 125442,
+      "cardId": "CATA_153",
+      "proofKey": "StandardModuleCardsProof.Run:CATA_153",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 125450,
+      "cardId": "CATA_154",
+      "proofKey": "StandardModuleCardsProof.Run:CATA_154",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 125989,
+      "cardId": "JAIL_504",
+      "proofKey": "StandardModuleCardsProof.Run:JAIL_504",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 125998,
+      "cardId": "JAIL_831",
+      "proofKey": "StandardModuleCardsProof.Run:JAIL_831",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 126002,
+      "cardId": "JAIL_384",
+      "proofKey": "StandardModuleCardsProof.Run:JAIL_384",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 126045,
+      "cardId": "JAIL_860",
+      "proofKey": "StandardModuleCardsProof.Run:JAIL_860",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 126055,
+      "cardId": "JAIL_430",
+      "proofKey": "StandardModuleCardsProof.Run:JAIL_430",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 126125,
+      "cardId": "JAIL_509",
+      "proofKey": "StandardModuleCardsProof.Run:JAIL_509",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 126416,
+      "cardId": "JAIL_800",
+      "proofKey": "StandardModuleCardsProof.Run:JAIL_800",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 126621,
+      "cardId": "JAIL_397",
+      "proofKey": "StandardModuleCardsProof.Run:JAIL_397",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
+    },
+    {
+      "dbfId": 127536,
+      "cardId": "CORE_RLK_706",
+      "proofKey": "StandardModuleCardsProof.Run:CORE_RLK_706",
+      "registrationKind": "standard-module",
+      "dependencyIds": []
     }
   ]
 }

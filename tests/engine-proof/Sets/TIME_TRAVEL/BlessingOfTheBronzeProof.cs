@@ -256,7 +256,8 @@ internal static class BlessingOfTheBronzeProof
             && p.HandZone.IsEmpty && rng.Equals(g.Random.CaptureState()) && g.Rewind == null, "empty pool completes with no RNG/entity/choice");
 
         g = Fixture(seed); p = g.Player1;
-        int count = g.OfflinePools.Standard.Count(m => m.Type == "MINION" && !m.Classes.Contains("ROGUE") && !m.Classes.Contains("NEUTRAL"));
+        int count = OfflineCardPools.Candidates(g, p.HeroClass,
+            new OfflinePoolFilter(classMode: PoolClassMode.OtherClass, type: CardType.MINION), 121243).Count;
         long identicalSeed = 1;
         for (;; identicalSeed++)
         {

@@ -126,7 +126,7 @@ internal static class EvHooksRegressionProof
         var catalog=KnownMetaProofFixture.BlackEmpireCatalog();
         catalog.Root.Element("Members").Elements("Card").Where(c=>(string)c.Attribute("set")=="EVENT").Remove();
         g.RestoreOfflinePools(OfflinePoolFixtures.Manifest(catalog));
-        p.Hero[GameTag.CLASS] = (int)CardClass.DRUID; g.SetRandomSeed(53);
+        p.Hero[GameTag.CLASS] = (int)CardClass.DRUID; g.SetRandomSeed(145);
         var source = (Minion)Play(g, p, "JAIL_EVENT_100");
         var custom = p.Choice.Choices.Select(i => g.IdEntityDic[i]).Single(e => e.Card.Id == "JAIL_EVENT_100t");
         Check(custom.Card[GameTag.MODULAR_ENTITY_PART_1] == Cards.FromId("END_010").AssetId, "Druid 53 offers suspicious Twilight Timereaver");

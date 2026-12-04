@@ -266,7 +266,7 @@ namespace SabberStoneCore.Model
                     member.Scope != (sets.Contains(member.Set) || activeExtras.Contains(member.CardId) ? "Standard" :
                         knownSets.Contains(member.Set) || knownExtras.Contains(member.CardId) ? "Inactive" : "Past"))
                     throw new InvalidDataException("Unresolved or conflicting catalog set/scope: " + member.CardId);
-                if (!new[] { "standard-module", "effect-module", "core-reprint", "core-rebalanced", "legacy" }.Contains(member.RegistrationKind))
+                if (!new[] { "standard-module", "effect-module", "core-reprint", "core-rebalanced", "legacy", "stub-display" }.Contains(member.RegistrationKind))
                     throw new InvalidDataException("Unknown registration kind: " + member.CardId);
             }
             var dependencies = root.Element("Dependencies").Elements("Card").Select(e => new Dependency(e)).ToArray();
@@ -305,17 +305,31 @@ namespace SabberStoneCore.Model
                 || RebalancedCore2026.ByDbfId.ContainsKey(card.AssetId) || CardDefs.Instance.Get.ContainsKey(card.Id);
             foreach (var member in Members)
             {
-                if (!cards.TryGetValue(member.CardId, out var card) || card.AssetId != member.DbfId || !card.Collectible || !card.Implemented || !Registered(card))
+                // stub-display members stay unimplemented on purpose: shown in the collection, never dealt, crafted or generated.
+                if (!cards.TryGetValue(member.CardId, out var card) || card.AssetId != member.DbfId || !card.Collectible ||
+                    (!card.Implemented && member.RegistrationKind != "stub-display") || !Registered(card))
                     throw new InvalidDataException("Unregistered/mismatched pool member: " + member.CardId);
                 bool kind = member.RegistrationKind == "standard-module" ? standard.Contains(card.Id) && EffectModules.ByDbfId.ContainsKey(card.AssetId) :
                     member.RegistrationKind == "effect-module" ? EffectModules.ByDbfId.ContainsKey(card.AssetId) :
                     member.RegistrationKind == "core-reprint" ? Reprints.ByDbfId.ContainsKey(card.AssetId) :
-                    member.RegistrationKind == "core-rebalanced" ? RebalancedCore2026.ByDbfId.ContainsKey(card.AssetId) : CardDefs.Instance.Get.ContainsKey(card.Id);
+                    member.RegistrationKind == "core-rebalanced" ? RebalancedCore2026.ByDbfId.ContainsKey(card.AssetId) :
+                    member.RegistrationKind == "stub-display" ? IsStubDisplay(card) : CardDefs.Instance.Get.ContainsKey(card.Id);
                 if (!kind) throw new InvalidDataException("Pool registration kind mismatch: " + member.CardId);
             }
             foreach (var dependency in Dependencies)
                 if (!cards.TryGetValue(dependency.CardId, out var card) || card.AssetId != dependency.DbfId || !Registered(card))
                     throw new InvalidDataException("Unregistered/mismatched pool dependency: " + dependency.CardId);
+        }
+
+        /// <summary>stub-display: collectible, card definition present, but no task in any of Power's eight slots.</summary>
+        private static bool IsStubDisplay(Card card)
+        {
+            if (!CardDefs.Instance.Get.TryGetValue(card.Id, out var definition) || !card.Collectible)
+                return false;
+            var power = definition.Power;
+            return power != null && power.PowerTask == null && power.DeathrattleTask == null && power.ComboTask == null &&
+                power.TopdeckTask == null && power.OverkillTask == null && power.Aura == null && power.Trigger == null &&
+                power.Enchant == null;
         }
     }
 }

@@ -25,7 +25,7 @@ internal static class DigforFreedomProof
         Core2026Proof.Check(target.HasDeathrattle && target.AppliedEnchantments.Single().Card.Id == "JAIL_876e"
             && target.AttackDamage == 4 && target.Health == 5 && p.BoardZone.SlotCount == 4, "exact enchantment, no immediate summons or stat change");
         var branch = g.CloneExact();
-        var expected = Enumerable.Range(0, 2).Select(_ => OfflineCardPools.Pick(branch, VioletHoldPoolProof.Filter(id), p.HeroClass, target.Card.AssetId).Id).ToArray();
+        var expected = Enumerable.Range(0, 2).Select(_ => OfflineCardPools.Pick(branch, VioletHoldPoolProof.Filter(id), p.HeroClass, target.Card.AssetId, VioletHoldPoolProof.Destination(id)).Id).ToArray();
         Resume(g, next => {
             new ActivateDeathrattleTask(EntityType.SOURCE).Process(next, next.Player1, next.IdEntityDic[target.Id], null, new TaskStack());
             next.ProcessTasks(); next.DeathProcessingAndAuraUpdate();

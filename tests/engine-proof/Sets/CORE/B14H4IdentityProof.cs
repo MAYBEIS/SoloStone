@@ -62,7 +62,7 @@ internal static partial class B14H4IdentityProof
             if(n==10) p.SetasideZone.Add(p.HandZone.Remove(p.HandZone[0]));
             int count=p.HandZone.Count;
             var filter=OfflinePoolDeclarations.Cards.Single(d=>d.CardId==id).Pools.Single().Filter.WithCost(count);
-            var expected=OfflineCardPools.Pick(g.CloneExact(),filter,p.HeroClass,Cards.FromId(id).AssetId);
+            var expected=OfflineCardPools.Pick(g.CloneExact(),filter,p.HeroClass,Cards.FromId(id).AssetId,PoolDestination.Summon);
             Future(g,next=>{
                 var owner=next.Player1; Play(next,owner,id);
                 var generated=owner.BoardZone.Where(m=>m.Card.Id!=id).ToArray();
