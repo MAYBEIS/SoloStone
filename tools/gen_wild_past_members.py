@@ -70,6 +70,18 @@ TAG_COLLECTIBLE, TAG_SPELL_SCHOOL = 321, 1635
 EVIDENCE_GUARD_EXCLUDED = {"CS2_182"}
 PROOF_MINION = "PastVarietyMinionsProof.Run:"
 PROOF_OTHER = "PastVarietySpellsProof.Run:"
+# 有 CardDef 但 Power 的 8 个任务字段全空：卡面齐全、可收藏，只差实现。登记进 Wild 池供收藏展示，
+# 但保持 Implemented=false，因此不进牌组、不进合成池、不进随机池（OfflinePoolPolicy 对 stub-display
+# 的校验更严：CardDefs 命中 + Collectible + 8 字段全空）。
+STUB_DISPLAY_KIND = "stub-display"
+# 无 CardDef、由客户端模块注册且 Configure 已置 Implemented=true 的现役 meta 卡：按 Standard 成员登记。
+STUB_DISPLAY_PROOF_PREFIX = "StandardModuleCardsProof.Run:"
+STANDARD_CARD_ATTR = re.compile(r'\[StandardCard\("([^"]+)",\s*\w+\)\]')
+IMPLEMENTED_TRUE = re.compile(r'Implemented\s*=\s*true')
+MODULE_REGISTER_CALL = re.compile(r'\bregister\(\s*[^,()]+,\s*"([^"]+)"\s*,\s*([A-Za-z_][\w.]*)\s*\)')
+# 本轮显式排除（无实现源或未来 meta），不登记：
+#   BE_014 / BE_283 / BE_287 / BE_780  客户端已注册但 scope=Inactive（未来 meta），不进 Standard；
+#   39 张无 CardDef 也无模块注册的卡（HERO_* 头像、REV_925、VAN_EX1_572 等）——scan 里 no-carddef 计数。
 POWER_MARKERS = re.compile(
     r"\b(?:PowerTask|DeathrattleTask|ComboTask|TopdeckTask|OverkillTask|Aura|Trigger|Enchant)\s*=")
 
@@ -187,6 +199,70 @@ def scan_card_defs():
                         names.append(RACE.get(int(token.group(2)), token.group(2)))
                 info["races"] = names
     return registered, implemented, overrides
+
+
+def method_extent(text, name):
+    """返回 `void <name>(Card card)` 的方法体，找不到返回空串。"""
+    short = name.rsplit(".", 1)[-1]
+    match = re.search(r'\bvoid\s+' + re.escape(short) + r'\s*\(\s*Card\s+\w+\s*\)', text)
+    if not match:
+        return ""
+    open_brace = text.find("{", match.end())
+    if open_brace < 0:
+        return ""
+    depth = 0
+    for index in range(open_brace, len(text)):
+        if text[index] == "{":
+            depth += 1
+        elif text[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return text[open_brace:index + 1]
+    return ""
+
+
+def scan_module_registrations():
+    """无 cards.Add 卡面、由客户端 EffectModules 注册且 Configure 置 Implemented=true 的卡。
+
+    这些卡在 CardDefs 里没有条目，但仍能通过 EffectModules 的 register(已存在卡, Configure) 装配；
+    路由靠 [StandardCard("ID", dbf)] 注解或 *Cards.cs 里的 register(dbf, "ID", X.Configure) 调用。
+    只有 Configure 方法体里确实写了 Implemented = true 才算已实现，避免把占位模块当现役卡登记。
+    Configure 的实现可能和 register 调用不在同一文件，所以先给整个 CardSets 建方法名索引。
+    """
+    files = [path for path in sorted(CARD_SETS.rglob("*.cs"))]
+    texts = {path: path.read_text(encoding="utf-8-sig", errors="strict") for path in files}
+    bodies = {}
+    for text in texts.values():
+        for match in re.finditer(r'\bvoid\s+(\w+)\s*\(\s*Card\s+\w+\s*\)', text):
+            body = method_extent(text, match.group(1))
+            if body:
+                bodies.setdefault(match.group(1), []).append(body)
+    marks_implemented = {name for name, rows in bodies.items() if any(IMPLEMENTED_TRUE.search(row) for row in rows)}
+
+    def configured_implemented(body):
+        if IMPLEMENTED_TRUE.search(body):
+            return True
+        # Configure 里可能只是调一个本文件内的小工具（如 Mark(card)）去置 Implemented。
+        return any(name in marks_implemented for name in re.findall(r'\b(\w+)\s*\(', body))
+
+    kinds = {}
+    for path in files:
+        text = texts[path]
+        if "cards.Add(" in text:
+            continue
+        for match in STANDARD_CARD_ATTR.finditer(text):
+            following = text[match.end():]
+            method = re.search(r'\bvoid\s+(\w+)\s*\(\s*Card\s+\w+\s*\)', following)
+            if not method:
+                continue
+            if configured_implemented(method_extent(following, method.group(1))):
+                kinds.setdefault(match.group(1), "standard-module")
+        for match in MODULE_REGISTER_CALL.finditer(text):
+            short = match.group(2).rsplit(".", 1)[-1]
+            candidates = bodies.get(short, [])
+            if any(configured_implemented(body) for body in candidates):
+                kinds.setdefault(match.group(1), "standard-module")
+    return kinds
 
 
 def load_policy(xml_text):
@@ -381,12 +457,18 @@ def verify(blocks, cards_by_id, overrides):
     return True
 
 
-def select_new_members(cards, members, registered, implemented, policy):
-    """按口径挑出未登记的 collectible Past 卡：有 CardDef、引擎已实现、scope 推导为 Past。"""
+def select_new_members(cards, members, registered, implemented, overrides, modules, policy):
+    """按口径挑出未登记的可收藏卡：
+
+    - 有 CardDef 且已实现、scope=Past → legacy（原口径）；
+    - 有 CardDef 但 Power 8 字段全空、scope=Past → stub-display（卡面可收藏展示，不进牌组）；
+    - 无 CardDef 但客户端模块已注册且 Configure 已置 Implemented=true、scope=Standard → standard-module。
+    """
     seen_ids = {member["cardId"] for member in members}
     seen_dbf = {member["dbfId"] for member in members}
     new_members = []
-    skipped = {"uncollectible": 0, "evidence-guard": 0, "no-carddef": 0, "unimplemented": 0, "not-past": 0}
+    skipped = {"uncollectible": 0, "evidence-guard": 0, "no-carddef": 0, "unimplemented": 0, "stub-display": 0,
+               "not-past": 0, "extra-card": 0, "inactive-module": 0, "classless": 0}
     for card in cards:
         card_id = card["id"]
         if card_id in seen_ids:
@@ -397,26 +479,49 @@ def select_new_members(cards, members, registered, implemented, policy):
         if card_id in EVIDENCE_GUARD_EXCLUDED:
             skipped["evidence-guard"] += 1
             continue
+        if card_id in policy["active_extras"] or card_id in policy["known_extras"]:
+            skipped["extra-card"] += 1
+            continue
         if card_id not in registered:
-            skipped["no-carddef"] += 1
+            kind = modules.get(card_id)
+            if kind is None:
+                skipped["no-carddef"] += 1
+                continue
+            meta = metadata_of(card, overrides.get(card_id))
+            setname = set_name_of(card, card_id)
+            scope = derive_scope(setname, card_id, policy)
+            dbf_id = card["dbf"]
+            if scope != "Standard":
+                skipped["inactive-module"] += 1
+                continue
+            if not meta["classes"]:
+                skipped["classless"] += 1
+                continue
+            if dbf_id in seen_dbf:
+                fail("dbfId collision for %s" % card_id)
+            seen_dbf.add(dbf_id)
+            new_members.append(dict(
+                dbfId=dbf_id, cardId=card_id, scope=scope, set=setname,
+                proofKey=STUB_DISPLAY_PROOF_PREFIX + card_id,
+                registrationKind=kind, **meta))
             continue
-        if card_id not in implemented:
-            skipped["unimplemented"] += 1
-            continue
-        meta = metadata_of(card)
+        meta = metadata_of(card, overrides.get(card_id))
         setname = set_name_of(card, card_id)
         scope = derive_scope(setname, card_id, policy)
+        dbf_id = card["dbf"]
         if scope != "Past":
             skipped["not-past"] += 1
             continue
-        dbf_id = card["dbf"]
         if dbf_id in seen_dbf:
             fail("dbfId collision for %s" % card_id)
         seen_dbf.add(dbf_id)
+        implemented_card = card_id in implemented
         new_members.append(dict(
             dbfId=dbf_id, cardId=card_id, scope=scope, set=setname,
             proofKey=(PROOF_MINION if meta["type"] == "MINION" else PROOF_OTHER) + card_id,
-            registrationKind="legacy", **meta))
+            registrationKind="legacy" if implemented_card else STUB_DISPLAY_KIND, **meta))
+        if not implemented_card:
+            skipped["stub-display"] += 1
     new_members.sort(key=lambda member: member["dbfId"])
     return new_members, skipped
 
@@ -440,16 +545,25 @@ def main():
     if args.verify:
         sys.exit(0 if verify(blocks, cards_by_id, overrides) else 1)
 
+    modules = scan_module_registrations()
     members = [parse_block(block) for block in blocks]
     policy_data = json.loads(ELIGIBILITY.read_text(encoding="utf-8"))
     records = {record["cardId"]: record for record in policy_data["records"]}
-    new_members, skipped = select_new_members(cards, members, registered, implemented, policy)
+    new_members, skipped = select_new_members(cards, members, registered, implemented, overrides, modules, policy)
 
     past_now = sum(1 for member in members if member["scope"] == "Past")
     print("catalog members: %d (Past %d)" % (len(members), past_now))
-    print("facts cards: %d, card defs registered: %d, engine implemented: %d" % (len(cards), len(registered), len(implemented)))
+    print("facts cards: %d, card defs registered: %d, engine implemented: %d, client modules: %d"
+          % (len(cards), len(registered), len(implemented), len(modules)))
     print("skipped: %s" % skipped)
-    print("new Past members: %d -> Past %d" % (len(new_members), past_now + len(new_members)))
+    by_scope = {}
+    for member in new_members:
+        by_scope[member["scope"]] = by_scope.get(member["scope"], 0) + 1
+    print("new members: %d by scope %s" % (len(new_members), dict(sorted(by_scope.items()))))
+    by_kind = {}
+    for member in new_members:
+        by_kind[member["registrationKind"]] = by_kind.get(member["registrationKind"], 0) + 1
+    print("new members by registrationKind: %s" % dict(sorted(by_kind.items())))
     by_set = {}
     for member in new_members:
         by_set[member["set"]] = by_set.get(member["set"], 0) + 1

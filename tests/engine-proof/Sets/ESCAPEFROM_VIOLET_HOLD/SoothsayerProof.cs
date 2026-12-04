@@ -22,7 +22,7 @@ internal static class SoothsayerProof
         Core2026Proof.Check(p.BoardZone.SlotCount == 4, "no summon on play");
         Core2026Proof.Check(source.HasTaunt && source[GameTag.PREPARE] == 1, "printed Taunt and Prepare");
         p.Hero.Damage = 12;
-        var expected = OfflineCardPools.Pick(g.CloneExact(), VioletHoldPoolProof.Filter(id), p.HeroClass, source.Card.AssetId);
+        var expected = OfflineCardPools.Pick(g.CloneExact(), VioletHoldPoolProof.Filter(id), p.HeroClass, source.Card.AssetId, VioletHoldPoolProof.Destination(id));
         Resume(g, next => {
             new ActivateDeathrattleTask(EntityType.SOURCE).Process(next, next.Player1, next.IdEntityDic[source.Id], null, new TaskStack());
             next.ProcessTasks(); next.DeathProcessingAndAuraUpdate();

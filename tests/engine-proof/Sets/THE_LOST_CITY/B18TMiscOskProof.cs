@@ -184,7 +184,7 @@ internal static class B18TMiscOskProof
                         var copy=owner.BoardZone.Single(m=>m.Card.Id=="CS2_200");
                         Assert(copy.Id!=v.Id && copy.AttackDamage==8 && copy.Health==9 && v.Controller==owner.Opponent && v.Health==7,"t19 copies chosen enemy with +2/+2 without changing original");break;
                     case "TLC_452t20":
-                        var six=OfflineCardPools.Candidates(next,CardClass.MAGE,TitanographerOsk.Six,osk.Card.AssetId);
+                        var six=OfflineCardPools.Candidates(next,CardClass.MAGE,TitanographerOsk.Six,osk.Card.AssetId,PoolDestination.Summon);
                         var summon=owner.BoardZone.Single(m=>m.Id!=osk.Id && m.Id!=a.Id);
                         var expectedSix=six[rng.Next(six.Count)];
                         Assert(summon.Card.Id==expectedSix.Id && summon.Card.Cost==6 && summon.HasTaunt && summon.HasLifeSteal,

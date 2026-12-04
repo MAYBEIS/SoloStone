@@ -91,7 +91,7 @@ internal static class B16ObjectivesProof
             var g=HeroDivineShieldProof.NewGame(true);var p=g.Player1;
             while(p.BoardZone.FreeSpace>slots)Summon(p,"CS2_231");
             ObjectivesProof.Install(p,"BE_090t2");Cycle(g);End(g);
-            var pool=OfflineCardPools.Candidates(g,p.HeroClass,OfflinePoolFilter.Random(type:CardType.MINION,rarity:Rarity.LEGENDARY),129824);
+            var pool=OfflineCardPools.Candidates(g,p.HeroClass,OfflinePoolFilter.Random(type:CardType.MINION,rarity:Rarity.LEGENDARY),129824,PoolDestination.Summon);
             Console.WriteLine("Subjugation bucket="+pool.Count);
             var rng=g.Random.Clone();var expected=Enumerable.Range(0,3).Select(_=>pool[rng.Next(pool.Count)].Id).ToArray();
             End(g);

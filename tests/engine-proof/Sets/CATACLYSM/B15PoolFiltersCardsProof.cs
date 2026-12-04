@@ -24,7 +24,7 @@ internal static class B15PoolFiltersCATACLYSMProof
         var original = Summon(p, "CS2_182"); original.AttackDamage += 3; original.Damage = 1;
         var enemy = Summon(p.Opponent, "CS2_182");
         var random = g.Random.Clone();
-        var pool = OfflineCardPools.Candidates(g, p.HeroClass, OfflinePoolFilter.Random(type: CardType.MINION).WithCost(5), Cards.FromId(id).AssetId);
+        var pool = OfflineCardPools.Candidates(g, p.HeroClass, OfflinePoolFilter.Random(type: CardType.MINION).WithCost(5), Cards.FromId(id).AssetId, PoolDestination.Transform);
         string expected = pool[random.Next(pool.Count)].Id;
         Play(g, p, id);
         var result = p.BoardZone.Single();
@@ -47,8 +47,8 @@ internal static class B15PoolFiltersCATACLYSMProof
         foreach (var next in new[] { g.CloneExact(history: true), Game.LoadSnapshot(g.SaveSnapshot()) })
         {
             Kill(next, (Minion)next.IdEntityDic[result.Id]);
-            var returned = next.Player1.BoardZone.Last();
-            Core2026Proof.Check(returned.Card.Id == "CS2_182" && returned.AttackDamage == 4 && returned.Health == 5
+            var returned = next.Player1.BoardZone.LastOrDefault(m => m.Card.Id == "CS2_182");
+            Core2026Proof.Check(returned != null && returned.AttackDamage == 4 && returned.Health == 5
                 && returned.Damage == 0 && !returned.IsSilenced && (returned.AppliedEnchantments?.Count ?? 0) == 0, "clone/snapshot return fresh full-health original without old buffs");
         }
         result.Silence(); Kill(g, result);

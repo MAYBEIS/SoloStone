@@ -33,6 +33,9 @@ internal static class VioletHoldPoolProof
         return expected;
     }
 
+    internal static PoolDestination Destination(string id) =>
+        OfflinePoolDeclarations.Cards.Single(c => c.CardId == id).Pools.Single().Destination;
+
     internal static void Member(Game g, IPlayable source, IPlayable result, OfflinePoolFilter filter)
     {
         // Osk rolls to a noncollectible ability identity on hand entry; the admitted member remains its base printing.

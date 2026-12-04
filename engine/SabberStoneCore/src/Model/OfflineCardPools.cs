@@ -43,6 +43,8 @@ namespace SabberStoneCore.Model
                     : filter.Scope == PoolScope.Standard ? (IEnumerable<OfflinePoolPolicy.Member>)manifest.Standard : manifest.Past)
                 // The source's reprints are the source too (#225).
                 .Where(m => !IsSource(m.DbfId, sourceDbfId, sourceIdentity) &&
+                    // Display-only shells have no behaviour to run, so random pools never offer them.
+                    m.RegistrationKind != "stub-display" &&
                     // Colossal bodies may be generated off-board, never selected for a direct summon/transform.
                     // Tag 2247 marks a Colossal body. Tag 4538 marks a Herald Colossal, which is rejected from every pool.
                     (!m.Tags.TryGetValue(2247, out int colossal) || colossal <= 0 ||

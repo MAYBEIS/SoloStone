@@ -40,7 +40,7 @@ internal static class B14K3ESCAPEFROMVIOLETHOLDProof
             LocationProofs.Location(owner); Summon(owner, "CS2_182");
             var existing = owner.BoardZone.Slots.Select(c => c.Id).ToHashSet();
             branch.SetRandomSeed(seed); var reference = branch.CloneExact(history: true);
-            var expected = Enumerable.Range(0, count >= 3 ? 2 : 1).Select(_ => OfflineCardPools.Pick(reference, filter, owner.HeroClass, Cards.FromId(id).AssetId).Id).ToArray();
+            var expected = Enumerable.Range(0, count >= 3 ? 2 : 1).Select(_ => OfflineCardPools.Pick(reference, filter, owner.HeroClass, Cards.FromId(id).AssetId, PoolDestination.Summon).Id).ToArray();
             Future(branch, next => {
                 PlayEntity(next, next.Player1, next.IdEntityDic[held.Id]);
                 var generated = next.Player1.BoardZone.Where(m => !existing.Contains(m.Id)).ToArray();

@@ -81,6 +81,8 @@ namespace SabberStoneCore.Model.RandomPools
                 // Hero cards never belong to a random pool (legacy pools excluded them too). Neither did they hold
                 // locations: each task keeps its current card-type behaviour (owner ruling, 2026-11-16).
                 if (m.Type == "HERO" || m.Type == "LOCATION") continue;
+                // Display-only shells have no behaviour to run, so random pools never offer them.
+                if (m.RegistrationKind == "stub-display") continue;
                 // Colossal bodies may be generated off-board, never selected for a direct summon/transform;
                 // a Herald Colossal is rejected from every pool (same rules as OfflineCardPools.Candidates).
                 if (m.Tags.TryGetValue(2247, out int colossal) && colossal > 0 &&

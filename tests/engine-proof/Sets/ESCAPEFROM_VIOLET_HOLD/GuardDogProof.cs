@@ -20,7 +20,7 @@ internal static class GuardDogProof
         Core2026Proof.Check(g.Process(PlayCardTask.Any(p, source, zonePosition: 1)), "middle play accepted");
         var right = Summon(p, "CS2_182");
         Core2026Proof.Check(p.BoardZone.SlotCount == 4, "no summon on play");
-        var expected = OfflineCardPools.Pick(g.CloneExact(), VioletHoldPoolProof.Filter(id), p.HeroClass, source.Card.AssetId);
+        var expected = OfflineCardPools.Pick(g.CloneExact(), VioletHoldPoolProof.Filter(id), p.HeroClass, source.Card.AssetId, VioletHoldPoolProof.Destination(id));
         Resume(g, next => {
             new ActivateDeathrattleTask(EntityType.SOURCE).Process(next, next.Player1, next.IdEntityDic[source.Id], null, new TaskStack());
             next.ProcessTasks(); next.DeathProcessingAndAuraUpdate();

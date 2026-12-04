@@ -29,7 +29,7 @@ internal static class SeedingDragonProof
             source = Summon(p, id); Kill(g, source);
             CataclysmPoolProof.Generated(g, id, source, p.HandZone, 1, Zone.HAND, discount: 2);
             Core2026Proof.Check(p.HandZone[0].Card.Cost <= 2 && p.HandZone[0].Cost == 0, "discount floors at zero");
-        });
+        }, maxCost: 2);
         EmptyHand(p); FillHand(p, 9); source = Summon(p, id); Kill(g, source);
         Core2026Proof.Check(p.HandZone.Count == 10, "last hand slot gets discounted Dragon");
         var before = g.Random.DrawCount; source = Summon(p, id); Kill(g, source);

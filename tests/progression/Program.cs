@@ -72,6 +72,7 @@ if (args.Length == 0)
     WildAdversarialChecks.Run();
     WildStartPastOwnedChecks.Run();
     WildFullSeasonChecks.Run();
+    StubDisplayCardsChecks.Run();
     FormatSwitchRefusalChecks.Run();
     WildStartE2EChecks.Run();
     MissingDeckCardListChecks.Run();

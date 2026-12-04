@@ -22,9 +22,12 @@ internal static class StandardChannelGuardChecks
     // that moves a card between the pools has to be reviewed, not silently accepted by this guard.
     // 改动122 registers the whole retired seasons in the Past pool, so Past moved from 108 to 1990 and Wild from
     // 1247 to Standard plus Past (3129). Standard and Inactive are untouched.
-    private const int StandardCount = 1139;
-    private const int PastCount = 1990;
-    private const int WildCount = 3129;
+    // 改动123 registers 330 "stub-display" shell cards in Past and 47 client-module cards in Standard (END_017 is
+    // classless and stays out), so Past moved 1990 -> 2320, Standard 1139 -> 1186, Wild 3129 -> 3506; Inactive is
+    // untouched.
+    private const int StandardCount = 1186;
+    private const int PastCount = 2320;
+    private const int WildCount = 3506;
     private const int InactiveCount = 130;
 
     // A. The pool split is pinned: Standard 1139, Past 1990 (改动122), Inactive 130, and the three lists still

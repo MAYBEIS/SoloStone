@@ -37,9 +37,9 @@ internal static class WildFullSeasonChecks
     {
         var policy = OfflinePoolPolicy.Load();
         var past = policy.Members.Where(member => member.Scope == "Past").ToArray();
-        // One row per implemented collectible retired card; Standard and Inactive keep exactly the membership they had.
-        Check(past.Length == 1990, "the catalog registers the whole historical season as Past, got " + past.Length);
-        Check(policy.Members.Count(member => member.Scope == "Standard") == 1139, "Standard membership unchanged");
+        // Every implemented collectible retired card plus the unimplemented shell cards shown for collection only.
+        Check(past.Length == 2320, "the catalog registers the whole historical season as Past, got " + past.Length);
+        Check(policy.Members.Count(member => member.Scope == "Standard") == 1186, "Standard membership matches the client modules");
         Check(policy.Members.Count(member => member.Scope == "Inactive") == 130, "Inactive membership unchanged");
         Check(SeasonSets.All(set => past.Any(member => member.Set == set)),
             "every retired set keeps Past cards, missing: " + string.Join(",", SeasonSets.Where(set => past.All(member => member.Set != set))));

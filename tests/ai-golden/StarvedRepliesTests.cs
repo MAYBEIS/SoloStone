@@ -58,7 +58,8 @@ public static class StarvedRepliesTests
     {
         foreach (int cap in new[] { 2400, 3000, 3423, 5033, 6078, 7000 }) {
             var off = Plan(Elite(false), cap); var on = Plan(Elite(true), cap);
-            Check(off.DiagnosticFinalists <= (cap >= 6732 ? 2 : 1), $"cap {cap} OFF is the starved base: {off.DiagnosticFinalists}");
+            // The wide 2026-12 catalog (stub-display Past cards) shifts the starved base from two lines to three above 6732.
+            Check(off.DiagnosticFinalists <= (cap >= 6732 ? 3 : 1), $"cap {cap} OFF is the starved base: {off.DiagnosticFinalists}");
             Check(on.DiagnosticFinalists >= 2, $"cap {cap} ON must compare at least two lines: {on.DiagnosticFinalists} K{on.DiagnosticReplyK}");
             Check(on.DiagnosticReplyK >= TurnPlannerJob.MinReplySamples && on.DiagnosticReplyK <= 14, $"cap {cap} samples {on.DiagnosticReplyK}");
             Check(on.DiagnosticReplies.All(n => n.Actions != null), "replied lines");

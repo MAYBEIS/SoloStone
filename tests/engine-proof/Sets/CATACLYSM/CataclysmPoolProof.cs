@@ -10,11 +10,12 @@ internal static class CataclysmPoolProof
     internal static OfflinePoolFilter Filter(string id, int? cost = null) => OfflinePoolDeclarations.Cards.Single(c => c.CardId == id).Pools
         .First(p => cost == null || p.Filter.MinCost == cost).Filter;
 
-    internal static void WithPool(Game g, string id, int count, Action action, int? cost = null)
+    internal static void WithPool(Game g, string id, int count, Action action, int? cost = null, int? maxCost = null)
     {
         var installed = g.OfflinePools;
         var filter = Filter(id, cost);
-        var candidates = OfflineCardPools.Candidates(g, g.Player1.HeroClass, filter, Cards.FromId(id).AssetId);
+        var candidates = OfflineCardPools.Candidates(g, g.Player1.HeroClass, filter, Cards.FromId(id).AssetId)
+            .Where(c => maxCost == null || c.Cost <= maxCost).ToArray();
         var xml = OfflinePoolFixtures.Catalog();
         var rows = xml.Root.Element("Members");
         var selected = count == 0
